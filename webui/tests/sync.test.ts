@@ -416,6 +416,33 @@ describe('the conversations of a KiSS server', () => {
 		vi.useRealTimers();
 	});
 
+	it('tell every view how the page stands: no server, detached, attached, and what keeps the stream from coming until it comes', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		const s = server();
+		const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+		follow(config(false));
+		expect(app.link).toBeNull();
+		attach(config(true), false);
+		expect(app.link).toEqual({ attached: false, problem: '' });
+		attach(config(true), true);
+		expect(app.link).toEqual({ attached: true, problem: '' });
+		await vi.waitFor(() => expect(s.sent.length).toBe(1));
+		s.refuse('the key is missing or wrong');
+		await vi.waitFor(() =>
+			expect(app.link).toEqual({
+				attached: true,
+				problem: 'http://kiss/mcp refuses: the key is missing or wrong'
+			})
+		);
+		await vi.advanceTimersByTimeAsync(SYNC_RETRY_MS + 100);
+		s.push({ set: [], value: { protocol: 1, now: NOW, conversations: [] } });
+		expect(app.link).toEqual({ attached: true, problem: '' });
+		follow(config(false));
+		expect(app.link).toBeNull();
+		errors.mockRestore();
+		vi.useRealTimers();
+	});
+
 	it('follow no server that speaks another protocol', async () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		const s = server();

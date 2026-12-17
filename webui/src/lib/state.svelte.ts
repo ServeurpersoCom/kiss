@@ -34,7 +34,16 @@ import { EndpointError } from './api.js';
 import { locked } from './mcp.js';
 import { redact, run, settings } from '../engine/run.js';
 import { held, pulse, type Pulse } from './pulse.js';
-import { PAGE_COMMANDS, act, attached, follow as attaching, serve, turnOf } from './sync.js';
+import {
+	ATTACH,
+	DETACH,
+	PAGE_COMMANDS,
+	act,
+	attached,
+	follow as attaching,
+	serve,
+	turnOf
+} from './sync.js';
 import { resolve } from '../engine/registry.js';
 
 export { app };
@@ -236,6 +245,10 @@ async function page(input: string): Promise<boolean> {
 	if (!result.ok) console.error(result.text);
 	return result.ok;
 }
+
+// the page attached to its server or detached from it, as the line of either
+// does it
+export const toggle = (): Promise<boolean> => page(attached() ? DETACH : ATTACH);
 
 // a line of an attached page, in the open conversation of the server or
 // opening one: a message goes to its agent, a command runs on the server,

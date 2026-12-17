@@ -23,7 +23,9 @@ const ON = 'on';
 const OFF = 'off';
 // the commands an attached page runs itself, every other line running on the
 // server: those that attach and detach the page
-export const PAGE_COMMANDS = ['attach', 'detach'];
+export const ATTACH = 'attach';
+export const DETACH = 'detach';
+export const PAGE_COMMANDS = [ATTACH, DETACH];
 
 // the actions a page sends, as the server names them
 type Action =
@@ -85,6 +87,12 @@ export const turnOf = (id: string): Pulse | undefined => turns.get(id);
 
 // whether the page is attached to its server
 export const attached = (): boolean => followed !== null;
+
+// how the page stands to its server, as every view reads it: none without a
+// server, else attached or not, with what keeps its stream from coming
+function stand(backend: boolean, problem = ''): void {
+	app.link = backend ? { attached: attached(), problem } : null;
+}
 
 export function serve(p: Page): void {
 	page = p;
@@ -211,6 +219,7 @@ function apply(e: Event): void {
 		if (first.protocol !== SYNC_PROTOCOL)
 			throw new ProtocolError(`speaks protocol ${first.protocol}, this page ${SYNC_PROTOCOL}`);
 		shift = performance.now() - first.now;
+		stand(true);
 		forget();
 		const all = first.conversations;
 		app.conversations.push(...all);
@@ -316,14 +325,19 @@ export function follow(config: ConfigReader): void {
 	const kept = localStorage.getItem(storeName(ATTACHED_STORAGE_KEY));
 	const server = kept === null || kept === ON ? backend : undefined;
 	const key = server ? JSON.stringify([server.url, server.headers, server.sign()]) : '';
-	if ((followed?.key ?? '') === key || (server && answering())) return;
+	if ((followed?.key ?? '') === key || (server && answering())) {
+		if (!followed) stand(!!backend);
+		return;
+	}
 	const was = followed;
 	was?.stop.abort();
 	followed = null;
 	forget();
+	stand(!!backend);
 	if (!server) return void (was && page.load().catch((e: Error) => console.error(e.message)));
 	const stop = new AbortController();
 	followed = { server, key, stop };
+	stand(true);
 	void (async () => {
 		while (!stop.signal.aborted) {
 			// a server that refuses is told; one that speaks another protocol is
@@ -334,7 +348,9 @@ export function follow(config: ConfigReader): void {
 			);
 			if (failed instanceof RefusedError || failed instanceof ProtocolError)
 				console.error(`${EVENTS} of ${server.name}: ${failed.message}`);
-			if (stop.signal.aborted || failed instanceof ProtocolError) return;
+			if (stop.signal.aborted) return;
+			stand(true, failed?.message ?? `${server.url} does not answer`);
+			if (failed instanceof ProtocolError) return;
 			await new Promise((resolve) => setTimeout(resolve, SYNC_RETRY_MS));
 		}
 	})();

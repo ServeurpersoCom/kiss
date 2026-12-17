@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { app, askOf, newChat, open, pin, remove } from '../../lib/state.svelte.js';
+	import { app, askOf, newChat, open, pin, remove, toggle } from '../../lib/state.svelte.js';
 	import type { Conversation } from '../../lib/types.js';
 	import { CLI, NAME, dayName } from '../../lib/config.js';
 	import { clock } from '../clock.svelte.js';
@@ -8,6 +8,10 @@
 	import { newest } from '../../lib/conversation.js';
 
 	const PINNED = 'Pinned';
+	const ATTACHED = 'Attached';
+	const DETACHED = 'Detached';
+	const ATTACHED_TITLE = 'The KiSS server answers and holds the conversations';
+	const DETACHED_TITLE = 'The page answers and holds the conversations';
 
 	// the conversations, the last changed first: the pinned ones, then the others
 	// by the day they last changed
@@ -23,12 +27,28 @@
 		return out;
 	});
 
+	// a page answering a turn of its own attaches once it ends
+	const answering = $derived(!app.link?.attached && Object.keys(app.replies).length > 0);
+
 	// the conversation whose delete waits for the user to confirm it
 	let doomed: Conversation | null = $state(null);
 </script>
 
 <aside>
-	<header>{NAME}</header>
+	<header>
+		{NAME}
+		{#if app.link}
+			<button
+				class="link"
+				class:attached={app.link.attached}
+				class:failing={app.link.problem}
+				title={app.link.problem || (app.link.attached ? ATTACHED_TITLE : DETACHED_TITLE)}
+				aria-pressed={app.link.attached}
+				disabled={answering}
+				onclick={toggle}>{app.link.attached ? ATTACHED : DETACHED}</button
+			>
+		{/if}
+	</header>
 	<nav>
 		<div class="top">
 			<div class="item" class:active={!app.current}>
@@ -79,6 +99,10 @@
 	}
 	/* every text of the sidebar starts at one inset from its left edge */
 	header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
 		padding: 0 0.75rem;
 		font-weight: 700;
 		font-size: var(--text-title);
@@ -90,6 +114,28 @@
 		background: none;
 		border: none;
 		cursor: pointer;
+	}
+	/* how the page stands to its KiSS server, a click attaching or detaching
+	   it: its word in the color of its state over a share of it, dim once
+	   detached, ok once attached, danger while its stream does not come */
+	.link {
+		--state: var(--fg-dim);
+		flex: none;
+		padding: 0.15rem 0.5rem;
+		border-radius: var(--radius);
+		font-size: var(--text-secondary);
+		font-weight: 400;
+		color: var(--state);
+		background: color-mix(in oklab, var(--state) 16%, var(--sidebar));
+	}
+	.link.attached {
+		--state: var(--ok);
+	}
+	.link.failing {
+		--state: var(--danger);
+	}
+	.link:disabled {
+		cursor: default;
 	}
 	/* the list runs from the left edge of the page to its own scrollbar, against
 	   the border, and down to the bottom of the page */

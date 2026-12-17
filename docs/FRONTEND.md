@@ -698,7 +698,10 @@ holds the conversations of the browser, answers them itself and runs every line.
 `write` writes the configuration of where it runs. Until either runs, a page with a `backend`
 attaches to it, as the page a KiSS server serves, which names that server `backend`. Every
 conversation leaves the page as it attaches or detaches, those of the browser coming back once it
-detaches. The key of a server the page reaches is asked on the page, in the open conversation of a
+detaches. A page with a `backend` says which it is beside its name, over the conversations:
+`Attached`, in the color of what went well, in the one of what failed while the stream of the server
+does not come, the reason under the pointer, or `Detached`; a click on the word runs `attach` or
+`detach`. The key of a server the page reaches is asked on the page, in the open conversation of a
 detached page, in none on an attached one. An attached page is a machine of KiSS beside its server:
 the agent of the server calls the config tool of the pages, `client_config`, one for every page
 attached, each page running the lines of such a call itself, with the rights of a model, the

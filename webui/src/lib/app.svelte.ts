@@ -3,7 +3,8 @@ import type { Grant, Verdict } from '../engine/engine.js';
 import { hold } from '../rendering/modules/style.js';
 
 // the state of the page that every view reads: the conversations, the open
-// one, the turns written now, the questions to the user, the sidebar
+// one, the turns written now, the questions to the user, the sidebar, how the
+// page stands to its KiSS server
 
 // what the page asks the user, and how the answer settles it: a change or a
 // call the model asks for, the value of a secret key, a file to save, a file
@@ -27,7 +28,11 @@ export const app = $state({
 	// showing its first one, as each is answered in turn
 	asks: [] as Posed[],
 	// the conversation list, open over the thread on a narrow screen
-	sidebar: false
+	sidebar: false,
+	// the page and the KiSS server it names, none when it names none: attached
+	// to it or detached, and what keeps its stream from coming once attached,
+	// empty while it comes
+	link: null as { attached: boolean; problem: string } | null
 });
 
 // the number of the last question posed
