@@ -17,15 +17,6 @@
 #include <mutex>
 #include <set>
 
-const protocol & protocol_chat();
-const protocol & protocol_messages();
-const protocol & protocol_responses();
-
-const std::vector<const protocol *> & api_protocols() {
-    static const std::vector<const protocol *> all = { &protocol_chat(), &protocol_messages(), &protocol_responses() };
-    return all;
-}
-
 // the status of an endpoint overloaded, which HTTP does not name
 static const int OVERLOADED = 529;
 
@@ -44,15 +35,6 @@ static const char * const KEY_FIX     = "set endpoints key <name> <key>";
 static const char * const URL_FIX     = "set endpoints url <name> <url>";
 static const char * const MODEL_FIX   = "set chat model <endpoint/model>";
 static const char * const DATA        = "data:";
-
-const protocol * api_protocol(const std::string & name) {
-    for (const protocol * p : api_protocols()) {
-        if (name == p->name) {
-            return p;
-        }
-    }
-    return api_protocols()[0];
-}
 
 std::vector<endpoint> api_endpoints(const engine_reader & config) {
     std::vector<endpoint> out;
@@ -187,9 +169,10 @@ bool api_events::feed(const char * piece, size_t n, const std::function<bool(con
 // what a request carries: the key and the headers of the endpoint, with those
 // of its protocol
 static httplib::Headers sent(const endpoint & e) {
-    httplib::Headers h = remote_headers(e.server);
+    const httplib::Headers theirs = remote_headers(e.server);
+    api_headers            h(theirs.begin(), theirs.end());
     e.speaks->headers(h);
-    return h;
+    return httplib::Headers(h.begin(), h.end());
 }
 
 // the path of a request: the url of the endpoint, its last slash dropped,

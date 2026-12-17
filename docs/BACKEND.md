@@ -149,11 +149,14 @@ server/lib/sync.cpp|h      the Conversations API: the stream of events and the a
 server/lib/agent.cpp|h     the agent: a turn per conversation, on its own thread
 server/lib/pulse.cpp|h     the clock of a turn, the twin of pulse.ts of the page
 server/lib/compaction.cpp|h
-                           the compaction of a history, the twin of compaction.ts of the page
+                           the compaction of a history, which the page runs too
+server/lib/protocol.cpp|h  how an endpoint speaks: a request as a protocol writes it, an event
+                           of a stream as it reads it, which the page runs too
 server/lib/api.cpp|h       the client of the endpoints: the model list, a reply streamed
 server/lib/mcp.cpp|h       the client of the MCP servers the agent calls
 server/lib/remote.cpp|h    a server an item names: its url, key and headers, and their rules
-server/protocols/          one file per protocol an endpoint speaks: chat, messages, responses
+server/protocols/          one file per protocol an endpoint speaks: chat, messages, responses,
+                           which the page runs too
 server/lib/image.cpp|h     an image as a model is sent it: sized, turned, resized, made a JPEG
 server/lib/tools.cpp|h     the tools the server serves, each source registered by its file
 server/lib/prompts.cpp|h   the texts of prompts.json and of the page, read once
@@ -626,8 +629,8 @@ round by round, each round reading the running configuration as it stands, until
 nothing or `tools max-rounds` is reached. The modules it reads are those of the page: `endpoints`,
 `chat`, `models` and `tools`, with the same keys.
 
-It speaks the three protocols of the page, each the twin of its file there, writing the very bytes
-it writes: `chat`, OpenAI chat completions, the open standard of llama.cpp, vLLM and Hugging Face;
+It speaks three protocols, which the page speaks from the same sources, compiled to WebAssembly:
+`chat`, OpenAI chat completions, the open standard of llama.cpp, vLLM and Hugging Face;
 `messages`, the Messages API of Anthropic, its thinking blocks signed and sent back as they came,
 and `responses`, the Responses API of OpenAI, stateless, its encrypted reasoning sent back the same
 way. What a protocol needs back enters the round as the turn streams and reaches every page with
@@ -635,10 +638,10 @@ it. A model holds no parameter its protocol never sends, `models top_k` for `res
 `messages` takes its tokens from `models max_tokens`, else from what the endpoint lists of the
 model, else asks for it.
 
-It compacts a history as the page does, from the same `compaction` texts of the prompts.json of the
-page, which it embeds: once a request held `models compaction-trigger-tokens`, the steps but the
+It compacts a history as the page does, by the same source, from the same `compaction` texts of the
+prompts.json of the page, which it embeds: once a request held `models compaction-trigger-tokens`, the steps but the
 last `compaction-preserve-steps` fold into a summary round of the turn before the next request,
-the summary asking the very prefix the endpoint cached. Both twins send the very bytes for the same
+the summary asking the very prefix the endpoint cached. Both agents send the very bytes for the same
 history, a law of `agent_test` reading the golden `webui/tests/compaction.jsonl` the page writes.
 
 `compact` folds the history at once, as the page does. The engine knows no conversation, so the

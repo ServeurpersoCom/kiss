@@ -1,0 +1,247 @@
+// shared.cpp: the C++ the page shares with the server, as the page calls it:
+// the protocols an endpoint speaks and the compaction of a history, the very
+// sources of server/, compiled to WebAssembly; a call takes a text and
+// answers a text, JSON unless said, and holds nothing from one call to the
+// next but the reader of a stream, from the call that opens it to the one
+// that closes it
+
+#include "lib/compaction.h"
+#include "lib/json.h"
+#include "lib/prompts.h"
+#include "lib/protocol.h"
+
+#include <map>
+
+// the prompts.json of the page, which the compaction reads its texts from
+static const char PROMPTS[] = {
+#embed "../src/prompts.json"
+};
+
+// before the command that fixes what a call refuses, as the page types it
+static const char * const FIX = " -> /";
+
+std::string prompts_compaction(const std::string & name) {
+    static const json_doc doc = json_read(std::string(PROMPTS, sizeof PROMPTS));
+    return json_text(yyjson_obj_get(yyjson_obj_get(yyjson_doc_get_root(doc.get()), "compaction"), name.c_str()));
+}
+
+// what the last call answers, or why it failed
+static std::string g_answer;
+
+// the readers of the streams being read, each under the number that opened it
+static std::map<int, std::function<std::optional<api_delta>(const std::string &)>> g_readers;
+static int                                                                         g_opened = 0;
+
+// a call answers what run makes of its text, 1, or why run threw, 0
+template <typename F> static int answering(const char * text, size_t size, F && run) {
+    try {
+        g_answer = run(std::string(text, size));
+        return 1;
+    } catch (const api_error & e) {
+        g_answer = e.what() + (e.fix.empty() ? "" : FIX + e.fix);
+    } catch (const std::exception & e) {
+        g_answer = e.what();
+    }
+    return 0;
+}
+
+// a request as the page writes it: its messages as a conversation holds
+// them, its tools, the parameters of its model, what its endpoint lists of it
+static api_request request_of(yyjson_val * v) {
+    api_request r;
+    r.model    = json_text(yyjson_obj_get(v, "model"));
+    r.system   = json_text(yyjson_obj_get(v, "system"));
+    r.messages = conversation_entries(yyjson_obj_get(v, "messages"));
+    r.info     = json_write(yyjson_obj_get(v, "info"));
+    size_t       i, n;
+    yyjson_val * x;
+    yyjson_val * value;
+    yyjson_arr_foreach(yyjson_obj_get(v, "tools"), i, n, x) {
+        r.tools.push_back({ json_text(yyjson_obj_get(x, "name")), json_text(yyjson_obj_get(x, "description")),
+                            json_write(yyjson_obj_get(x, "input")) });
+    }
+    yyjson_obj_foreach(yyjson_obj_get(v, "parameters"), i, n, x, value) {
+        r.parameters.emplace_back(json_text(x), json_write(value));
+    }
+    return r;
+}
+
+// what one event of a stream tells, as the page reads it: only what it holds
+static std::string delta_json(const api_delta & delta) {
+    const json_mut   doc = json_new();
+    yyjson_mut_doc * d   = doc.get();
+    yyjson_mut_val * o   = yyjson_mut_obj(d);
+    yyjson_mut_doc_set_root(d, o);
+    if (!delta.content.empty()) {
+        json_put(d, o, "content", delta.content);
+    }
+    if (!delta.reasoning.empty()) {
+        json_put(d, o, "reasoning", delta.reasoning);
+    }
+    if (!delta.calls.empty()) {
+        yyjson_mut_val * calls = yyjson_mut_obj_add_arr(d, o, "calls");
+        for (const api_call_piece & piece : delta.calls) {
+            yyjson_mut_val * c = yyjson_mut_arr_add_obj(d, calls);
+            yyjson_mut_obj_add_int(d, c, "index", piece.index);
+            if (!piece.id.empty()) {
+                json_put(d, c, "id", piece.id);
+            }
+            if (!piece.name.empty()) {
+                json_put(d, c, "name", piece.name);
+            }
+            if (!piece.args.empty()) {
+                json_put(d, c, "args", piece.args);
+            }
+        }
+    }
+    if (!delta.opaque.empty()) {
+        yyjson_mut_obj_add_val(d, o, "opaque", json_value(d, delta.opaque));
+    }
+    if (delta.usage) {
+        yyjson_mut_obj_add_real(d, o, "usage", *delta.usage);
+    }
+    if (delta.context) {
+        yyjson_mut_obj_add_real(d, o, "context", *delta.context);
+    }
+    if (delta.cut) {
+        yyjson_mut_obj_add_true(d, o, "cut");
+    }
+    if (delta.end) {
+        yyjson_mut_obj_add_true(d, o, "end");
+    }
+    if (delta.error) {
+        json_put(d, o, "error", *delta.error);
+    }
+    return json_write(d);
+}
+
+// where the answer of the last call sits, and its bytes
+__attribute__((export_name("answer"))) const char * answer() {
+    return g_answer.data();
+}
+
+__attribute__((export_name("answered"))) size_t answered() {
+    return g_answer.size();
+}
+
+// what the shared code names: every protocol, the first the one an endpoint
+// speaks unless set, and the keys of a model the compaction reads
+__attribute__((export_name("names"))) int names(const char * text, size_t size) {
+    return answering(text, size, [](const std::string &) {
+        const json_mut   doc  = json_new();
+        yyjson_mut_doc * d    = doc.get();
+        yyjson_mut_val * root = yyjson_mut_obj(d);
+        yyjson_mut_doc_set_root(d, root);
+        yyjson_mut_val * protocols = yyjson_mut_obj_add_arr(d, root, "protocols");
+        for (const protocol * p : api_protocols()) {
+            yyjson_mut_val * o = yyjson_mut_arr_add_obj(d, protocols);
+            yyjson_mut_obj_add_str(d, o, "name", p->name);
+            yyjson_mut_obj_add_str(d, o, "path", p->path);
+            yyjson_mut_obj_add_str(d, o, "models", p->models);
+            yyjson_mut_obj_add_bool(d, o, "described", p->described);
+            yyjson_mut_obj_add_str(d, o, "key", p->key);
+            yyjson_mut_val * drops = yyjson_mut_obj_add_arr(d, o, "drops");
+            for (const std::string & name : p->drops) {
+                yyjson_mut_arr_add_strncpy(d, drops, name.data(), name.size());
+            }
+            yyjson_mut_obj_add_str(d, o, "last", p->last);
+        }
+        yyjson_mut_val * compaction = yyjson_mut_obj_add_obj(d, root, "compaction");
+        yyjson_mut_obj_add_str(d, compaction, "trigger", COMPACTION_TRIGGER);
+        yyjson_mut_obj_add_str(d, compaction, "preserve", COMPACTION_PRESERVE);
+        return json_write(d);
+    });
+}
+
+// the headers of a request, {"protocol", "headers"}: those of the endpoint
+// with those of its protocol, and those a browser adds unless named
+__attribute__((export_name("headers"))) int headers(const char * text, size_t size) {
+    return answering(text, size, [](const std::string & asked) {
+        const json_doc   in   = json_read(asked);
+        yyjson_val *     root = yyjson_doc_get_root(in.get());
+        const protocol * p    = api_protocol(json_text(yyjson_obj_get(root, "protocol")));
+        api_headers      h;
+        size_t           i, n;
+        yyjson_val *     name;
+        yyjson_val *     value;
+        yyjson_obj_foreach(yyjson_obj_get(root, "headers"), i, n, name, value) {
+            h.emplace(json_text(name), json_text(value));
+        }
+        p->headers(h);
+        for (const auto & added : p->browser) {
+            if (!h.count(added.first)) {
+                h.emplace(added.first, added.second);
+            }
+        }
+        const json_mut   doc = json_new();
+        yyjson_mut_val * out = yyjson_mut_obj(doc.get());
+        yyjson_mut_doc_set_root(doc.get(), out);
+        for (const auto & header : h) {
+            yyjson_mut_obj_add(out, yyjson_mut_strncpy(doc.get(), header.first.data(), header.first.size()),
+                               yyjson_mut_strncpy(doc.get(), header.second.data(), header.second.size()));
+        }
+        return json_write(doc);
+    });
+}
+
+// the body of a request, {"protocol", "request"}
+__attribute__((export_name("body"))) int body(const char * text, size_t size) {
+    return answering(text, size, [](const std::string & asked) {
+        const json_doc in   = json_read(asked);
+        yyjson_val *   root = yyjson_doc_get_root(in.get());
+        return api_protocol(json_text(yyjson_obj_get(root, "protocol")))
+            ->body(request_of(yyjson_obj_get(root, "request")));
+    });
+}
+
+// a reader of the stream of a protocol, by its name: the number it reads
+// under until closed
+__attribute__((export_name("reader_open"))) int reader_open(const char * text, size_t size) {
+    g_readers[++g_opened] = api_protocol(std::string(text, size))->reader();
+    return g_opened;
+}
+
+// what the data of an event adds, a delta, nothing for an event that adds
+// none
+__attribute__((export_name("reader_read"))) int reader_read(int reader, const char * text, size_t size) {
+    return answering(text, size, [reader](const std::string & data) {
+        const std::optional<api_delta> delta = g_readers.at(reader)(data);
+        return delta ? delta_json(*delta) : std::string();
+    });
+}
+
+__attribute__((export_name("reader_close"))) void reader_close(int reader) {
+    g_readers.erase(reader);
+}
+
+// the history as the model reads it, from its messages
+__attribute__((export_name("compacted"))) int compacted(const char * text, size_t size) {
+    return answering(text, size, [](const std::string & asked) {
+        const json_doc in  = json_read(asked);
+        const json_mut doc = json_new();
+        yyjson_mut_doc_set_root(
+            doc.get(), conversation_messages_val(
+                           doc.get(), compaction_compacted(conversation_entries(yyjson_doc_get_root(in.get())))));
+        return json_write(doc);
+    });
+}
+
+// the summary a history asks for, {"messages", "preserve"}: the messages that
+// ask it and the steps it keeps, null when it folds none
+__attribute__((export_name("folding"))) int folding(const char * text, size_t size) {
+    return answering(text, size, [](const std::string & asked) {
+        const json_doc in   = json_read(asked);
+        yyjson_val *   root = yyjson_doc_get_root(in.get());
+        const auto     fold = compaction_folding(conversation_entries(yyjson_obj_get(root, "messages")),
+                                                 (int) yyjson_get_num(yyjson_obj_get(root, "preserve")));
+        if (!fold) {
+            return std::string("null");
+        }
+        const json_mut   doc = json_new();
+        yyjson_mut_val * out = yyjson_mut_obj(doc.get());
+        yyjson_mut_doc_set_root(doc.get(), out);
+        yyjson_mut_obj_add_val(doc.get(), out, "messages", conversation_messages_val(doc.get(), fold->messages));
+        yyjson_mut_obj_add_int(doc.get(), out, "kept", fold->kept);
+        return json_write(doc);
+    });
+}

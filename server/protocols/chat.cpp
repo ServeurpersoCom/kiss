@@ -5,8 +5,8 @@
 // nothing
 
 #include "engine/keychain.h"
-#include "lib/api.h"
 #include "lib/json.h"
+#include "lib/protocol.h"
 
 #include <memory>
 
@@ -166,9 +166,11 @@ static std::function<std::optional<api_delta>(const std::string &)> reader() {
     return read_event;
 }
 
-static void headers(httplib::Headers &) {}
+static void headers(api_headers &) {}
 
 const protocol & protocol_chat() {
-    static const protocol p{ "chat", "/chat/completions", "/models", true, BEARER, headers, {}, body, reader, DONE };
+    static const protocol p{
+        "chat", "/chat/completions", "/models", true, BEARER, headers, {}, {}, body, reader, DONE
+    };
     return p;
 }

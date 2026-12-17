@@ -8,8 +8,9 @@
 // and read their streams into text, thinking, calls, the items they need
 // back, the count and the end
 
+#include "lib/protocol.h"
+
 #include "laws.h"
-#include "lib/api.h"
 #include "yyjson.h"
 
 #include <cstdio>
@@ -175,7 +176,7 @@ int main() {
         }
         law(needs, "messages without max_tokens set or listed asks for it");
 
-        httplib::Headers h{
+        api_headers h{
             { "Anthropic-Beta", "mine" }
         };
         protocol_messages().headers(h);

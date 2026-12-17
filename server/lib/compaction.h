@@ -1,11 +1,11 @@
 #pragma once
-// compaction.h: the compaction of a history, the twin of compaction.ts of the
-// page: once a request holds as many tokens as the trigger of its model, the
-// steps the model reads but the preserved last ones fold into a summary, a
-// round of the turn the next request reads instead of them; a step is what
-// the model reads of the history, a user message or one round of an
-// assistant turn; the history keeps every step, and what the model reads
-// always follows from it alone
+// compaction.h: the compaction of a history, which the page runs too: once
+// a request holds as many tokens as the trigger of its model, the steps the
+// model reads but the preserved last ones fold into a summary, a round of
+// the turn the next request reads instead of them; a step is what the model
+// reads of the history, a user message or one round of an assistant turn;
+// the history keeps every step, and what the model reads always follows from
+// it alone
 
 #include "lib/conversation.h"
 

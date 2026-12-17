@@ -260,14 +260,13 @@ static std::optional<std::string> link_of(yyjson_val * v) {
 }
 
 static conversation_call call_of(yyjson_val * v) {
-    conversation_call c{ field_text(v, "id"),
-                         field_text(v, "name"),
-                         field_text(v, "args"),
-                         field_text(v, "result"),
-                         yyjson_get_bool(yyjson_obj_get(v, "ok")),
-                         {} };
-    size_t            i, n;
-    yyjson_val *      x;
+    conversation_call c{ field_text(v, "id"),     field_text(v, "name"), field_text(v, "args"),
+                         field_text(v, "result"), std::nullopt,          {} };
+    if (yyjson_val * ok = yyjson_obj_get(v, "ok")) {
+        c.ok = yyjson_get_bool(ok);
+    }
+    size_t       i, n;
+    yyjson_val * x;
     yyjson_arr_foreach(yyjson_obj_get(v, "images"), i, n, x) {
         c.images.push_back({ field_text(x, "mime"), field_text(x, "data") });
     }
@@ -328,6 +327,16 @@ static conversation_entry entry_of(yyjson_val * v) {
             break;
     }
     return e;
+}
+
+std::vector<conversation_entry> conversation_entries(yyjson_val * list) {
+    std::vector<conversation_entry> out;
+    size_t                          i, n;
+    yyjson_val *                    x;
+    yyjson_arr_foreach(list, i, n, x) {
+        out.push_back(entry_of(x));
+    }
+    return out;
 }
 
 std::vector<conversation> conversation_parse(const std::string & text) {
@@ -422,7 +431,8 @@ static yyjson_mut_val * round_val(yyjson_mut_doc * d, const conversation_round &
     return o;
 }
 
-static yyjson_mut_val * entry_val(yyjson_mut_doc * d, const conversation_entry & e) {
+// a message, the fields of its role
+static yyjson_mut_val * message_val(yyjson_mut_doc * d, const conversation_entry & e) {
     yyjson_mut_val * o = yyjson_mut_obj(d);
     switch (e.role) {
         case ROLE_USER:
@@ -460,10 +470,24 @@ static yyjson_mut_val * entry_val(yyjson_mut_doc * d, const conversation_entry &
             yyjson_mut_obj_add_bool(d, o, "ok", e.ok);
             break;
     }
+    return o;
+}
+
+// an entry, its message then where it sits in the tree
+static yyjson_mut_val * entry_val(yyjson_mut_doc * d, const conversation_entry & e) {
+    yyjson_mut_val * o = message_val(d, e);
     json_put(d, o, "id", e.id);
     add_link(d, o, "parent", e.parent);
     yyjson_mut_obj_add_val(d, o, "time", number_val(d, e.time));
     return o;
+}
+
+yyjson_mut_val * conversation_messages_val(yyjson_mut_doc * d, const std::vector<conversation_entry> & entries) {
+    yyjson_mut_val * list = yyjson_mut_arr(d);
+    for (const conversation_entry & e : entries) {
+        yyjson_mut_arr_append(list, message_val(d, e));
+    }
+    return list;
 }
 
 static yyjson_mut_val * conversation_val(yyjson_mut_doc * d, const conversation & c) {

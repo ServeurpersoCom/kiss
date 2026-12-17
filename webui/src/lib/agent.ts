@@ -2,7 +2,7 @@ import type { Assistant, Call, Message, Outcome, Request, Tool, ToolContext } fr
 import type { Endpoint, Retrying } from './api.js';
 import { ALWAYS, REFUSE } from '../engine/engine.js';
 import { chat, describe, pick } from './api.js';
-import { PRESERVE, TRIGGER, compacted, folding } from './compaction.js';
+import { PRESERVE, TRIGGER, compacted, folding } from './shared.js';
 import { aggregate, connecting } from './mcp.js';
 import { settled, stopped } from './conversation.js';
 import { Lines, bounded } from './output.js';

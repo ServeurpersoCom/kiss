@@ -7,7 +7,7 @@ export default {
 	name: 'endpoints',
 	keys: {
 		url: { kind: 'url', named: true, guard: true },
-		// how the endpoint speaks, a file of protocols/ by its name
+		// how the endpoint speaks, a file of server/protocols/ by its name
 		protocol: { kind: 'enum', values: PROTOCOLS, default: DEFAULT_PROTOCOL, named: true },
 		key: { kind: 'secret', named: true },
 		// the header that carries the key, Header or Header: Scheme, the one of

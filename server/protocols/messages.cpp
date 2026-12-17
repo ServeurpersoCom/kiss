@@ -4,10 +4,10 @@
 // the model lists of itself sets the tokens it may write and whether it
 // thinks; a signed block is bound to the system, the tools and the messages
 // before it, so a block the configuration changed since is dropped by the
-// API, never refused; the twin of messages.ts of the page
+// API, never refused
 
-#include "lib/api.h"
 #include "lib/json.h"
+#include "lib/protocol.h"
 
 #include <map>
 #include <memory>
@@ -177,7 +177,7 @@ static std::string body(const api_request & r) {
 // the betas of the endpoint join the one the binding of thinking needs, as
 // the API takes a list of them, instead of replacing it; the version goes
 // unless the endpoint names its own
-static void headers(httplib::Headers & h) {
+static void headers(api_headers & h) {
     if (!h.count("anthropic-version")) {
         h.emplace("anthropic-version", VERSION);
     }
@@ -308,6 +308,7 @@ const protocol & protocol_messages() {
         true,
         "x-api-key",
         headers,
+        { { "anthropic-dangerous-direct-browser-access", "true" } },
         { "min_p", "presence_penalty", "frequency_penalty", "seed" },
         body,
         reader,

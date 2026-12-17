@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Conversation, Message, Round } from '../src/lib/types.js';
-import { compacted, folding } from '../src/lib/compaction.js';
+import { compacted, folding, protocols } from '../src/lib/shared.js';
 import { parse, serialize, settled } from '../src/lib/conversation.js';
-import chat from '../src/protocols/chat.js';
 import prompts from '../src/prompts.json';
+
+const [chat] = protocols;
 
 const round = (text: string): Round => ({ reasoning: '', text, calls: [] });
 const summary = (text: string, kept: number): Round => ({ ...round(text), kept });

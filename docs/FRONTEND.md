@@ -96,8 +96,9 @@ tools
 ## The page
 
 The whole app is one file, `webui/dist/index.html`, built by Vite with every script, style and font
-inlined. It talks to an OpenAI compatible endpoint and to MCP servers straight from the browser; the
-KiSS server of `server/`, described in `BACKEND.md`, is one MCP server among others.
+inlined, and the WebAssembly of the C++ it shares with the server. It talks to an OpenAI compatible
+endpoint and to MCP servers straight from the browser; the KiSS server of `server/`, described in
+`BACKEND.md`, is one MCP server among others.
 
 ```
 webui/client.conf       the factory configuration the page bundles
@@ -109,8 +110,11 @@ webui/src/commands/     one file per command, registered by existing
 webui/src/modules/      one file per module: its keys, rules, checks, how it applies to the page
 webui/src/tools/        one file per tool, registered by existing: config, the CLI as the model
                         calls it
-webui/src/protocols/    one file per protocol an endpoint speaks: chat, messages, responses
-webui/src/lib/          the page side: agent, api, mcp, form, state, sync, conversation, db
+webui/src/lib/          the page side: agent, api, mcp, form, state, sync, conversation, db, and
+                        shared.ts, the calls of the C++ the page shares with the server
+webui/shared/           shared.cpp, that C++ as the page calls it: the protocols an endpoint
+                        speaks and the compaction of a history, the very sources of server/
+                        compiled to WebAssembly into shared.wasm, which the page inlines
 webui/src/rendering/    how the page shows what it holds: App.svelte, components/, thread,
                         message, round, ask, dialog, composer, sidebar, fit.ts, a field as tall
                         as its lines, markdown/, the remark and rehype stack and its incremental
@@ -120,7 +124,7 @@ webui/src/rendering/    how the page shows what it holds: App.svelte, components
 webui/tests/            the laws, under vitest and happy-dom
 ```
 
-A file in `commands/`, `modules/`, `tools/` or `protocols/` registers itself by existing, as one in
+A file in `commands/`, `modules/` or `tools/` registers itself by existing, as one in
 `rendering/commands/` or `rendering/modules/` does, in the same configuration. A command imports the
 engine, `lib/types.ts` and `lib/config.ts` only and reaches everything else through its `Context`; a
 module or a tool is where the configuration meets the page, it imports what it drives in `lib/`. A
@@ -206,9 +210,9 @@ What loses data asks too, once the user confirms it, whoever asks for an erase a
 copy to the startup-config or a save: nothing is left that the user alone may do.
 
 The page loads its images, fonts, media and styles from itself only, a Content-Security-Policy in
-`index.html` saying so; requests go anywhere, to the endpoints and the MCP servers the
-configuration names. So neither an image in a reply nor a `url()` in a style sheet ever carries
-anything out of the page.
+`index.html` saying so, which lets it compile the WebAssembly it carries; requests go anywhere, to
+the endpoints and the MCP servers the configuration names. So neither an image in a reply nor a
+`url()` in a style sheet ever carries anything out of the page.
 
 A `set` line that leaves out the value of a secret asks the user for it in a masked field; the value
 goes to the draft and never enters the conversation, and the output says
@@ -846,9 +850,19 @@ set endpoints url prod https://example.com/v1
 
 ## Build
 
+The WASI SDK, once, into `/opt/wasi-sdk`:
+
+```
+curl -LO https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-35/wasi-sdk-35.0-x86_64-linux.deb
+sudo apt install ./wasi-sdk-35.0-x86_64-linux.deb
+```
+
+Then the page:
+
 ```
 ./buildwebui.sh
 ```
 
-It installs, formats, type checks, runs the laws, then builds `webui/dist/index.html` and its gzip
-`tools/public/index.html.gz`, which the server embeds.
+It compiles `webui/shared/shared.wasm` with the WASI SDK, in `/opt/wasi-sdk` unless `WASI_SDK_PATH`
+names it, installs, formats, type checks, runs the laws, then builds `webui/dist/index.html` and
+its gzip `tools/public/index.html.gz`, which the server embeds.

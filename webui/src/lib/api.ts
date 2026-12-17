@@ -4,7 +4,7 @@ import { JSON_TYPE, MODEL_SEPARATOR, SECOND_MS, SLASH, TEXT_TYPE } from './confi
 import { secrets } from '../engine/keychain.js';
 import { seal } from '../engine/seal.js';
 import { REDIRECT, remotes, type Remote } from './remote.js';
-import chatProtocol from '../protocols/chat.js';
+import { protocols } from './shared.js';
 
 // the client of every endpoint: the model list, and a request streamed in the
 // protocol the endpoint speaks
@@ -22,13 +22,9 @@ const DATA = 'data:';
 const CR = '\r';
 const LF = '\n';
 
-// the protocols of KiSS: a file in protocols/ offers its protocol by existing
-const files = import.meta.glob<{ default: Protocol }>('../protocols/*.ts', { eager: true });
-const protocols = Object.values(files).map((f) => f.default);
-
 // the names endpoints protocol takes, and the one an endpoint speaks unless set
 export const PROTOCOLS: readonly string[] = protocols.map((p) => p.name);
-export const DEFAULT_PROTOCOL = chatProtocol.name;
+export const DEFAULT_PROTOCOL = protocols[0].name;
 
 // an endpoint: a remote server, the protocol it speaks, the times a reply is
 // asked again and the seconds between two of them
@@ -305,6 +301,7 @@ export async function* chat(
 			}
 		}
 	} finally {
+		read.close();
 		void reader.cancel().catch(() => undefined);
 	}
 }

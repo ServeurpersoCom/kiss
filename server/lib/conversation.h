@@ -4,6 +4,7 @@
 // of entries
 
 #include "engine/text.h"
+#include "yyjson.h"
 
 #include <optional>
 #include <string>
@@ -107,6 +108,14 @@ struct conversation {
 // a file as the page writes it, whole or refused with where it goes wrong, as
 // the page refuses it: every conversation once, each a tree
 std::vector<conversation> conversation_parse(const std::string & text);
+
+// the entries a JSON array holds, each read as it is written, a call that
+// did not run holding no outcome
+std::vector<conversation_entry> conversation_entries(yyjson_val * list);
+
+// the messages of entries as a JSON array, none saying where it sits in a
+// tree
+yyjson_mut_val * conversation_messages_val(yyjson_mut_doc * d, const std::vector<conversation_entry> & entries);
 
 // one conversation as JSON, as the page writes it, every secret sealed
 std::string conversation_json(const conversation & c, const words_t & secrets);

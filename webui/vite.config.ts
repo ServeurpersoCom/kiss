@@ -90,6 +90,9 @@ export default defineConfig({
 		__KISS_VERSION__: JSON.stringify(gitVersion())
 	},
 
+	// the C++ shared with the server, which the page imports inlined
+	assetsInclude: ['**/*.wasm'],
+
 	build: {
 		assetsInlineLimit: Infinity,
 		cssCodeSplit: false

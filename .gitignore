@@ -3,4 +3,5 @@
 /conversations
 /server.conf
 webui/dist
+webui/shared/shared.wasm
 webui/node_modules

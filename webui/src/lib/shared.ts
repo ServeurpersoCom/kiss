@@ -1,0 +1,129 @@
+import type { Delta, Message, Protocol, Reader } from './types.js';
+import wasm from '../../shared/shared.wasm?inline';
+
+// the C++ the page shares with the server, the very sources of server/
+// compiled to WebAssembly: the protocols an endpoint speaks and the
+// compaction of a history; a call hands a text over and reads the text it
+// answers, JSON unless said; none of them waits, so the page calls each as a
+// function of its own
+
+// a call of a text: where it sits and its bytes, 1 once answered, 0 once it
+// failed, the answer then saying why
+type Call = (at: number, size: number) => number;
+
+// what the module exports: its memory, its start, and the calls of shared.cpp
+interface Core extends WebAssembly.Exports {
+	memory: WebAssembly.Memory;
+	_initialize(): void;
+	malloc(size: number): number;
+	free(at: number): void;
+	answer(): number;
+	answered(): number;
+	names: Call;
+	headers: Call;
+	body: Call;
+	reader_open: Call;
+	reader_read(reader: number, at: number, size: number): number;
+	reader_close(reader: number): void;
+	compacted: Call;
+	folding: Call;
+}
+
+// the system the module is built for, which the page gives it none of: no
+// file, no variable, no clock; its start asks for the variables, and gets
+// none
+const SYSTEM = 'wasi_snapshot_preview1';
+const SUCCESS = 0;
+const BAD_DESCRIPTOR = 8;
+// where a data URL starts the base64 of what it holds
+const BASE64 = 'base64,';
+
+const bytes = Uint8Array.from(atob(wasm.slice(wasm.indexOf(BASE64) + BASE64.length)), (c) =>
+	c.charCodeAt(0)
+);
+const module = await WebAssembly.compile(bytes);
+const system: Record<string, (...args: number[]) => number> = Object.fromEntries(
+	WebAssembly.Module.imports(module).map(({ name }) => [name, () => BAD_DESCRIPTOR])
+);
+system.environ_get = () => SUCCESS;
+system.environ_sizes_get = (count, size) => {
+	const view = new DataView(core.memory.buffer);
+	view.setUint32(count, 0, true);
+	view.setUint32(size, 0, true);
+	return SUCCESS;
+};
+const core = (await WebAssembly.instantiate(module, { [SYSTEM]: system })).exports as Core;
+core._initialize();
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+// the answer of the last call
+function answer(): string {
+	return decoder.decode(new Uint8Array(core.memory.buffer, core.answer(), core.answered()));
+}
+
+// a text handed to a call for as long as it runs, then what the call returns
+function hand(text: string, run: Call): number {
+	const given = encoder.encode(text);
+	const at = core.malloc(given.length);
+	new Uint8Array(core.memory.buffer).set(given, at);
+	try {
+		return run(at, given.length);
+	} finally {
+		core.free(at);
+	}
+}
+
+// what a call answers a text, throwing why it failed
+function call(run: Call, text: string): string {
+	if (!hand(text, run)) throw new Error(answer());
+	return answer();
+}
+
+// what the shared code names
+const names: {
+	protocols: Pick<Protocol, 'name' | 'path' | 'models' | 'described' | 'key' | 'drops' | 'last'>[];
+	compaction: { trigger: string; preserve: string };
+} = JSON.parse(call(core.names, ''));
+
+// a reader of one stream, closed once the stream is read
+function reader(protocol: string): Reader {
+	const opened = hand(protocol, core.reader_open);
+	const read = (data: string): Delta | undefined => {
+		const delta = call((at, size) => core.reader_read(opened, at, size), data);
+		return delta ? JSON.parse(delta) : undefined;
+	};
+	return Object.assign(read, { close: () => core.reader_close(opened) });
+}
+
+// the protocols of KiSS, the first the one an endpoint speaks unless set
+export const protocols: readonly Protocol[] = names.protocols.map((p) => ({
+	...p,
+	headers: (headers) =>
+		JSON.parse(call(core.headers, JSON.stringify({ protocol: p.name, headers }))),
+	body: (request) => JSON.parse(call(core.body, JSON.stringify({ protocol: p.name, request }))),
+	reader: () => reader(p.name)
+}));
+
+// the keys of a model that KiSS reads itself, never sent
+export const TRIGGER = names.compaction.trigger;
+export const PRESERVE = names.compaction.preserve;
+
+// the history as the model reads it: once a request holds as many tokens as
+// the trigger of its model, the steps the model reads but the preserved last
+// ones fold into a summary, a round of the turn the next request reads
+// instead of them
+export function compacted(messages: readonly Message[]): Message[] {
+	return JSON.parse(call(core.compacted, JSON.stringify(messages)));
+}
+
+// what a summary of the history asks the model, the steps it folds then the
+// ask, and how many steps it keeps; none when the steps it reads fold none
+// past the preserved ones
+export function folding(
+	messages: readonly Message[],
+	preserve: number
+): { messages: Message[]; kept: number } | null {
+	return JSON.parse(call(core.folding, JSON.stringify({ messages, preserve })));
+}

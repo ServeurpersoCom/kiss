@@ -1,11 +1,10 @@
 // responses.cpp: the Responses API of OpenAI, stateless: the history goes
 // whole as items every round, nothing stored on the server; the reasoning
-// streams as its summary and goes back as it came, encrypted; the twin of
-// responses.ts of the page
+// streams as its summary and goes back as it came, encrypted
 
 #include "engine/keychain.h"
-#include "lib/api.h"
 #include "lib/json.h"
+#include "lib/protocol.h"
 
 #include <memory>
 
@@ -125,7 +124,7 @@ static std::string body(const api_request & r) {
     return json_write(d);
 }
 
-static void headers(httplib::Headers &) {}
+static void headers(api_headers &) {}
 
 // a call by the index of its item, its arguments as they stream; a reasoning
 // item kept once done, whole, and the phase of a message; the tokens counted,
@@ -222,6 +221,7 @@ const protocol & protocol_responses() {
         false,
         BEARER,
         headers,
+        {},
         { "top_k", "min_p", "presence_penalty", "frequency_penalty", "seed" },
         body,
         reader,

@@ -1,5 +1,4 @@
-// compaction.cpp: the compaction of a history, the twin of compaction.ts of
-// the page
+// compaction.cpp: the compaction of a history, which the page runs too
 
 #include "lib/compaction.h"
 

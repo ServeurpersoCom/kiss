@@ -4,14 +4,14 @@ import type { Grant, Verdict } from '../src/engine/engine.js';
 import { ONCE } from '../src/engine/engine.js';
 import { pulse } from '../src/lib/pulse.js';
 import { STOPPED } from '../src/lib/conversation.js';
-import chat from '../src/protocols/chat.js';
-import messages from '../src/protocols/messages.js';
-import responses from '../src/protocols/responses.js';
+import { protocols } from '../src/lib/shared.js';
 import served from './bodies.jsonl?raw';
 import compaction from './compaction.jsonl?raw';
 import compact from './compact.jsonl?raw';
 import prompts from '../src/prompts.json';
 import { NEWLINE } from '../src/lib/config.js';
+
+const [chat, messages, responses] = protocols;
 
 interface Body {
 	tools: { function: { name: string } }[];

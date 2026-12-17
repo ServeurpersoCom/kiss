@@ -1,6 +1,6 @@
 import type { Key, Module } from '../engine/engine.js';
 import { endpoints, listModels } from '../lib/api.js';
-import { PRESERVE, TRIGGER } from '../lib/compaction.js';
+import { PRESERVE, TRIGGER } from '../lib/shared.js';
 import { MODEL_SEPARATOR, SLASH } from '../lib/config.js';
 
 // the parameters of an OpenAI compatible request under their own names, each
