@@ -3,7 +3,7 @@
 
 #include "engine/engine.h"
 #include "engine/text.h"
-#include "lib/api.h"
+#include "lib/protocol.h"
 
 // a model set names an endpoint of the configuration, the model itself left
 // to the endpoint

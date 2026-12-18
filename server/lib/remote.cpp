@@ -72,21 +72,6 @@ remote remote_of(const engine_reader & config,
     return r;
 }
 
-httplib::Headers remote_headers(const remote & r) {
-    httplib::Headers headers;
-    for (const std::string & pair : split(r.headers, ';')) {
-        const size_t colon = pair.find(':');
-        if (colon != std::string::npos) {
-            headers.emplace(trim(pair.substr(0, colon)), trim(pair.substr(colon + 1)));
-        }
-    }
-    if (r.keyed) {
-        headers.erase(r.header);
-        headers.emplace(r.header, r.value);
-    }
-    return headers;
-}
-
 void remote_split(const std::string & url, std::string & host, std::string & path) {
     const size_t slash = url.find('/', url.find("://") + 3);
     host               = url.substr(0, slash);

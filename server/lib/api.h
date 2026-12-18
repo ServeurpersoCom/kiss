@@ -3,6 +3,7 @@
 // model list, and a request streamed in the protocol the endpoint speaks
 
 #include "engine/engine.h"
+#include "httplib.h"
 #include "lib/protocol.h"
 #include "lib/remote.h"
 
@@ -13,9 +14,6 @@
 #include <string>
 #include <utility>
 #include <vector>
-
-// between the endpoint and its model in the item of a model: e/m
-constexpr const char * MODEL_SEPARATOR = "/";
 
 // what a turn, a request or a call the user stopped says
 constexpr const char * TURN_STOPPED = "Stopped";
@@ -57,6 +55,9 @@ void api_quit();
 // stops, and which lives no longer than the stop; path is the path of its url;
 // none once the stop is set, TURN_STOPPED thrown instead
 std::shared_ptr<httplib::Client> api_client(const remote & r, api_stop & stop, std::string & path);
+
+// the headers of an item, then its key
+httplib::Headers remote_headers(const remote & r);
 
 // the events of a stream as its pieces come, its lines ending in LF, CR LF or
 // CR alike: the data lines of each, joined by LF, handed to event once a

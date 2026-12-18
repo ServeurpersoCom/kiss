@@ -126,6 +126,8 @@ server/engine/             the CLI: text, parse, filter, near, schema, values, r
                            run, complete, and the keychain with its seal
 server/commands/           one file per command, registered by existing
 server/modules/            one file per module: its keys, rules, how it applies to the server
+server/sources/            one file per module whose items come over the network, registered by
+                           existing, apart from the module, which never reaches the network
 server/tools/              one file per tool source, registered by existing
 server/mcp/                the MCP: the entry of both eras, the JSON-RPC answers, the methods
 server/lib/listener.cpp|h  the socket, moved by the batch that changes its address or port

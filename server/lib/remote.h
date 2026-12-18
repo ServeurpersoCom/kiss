@@ -4,7 +4,6 @@
 // and the rules every such module holds
 
 #include "engine/engine.h"
-#include "httplib.h"
 
 #include <string>
 
@@ -35,9 +34,6 @@ remote remote_of(const engine_reader & config,
 std::string remote_rules(const engine_reader &                                   config,
                          const std::string &                                     module,
                          const std::function<std::string(const std::string &)> & fallback);
-
-// the headers of an item, then its key
-httplib::Headers remote_headers(const remote & r);
 
 // https://host:port/path as httplib takes it: the part it connects to, then
 // the path of every request

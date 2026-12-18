@@ -168,6 +168,21 @@ bool api_events::feed(const char * piece, size_t n, const std::function<bool(con
 
 // what a request carries: the key and the headers of the endpoint, with those
 // of its protocol
+httplib::Headers remote_headers(const remote & r) {
+    httplib::Headers headers;
+    for (const std::string & pair : split(r.headers, ';')) {
+        const size_t colon = pair.find(':');
+        if (colon != std::string::npos) {
+            headers.emplace(trim(pair.substr(0, colon)), trim(pair.substr(colon + 1)));
+        }
+    }
+    if (r.keyed) {
+        headers.erase(r.header);
+        headers.emplace(r.header, r.value);
+    }
+    return headers;
+}
+
 static httplib::Headers sent(const endpoint & e) {
     const httplib::Headers theirs = remote_headers(e.server);
     api_headers            h(theirs.begin(), theirs.end());

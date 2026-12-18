@@ -4,7 +4,7 @@
 // the seconds it has, and how a reply is asked again
 
 #include "engine/engine.h"
-#include "lib/api.h"
+#include "lib/protocol.h"
 #include "lib/remote.h"
 
 // the protocol an item speaks, as its key falls back to the header of it

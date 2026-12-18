@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
 #include <stdexcept>
 
 std::string stored(const std::string & key, const std::string & item) {
@@ -29,8 +30,30 @@ static std::vector<engine_module> & registry() {
     return modules;
 }
 
+// the sources registered so far, by module: a module and its sources
+// register in no order, so each takes the other once both are there
+static std::map<std::string, std::vector<engine_group> (*)(const engine_reader &)> & sources() {
+    static std::map<std::string, std::vector<engine_group> (*)(const engine_reader &)> items;
+    return items;
+}
+
 bool engine_register(engine_module (*make)()) {
-    registry().push_back(make());
+    engine_module m  = make();
+    const auto    it = sources().find(m.name);
+    if (it != sources().end()) {
+        m.items = it->second;
+    }
+    registry().push_back(m);
+    return true;
+}
+
+bool engine_source(const char * module, std::vector<engine_group> (*items)(const engine_reader &)) {
+    sources()[module] = items;
+    for (engine_module & m : registry()) {
+        if (m.name == module) {
+            m.items = items;
+        }
+    }
     return true;
 }
 

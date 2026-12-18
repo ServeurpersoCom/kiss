@@ -103,8 +103,8 @@ struct engine_module {
     std::function<void(const engine_reader &)>                                          apply;
     // what an item does, as notes show <module> writes after its lines
     std::function<std::vector<std::string>(const engine_reader &, const std::string &)> notes;
-    // the items its sources serve now, by source, read from the configuration
-    // given: they ask over the network, so the engine asks them outside its
+    // the items its sources serve now, by source, as a file of sources/
+    // registers them, read from the configuration given: they ask over the network, so the engine asks them outside its
     // lock, a batch that reads them stopping to run again with their answer
     std::function<std::vector<engine_group>(const engine_reader &)>                     items;
 };
@@ -113,6 +113,13 @@ struct engine_module {
 bool engine_register(engine_module (*make)());
 
 #define ENGINE_MODULE(make) static const bool engine_registered_##make = engine_register(make)
+
+// a file in sources/ registers the sources of a module by existing, apart
+// from the module: they ask over the network, which a module never does, so
+// the file of a module reads the same wherever the engine runs
+bool engine_source(const char * module, std::vector<engine_group> (*items)(const engine_reader &));
+
+#define ENGINE_SOURCE(module, items) static const bool engine_sourced_##items = engine_source(module, items)
 
 // what the user is to answer: a secret to type, by its stored key, and the
 // url of its item, where it goes, when its module has one; or, yes set, a url
