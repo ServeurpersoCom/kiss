@@ -5,12 +5,16 @@
 // next but the reader of a stream, from the call that opens it to the one
 // that closes it
 
+#include "engine/engine.h"
+#include "engine/run.h"
+#include "host.h"
 #include "lib/compaction.h"
 #include "lib/json.h"
 #include "lib/prompts.h"
 #include "lib/protocol.h"
 
 #include <map>
+#include <set>
 
 // the prompts.json of the page, which the compaction reads its texts from
 static const char PROMPTS[] = {
@@ -122,6 +126,124 @@ __attribute__((export_name("answer"))) const char * answer() {
 
 __attribute__((export_name("answered"))) size_t answered() {
     return g_answer.size();
+}
+
+// the answers the sources of the page gave so far, with the configuration
+// they were asked of
+static engine_answers g_answers;
+
+// what the page keeps, as it gives it with a call: its configurations by
+// name, its conversations, newest first
+static void given(yyjson_val * v) {
+    std::map<std::string, host_kept> kept;
+    std::vector<conversation>        conversations;
+    size_t                           i, n;
+    yyjson_val *                     key;
+    yyjson_val *                     value;
+    yyjson_obj_foreach(yyjson_obj_get(v, "kept"), i, n, key, value) {
+        kept[json_text(key)] = { json_text(yyjson_obj_get(value, "text")),
+                                 yyjson_get_num(yyjson_obj_get(value, "date")) };
+    }
+    yyjson_arr_foreach(yyjson_obj_get(v, "conversations"), i, n, value) {
+        conversation c;
+        c.id      = json_text(yyjson_obj_get(value, "id"));
+        c.title   = json_text(yyjson_obj_get(value, "title"));
+        c.updated = yyjson_get_num(yyjson_obj_get(value, "updated"));
+        c.pinned  = yyjson_is_true(yyjson_obj_get(value, "pinned"));
+        conversations.push_back(c);
+    }
+    host_give(kept, conversations);
+}
+
+static void words_put(yyjson_mut_doc * d, yyjson_mut_val * o, const char * key, const words_t & words) {
+    yyjson_mut_val * list = yyjson_mut_obj_add_arr(d, o, key);
+    for (const std::string & w : words) {
+        yyjson_mut_arr_add_strncpy(d, list, w.data(), w.size());
+    }
+}
+
+// the engine starts: its factory configuration, set lines, then the
+// startup-config the page keeps; answers what the factory configuration
+// refuses, empty when it takes it all
+__attribute__((export_name("engine_boot"))) int engine_boot(const char * text, size_t size) {
+    return answering(text, size, [](const std::string & input) {
+        const json_doc    doc     = json_read(input);
+        yyjson_val *      v       = yyjson_doc_get_root(doc.get());
+        const std::string refused = engine_factory(json_text(yyjson_obj_get(v, "factory")));
+        if (!refused.empty()) {
+            return refused;
+        }
+        given(v);
+        g_answers = {};
+        engine_start("", json_text(yyjson_obj_get(v, "version")));
+        return std::string();
+    });
+}
+
+// one attempt of a batch, as engine_attempt takes it: its lines, who sends
+// them, admin or mcp, what the user typed, the conversation it runs in, what
+// the sources of the modules it waited for answered, and what the page keeps;
+// answers what the batch says, the questions it asks the user, the modules
+// whose sources it waits for, and what the page is to store of it
+__attribute__((export_name("engine_attempt"))) int engine_attempt_call(const char * text, size_t size) {
+    return answering(text, size, [](const std::string & input) {
+        const json_doc doc = json_read(input);
+        yyjson_val *   v   = yyjson_doc_get_root(doc.get());
+        given(v);
+        engine_typed typed;
+        size_t       i, n, j, m;
+        yyjson_val * key;
+        yyjson_val * value;
+        yyjson_val * x;
+        yyjson_obj_foreach(yyjson_obj_get(v, "typed"), i, n, key, value) {
+            typed[json_text(key)] = json_text(value);
+        }
+        yyjson_obj_foreach(yyjson_obj_get(v, "answers"), i, n, key, value) {
+            std::vector<engine_group> groups;
+            yyjson_arr_foreach(value, j, m, x) {
+                engine_group g;
+                g.group = json_text(yyjson_obj_get(x, "group"));
+                g.error = json_text(yyjson_obj_get(x, "error"));
+                size_t       k, l;
+                yyjson_val * name;
+                yyjson_arr_foreach(yyjson_obj_get(x, "names"), k, l, name) {
+                    g.names.push_back(json_text(name));
+                }
+                groups.push_back(g);
+            }
+            g_answers.groups[json_text(key)] = groups;
+        }
+        const engine_role     role = json_text(yyjson_obj_get(v, "role")) == "mcp" ? ENGINE_MCP : ENGINE_ADMIN;
+        std::set<std::string> wants;
+        const engine_result   r     = engine_attempt(json_text(yyjson_obj_get(v, "lines")), role, typed,
+                                                     json_text(yyjson_obj_get(v, "conversation")), {}, g_answers, wants);
+        const host_taken      taken = host_take();
+        const json_mut        out   = json_new();
+        yyjson_mut_doc *      d     = out.get();
+        yyjson_mut_val *      o     = yyjson_mut_obj(d);
+        yyjson_mut_doc_set_root(d, o);
+        yyjson_mut_obj_add_bool(d, o, "ok", r.ok);
+        json_put(d, o, "text", r.text);
+        yyjson_mut_obj_add_bool(d, o, "compact", r.compact);
+        words_put(d, o, "wants", words_t(wants.begin(), wants.end()));
+        yyjson_mut_val * asks = yyjson_mut_obj_add_arr(d, o, "asks");
+        for (const engine_ask & a : r.asks) {
+            yyjson_mut_val * ask = yyjson_mut_arr_add_obj(d, asks);
+            json_put(d, ask, "key", a.key);
+            json_put(d, ask, "to", a.to);
+            yyjson_mut_obj_add_bool(d, ask, "yes", a.yes);
+            words_put(d, ask, "along", a.along);
+            json_put(d, ask, "question", a.question);
+        }
+        yyjson_mut_val * written = yyjson_mut_obj_add_obj(d, o, "written");
+        for (const auto & w : taken.written) {
+            yyjson_mut_obj_add(written, yyjson_mut_strncpy(d, w.first.data(), w.first.size()),
+                               yyjson_mut_strncpy(d, w.second.data(), w.second.size()));
+        }
+        words_put(d, o, "erased", taken.erased);
+        words_put(d, o, "forgotten", taken.forgotten);
+        return json_write(d);
+    });
 }
 
 // what the shared code names: every protocol, the first the one an endpoint

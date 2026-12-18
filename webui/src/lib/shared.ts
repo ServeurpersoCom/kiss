@@ -27,6 +27,8 @@ interface Core extends WebAssembly.Exports {
 	reader_close(reader: number): void;
 	compacted: Call;
 	folding: Call;
+	engine_boot: Call;
+	engine_attempt: Call;
 }
 
 // the system the module is built for, which the page gives it none of: no
@@ -127,3 +129,69 @@ export function folding(
 ): { messages: Message[]; kept: number } | null {
 	return JSON.parse(call(core.folding, JSON.stringify({ messages, preserve })));
 }
+
+// a configuration the page keeps for the engine: its lines and when it was
+// written, in milliseconds
+export interface Kept {
+	text: string;
+	date: number;
+}
+
+// what the page gives the engine with a call: the configurations it keeps, by
+// name, and its conversations, newest first
+export interface Given {
+	kept: Record<string, Kept>;
+	conversations: { id: string; title: string; updated: number; pinned: boolean }[];
+}
+
+// what the user is asked: a secret to type, or with yes a url to let or a
+// line to agree to
+export interface Ask {
+	key: string;
+	to: string;
+	yes: boolean;
+	along: string[];
+	question: string;
+}
+
+// one attempt of a batch: what it says, what it asks the user, the modules
+// whose sources it waits for, and what the page is to store of it
+export interface Attempt {
+	ok: boolean;
+	text: string;
+	compact: boolean;
+	wants: string[];
+	asks: Ask[];
+	written: Record<string, string>;
+	erased: string[];
+	forgotten: string[];
+}
+
+// the items a source of a module serves, or why it serves none
+export interface Group {
+	group: string;
+	names: string[];
+	error: string;
+}
+
+// the engine of the server, hosted by the page: it starts on a factory
+// configuration over what the page keeps, throwing what the factory
+// configuration refuses, then takes a batch one attempt at a time, the page
+// asking its sources between two of them
+export const engine = {
+	boot(factory: string, version: string, given: Given): void {
+		const refused = call(core.engine_boot, JSON.stringify({ factory, version, ...given }));
+		if (refused) throw new Error(refused);
+	},
+	attempt(
+		lines: string,
+		role: 'admin' | 'mcp',
+		given: Given,
+		typed: Record<string, string> = {},
+		answers: Record<string, Group[]> = {},
+		conversation = ''
+	): Attempt {
+		const input = { lines, role, typed, answers, conversation, ...given };
+		return JSON.parse(call(core.engine_attempt, JSON.stringify(input)));
+	}
+};
