@@ -12,19 +12,22 @@ static words_t next_set(const completing & c) {
 }
 
 // an item a line names: one the draft already holds, or one the sources of its
-// module serve, as the page admits it; a module whose sources the batch did
-// not ask, as at the start, takes any name
-static void admit(const context & ctx, const std::string & module, const std::string & item) {
-    const auto it = ctx.sourced.find(module);
-    if (item.empty() || it == ctx.sourced.end()) {
+// module serve, as the page admits it; a module without sources, or whose
+// sources the batch does not ask, as at the start, takes any name
+static void admit(context & ctx, const std::string & module, const std::string & item) {
+    if (item.empty()) {
         return;
     }
     const words_t set = reader(ctx.draft).names(module);
     if (std::find(set.begin(), set.end(), item) != set.end()) {
         return;
     }
+    const auto * sources = engine_sourced(ctx, module);
+    if (!sources) {
+        return;
+    }
     words_t known, failed;
-    for (const engine_group & g : it->second) {
+    for (const engine_group & g : *sources) {
         known.insert(known.end(), g.names.begin(), g.names.end());
         if (!g.error.empty()) {
             failed.push_back(g.group + ": " + g.error);

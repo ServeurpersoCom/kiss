@@ -104,8 +104,8 @@ struct engine_module {
     // what an item does, as notes show <module> writes after its lines
     std::function<std::vector<std::string>(const engine_reader &, const std::string &)> notes;
     // the items its sources serve now, by source, read from the configuration
-    // given: they ask over the network, so the engine asks them before it
-    // holds the configuration, never while
+    // given: they ask over the network, so the engine asks them outside its
+    // lock, a batch that reads them stopping to run again with their answer
     std::function<std::vector<engine_group>(const engine_reader &)>                     items;
 };
 

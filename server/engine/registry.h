@@ -7,6 +7,7 @@
 #include "engine/values.h"
 
 #include <functional>
+#include <set>
 #include <utility>
 
 // a configuration a batch keeps once it holds: where it is copied from, the
@@ -31,9 +32,12 @@ struct context {
     std::vector<engine_copied>                       copies       = {};
     words_t                                          erases       = {};
     words_t                                          forget       = {};
-    // the groups of items the sources of a module serve, listed before the
-    // batch holds the configuration, by module
+    // the groups of items the sources of a module serve, by module, as they
+    // answered so far, and the modules a step read that have not answered
+    // yet: the batch stops to ask them and runs again; no wants, as at the
+    // start, and no source is asked
     std::map<std::string, std::vector<engine_group>> sourced      = {};
+    std::set<std::string> *                          wants        = nullptr;
     // the id of the conversation the batch runs in, empty outside one: compact
     // asks to compact its history once the batch holds, show conversations
     // marks it
@@ -45,6 +49,10 @@ struct context {
 // for an MCP client once the user answered yes under key, the question asked
 // as the batch ends until then
 bool engine_confirmed(context & ctx, const std::string & key, const std::string & question);
+
+// the groups the sources of a module serve, none for a module without sources
+// or one not asked yet, which the batch then waits for
+const std::vector<engine_group> * engine_sourced(context & ctx, const std::string & module);
 
 // a configuration kept once the batch holds, the startup-config or a save, as
 // copy and write ask it of the user; false while it waits for their yes

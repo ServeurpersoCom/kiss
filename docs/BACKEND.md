@@ -571,15 +571,18 @@ endpoints hf`, `! KiSS`, `! mcp exa`, an item that has a setting by its lines, a
 those set that no source serves under `! unavailable`, a source that fails by why on its header;
 `show models hf/` names one by a prefix, and `show running-config all` lists them the same way. A
 `set` names an item its module holds or its sources serve, as on the page, the sources asked only
-for an item the running configuration does not hold, read from the running configuration: `set tools
-use nowhere on` answers `unknown tools "nowhere"`, a name near one served telling it, a source that
-fails telling why; at the start the engine asks no source, so `server.conf` sets any name. The
-sources answer over the network, so the engine asks them before it holds the configuration and keeps
-their answer ten seconds for the same configuration, the time a line takes to type. A `show` waits
-for them; completion never does: it offers what they served last and asks them again in the
-background, so a source slow or down never holds a Tab, and its answer completes the words typed
-next, as the page completes with what its modules listed last. A page attached completes and shows
-from this server as a page alone does from itself.
+for an item the batch does not hold yet, read from the running configuration: `set tools use nowhere
+on` answers `unknown tools "nowhere"`, a name near one served telling it, a source that fails
+telling why; at the start the engine asks no source, so `server.conf` sets any name. The sources
+answer over the network, so the engine never asks them while it holds the configuration: a batch
+that reads the items of a module not asked yet stops, applying nothing, the sources are asked, and
+the batch runs again with their answer, as a batch of the page leaves its queue for the network and
+runs again. An answer belongs to the configuration it was asked of: one replaced meanwhile, and the
+sources are asked again. The engine keeps their answer ten seconds for the same configuration, the
+time a line takes to type. A `show` waits for them; completion never does: it offers what they
+served last and asks them again in the background, so a source slow or down never holds a Tab, and
+its answer completes the words typed next, as the page completes with what its modules listed last.
+A page attached completes and shows from this server as a page alone does from itself.
 
 The line is edited as in a shell, and completes as IOS does, from the words the engine reads:
 

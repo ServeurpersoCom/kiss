@@ -193,6 +193,18 @@ bool engine_confirmed(context & ctx, const std::string & key, const std::string 
     return false;
 }
 
+const std::vector<engine_group> * engine_sourced(context & ctx, const std::string & module) {
+    const auto it = ctx.sourced.find(module);
+    if (it != ctx.sourced.end()) {
+        return &it->second;
+    }
+    const engine_module * m = find_module(module);
+    if (ctx.wants && m && m->items) {
+        ctx.wants->insert(module);
+    }
+    return nullptr;
+}
+
 bool engine_copy(context & ctx, const std::string & from, const std::string & to, const layer & values) {
     bool replaced = false;
     for (const archive_save & s : archive_saves()) {
@@ -260,7 +272,8 @@ static engine_result batch(layer &                                              
                            bool                                                     running,
                            const engine_typed &                                     typed,
                            const std::string &                                      conversation,
-                           const std::map<std::string, std::vector<engine_group>> & sourced) {
+                           const std::map<std::string, std::vector<engine_group>> & sourced,
+                           std::set<std::string> *                                  wants) {
     words_t lines = split_lines(text);
     if (lines.empty()) {
         lines.push_back("");
@@ -278,8 +291,14 @@ static engine_result batch(layer &                                              
     words_t asks;
     context ctx{ draft, role, typed, asks };
     ctx.sourced      = sourced;
+    ctx.wants        = wants;
     ctx.conversation = conversation;
-    words_t out;
+    words_t    out;
+    // a step that read a module not asked yet says nothing that holds: the
+    // batch stops there, whatever it printed or refused
+    const auto waits = [&] {
+        return wants && !wants->empty();
+    };
     for (size_t i = 0; i < steps.size(); i++) {
         try {
             std::string printed = steps[i].run(ctx);
@@ -291,8 +310,11 @@ static engine_result batch(layer &                                              
                 out.push_back(printed);
             }
         } catch (const std::runtime_error & e) {
-            return failed(i, alone, e.what());
+            return waits() ? engine_result{ true, "", {} } : failed(i, alone, e.what());
         }
+    }
+    if (waits()) {
+        return { true, "", {} };
     }
     if (role == ENGINE_MCP) {
         // the configuration that runs, then the one the next start runs: a
@@ -429,7 +451,7 @@ static words_t enter(layer & target, const std::string & text) {
     for (bool moved = true; moved;) {
         moved = false;
         for (auto it = blocks.begin(); it != blocks.end();) {
-            const engine_result r = batch(target, join(it->second, "\n"), ENGINE_ADMIN, false, {}, "", {});
+            const engine_result r = batch(target, join(it->second, "\n"), ENGINE_ADMIN, false, {}, "", {}, nullptr);
             if (r.ok) {
                 it    = blocks.erase(it);
                 moved = true;
@@ -625,61 +647,44 @@ static engine_known known_items() {
     return out;
 }
 
-// the groups of the modules the show and set lines of a batch read from their
-// sources, asked before the batch holds the configuration
-static std::map<std::string, std::vector<engine_group>> shown(const std::string & text) {
-    std::map<std::string, std::vector<engine_group>> out;
-    for (const std::string & raw : split_lines(text)) {
-        try {
-            const auto [line, spec] = split_filter(raw);
-            const auto [c, args]    = resolve(tokenize(line));
-            // show <module> lists its module, set admits an item the running
-            // configuration does not hold against its module, show
-            // running-config all lists every one
-            std::vector<const engine_module *> listed;
-            if (c->path == words_t{ "show" } && !args.empty()) {
-                listed.push_back(find_module(schema_module(args[0])));
-            } else if (c->path == words_t{ SET }) {
-                const key_words kw  = schema_read(args);
-                const words_t   set = reader(running_now()).names(kw.module);
-                if (!kw.item.empty() && std::find(set.begin(), set.end(), kw.item) == set.end()) {
-                    listed.push_back(find_module(kw.module));
-                }
-            } else if (c->path == words_t{ "show", RUNNING_CONFIG } && !args.empty()) {
-                for (const engine_module & m : schema_modules()) {
-                    listed.push_back(&m);
-                }
-            }
-            for (const engine_module * m : listed) {
-                if (m && m->items && !out.count(m->name)) {
-                    out[m->name] = sourced(*m);
-                }
-            }
-        } catch (...) {
-            // a line that does not read yet lists nothing; the batch tells why
-        }
-    }
-    return out;
-}
-
-// a batch that changes the running configuration says who changed it, as IOS
-// logs a configuration from the console
+// a batch runs under the lock, and stops without applying anything when a step
+// reads the items of a module whose sources have not answered: they are asked
+// outside the lock, as they ask over the network, and the batch runs again
+// with what they answered, as the page runs its own again. A batch that
+// changes the running configuration says who changed it, as IOS logs a
+// configuration from the console
 engine_result engine_run(const std::string &           text,
                          engine_role                   role,
                          const engine_typed &          typed,
                          const std::string &           conversation,
                          const std::function<bool()> & alive) {
-    const auto                  groups = shown(text);
-    std::lock_guard<std::mutex> lock(g_mutex);
-    if (alive && !alive()) {
-        return failed(std::nullopt, false, SENDER_LEFT);
+    std::map<std::string, std::vector<engine_group>> groups;
+    layer                                            at;
+    for (;;) {
+        std::set<std::string> wants;
+        {
+            std::lock_guard<std::mutex> lock(g_mutex);
+            if (alive && !alive()) {
+                return failed(std::nullopt, false, SENDER_LEFT);
+            }
+            // an answer belongs to the configuration it was asked of
+            if (!(g_running == at)) {
+                groups.clear();
+                at = g_running;
+            }
+            const engine_result r = batch(g_running, text, role, true, typed, conversation, groups, &wants);
+            if (wants.empty()) {
+                if (r.ok && !(at == g_running)) {
+                    log_info("Engine", "Configured by %s",
+                             role == ENGINE_ADMIN ? "the administrator" : "an MCP client");
+                }
+                return r;
+            }
+        }
+        for (const std::string & module : wants) {
+            groups[module] = sourced(*find_module(module));
+        }
     }
-    const layer         before = g_running;
-    const engine_result r      = batch(g_running, text, role, true, typed, conversation, groups);
-    if (r.ok && !(before == g_running)) {
-        log_info("Engine", "Configured by %s", role == ENGINE_ADMIN ? "the administrator" : "an MCP client");
-    }
-    return r;
 }
 
 std::optional<std::string> engine_get(const std::string & key, const std::string & item) {

@@ -146,8 +146,7 @@ static step_t compile_show(const words_t & args) {
     // one they serve
     return [module, key, item](context & ctx) {
         const reader config(ctx.draft);
-        const auto   it      = ctx.sourced.find(module);
-        const auto * sources = it == ctx.sourced.end() ? nullptr : &it->second;
+        const auto * sources = engine_sourced(ctx, module);
         words_t      known   = config.names(module);
         if (sources) {
             for (const engine_group & g : *sources) {
