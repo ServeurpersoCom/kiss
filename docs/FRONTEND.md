@@ -192,12 +192,13 @@ words. Between the rules and the commit, the resolved change of a batch of the m
 key:
 
 - a guarded url, of an endpoint or an MCP server, asks when it takes a value: the page would
-  send there the conversation, or the arguments of a call;
+  send there the conversation, or the arguments of a call; one the startup-config holds for that
+  item does not ask, the user having let it already, as the server does;
 - a guarded enum asks when it moves toward its more open values: `tools use` goes `off`,
   `consent`, `on`, so closing never asks.
 
-The question shows the lines and takes once or refuse, every time: nothing turns it off, so no
-answer given once leaves a way out open. Since `set`, `no`, `erase` and `copy` all end as a change
+The question shows the lines and takes once or refuse: nothing turns it off, and an answer covers
+its batch only, so none given once leaves a way out open. Since `set`, `no`, `erase` and `copy` all end as a change
 of resolved values, they are guarded alike. Everything else, the model of the chat, its prompt, the
 style, the headers, the sampling, the model changes freely, the change shown in its output.
 
@@ -216,10 +217,12 @@ the endpoints and the MCP servers the configuration names. So neither an image i
 
 A `set` line that leaves out the value of a secret asks the user for it in a masked field; the value
 goes to the draft and never enters the conversation, and the output says
-`! the user typed mcp key sandbox`. A line that writes the value of a secret is kept with it
-removed, `set mcp key sandbox <removed>`, the way Cisco IOS strips a secret from what it hands out:
-the brackets tell it is no value, and a `set` refuses it as one. A line that asks is kept as
-written, so the history tells who gave the secret. A secret replaced reads as one line,
+`! the user typed mcp key sandbox`. The model writes no value of a secret: its line is refused, the
+value having crossed its context already, and the answer names the line that asks, as the server
+does. A line that writes the value of a secret is kept with it removed,
+`set mcp key sandbox <removed>`, the way Cisco IOS strips a secret from what it hands out: the
+brackets tell it is no value, and a `set` refuses it as one. A line that asks is kept as written, so
+the history tells who gave the secret. A secret replaced reads as one line,
 `! mcp key sandbox changed`.
 
 As the page opens, an MCP server that takes no request without its key, a KiSS server with a key,
@@ -346,8 +349,9 @@ Each one is held by a test in `tests/`, and each guarantee checked by mutation.
   alike.
 - The secrets of an item go with it to a url the model writes once the user lets it, the question
   naming them; a secret and a url born in one batch go together, in either order.
-- The model opens a way out only once the user agrees, every time, whatever command spells the
-  change: a url given a value, a tool opened; closing never asks.
+- The model opens a way out only once the user agrees, whatever command spells the change: a url
+  given a value, a tool opened; closing never asks, nor a url the startup-config holds for that
+  item.
 - A question offers always only for a call, and says what it gives.
 - The thinking and the reply render as Markdown unless set `plain`; `rendering` takes these two
   blocks only.
@@ -360,6 +364,7 @@ Each one is held by a test in `tests/`, and each guarantee checked by mutation.
   when the call goes: a tool a call turns off is reached by no later call of the round.
 - A secret a `set` line leaves out is asked of the user, and never enters the conversation; the line
   that asks stays as written, a value written is kept as `<removed>`, which no `set` takes.
+- The model writes no value of a secret: its line is refused and names the one that asks.
 - No style token or sheet applies while a question stands, whatever it sets meanwhile: the card the
   user answers reads in the style of the page alone. The lines a server takes back from an attached
   page answer no to what they asked it.

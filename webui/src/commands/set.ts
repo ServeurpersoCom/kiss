@@ -31,11 +31,18 @@ export default {
 		if (def.kind !== 'secret') throw new Incomplete();
 		return { key, name };
 	},
-	// an item it names is one its module may hold; a secret the user types says
-	// so, so whoever wrote the line knows it is given
+	// an item it names is one its module may hold; the model writes no value of
+	// a secret, which would have crossed its context; a secret the user types
+	// says so, so whoever wrote the line knows it is given
 	async run(ctx, { key, name, value }) {
 		if (name !== undefined) await ctx.admit(moduleOf(key), name);
 		if (value !== undefined) {
+			if (ctx.role === 'llm' && ctx.schema.find(key)?.kind === 'secret') {
+				const head = name ? `${key} ${name}` : key;
+				throw new Error(
+					`${head} is a secret, a typed value would reach the model -> set ${head} alone asks the user`
+				);
+			}
 			ctx.config.set(key, value, name);
 			return '';
 		}

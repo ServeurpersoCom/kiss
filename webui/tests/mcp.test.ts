@@ -228,7 +228,12 @@ async function page(
 		const kept: { rounds: Round[] } = { rounds: [] };
 		const tools: ToolContext = {
 			signal: stop.signal,
-			cli: (l) => engine.run(l, 'llm', { signal: stop.signal, grant }),
+			cli: (l) =>
+				engine.run(l, 'llm', {
+					signal: stop.signal,
+					grant,
+					secret: async () => secrets.shift() ?? null
+				}),
 			redact: engine.redact,
 			grant,
 			secret: async (key, note) => (keys.push(key), notes.push(note), secrets.shift() ?? null),
@@ -845,9 +850,10 @@ describe('an MCP server', () => {
 				? open(req)
 				: new Response('{"error":"unauthorized"}', { status: 401 });
 		const p = await page({ locked }, [
-			stream([call('config', { lines: 'set mcp key locked good' })]),
+			stream([call('config', { lines: 'set mcp key locked' })]),
 			stream([{ content: 'ok' }])
 		]);
+		p.secrets.push('good');
 		await p.engine.run('set mcp url locked http://locked/mcp', 'user');
 		await (
 			await p.go()

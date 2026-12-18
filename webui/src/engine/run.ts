@@ -529,8 +529,9 @@ function opens(def: Key, from: Value | undefined, to: Value | undefined): boolea
 }
 
 // what the model may change: a guarded register only once the user agrees,
-// every time, when the change opens it; returns why the batch stops, if it
-// does
+// when the change opens it, a url or a proxy the startup-config holds for
+// that item aside, the user having let it already; returns why the batch
+// stops, if it does
 async function guard(
 	draft: ConfigReader,
 	before: Record<string, Value>,
@@ -539,10 +540,12 @@ async function guard(
 ): Promise<string | null> {
 	const from: Record<string, Value | undefined> = {};
 	const to: Record<string, Value | undefined> = {};
+	const started = archive.startup();
 	for (const k of Object.keys(after)) {
 		if (before[k] === after[k]) continue;
 		const def = schema.find(schema.unstore(k)[0]);
 		if (!def?.guard || !opens(def, before[k], after[k])) continue;
+		if (def.kind !== 'enum' && started[k] === after[k]) continue;
 		from[k] = before[k];
 		to[k] = after[k];
 	}

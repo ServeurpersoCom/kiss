@@ -375,7 +375,10 @@ describe('a secret', () => {
 		}
 		expect(k.settings.reveal('endpoints key', 'u')).toBe('sk-user');
 		expect(k.settings.get('endpoints url', 'u')).toBe('http://u2/v1');
-		expect((await k.run('set endpoints key u sk-model', 'llm')).ok).toBe(true);
+		expect((await k.run('set endpoints key u sk-model', 'llm')).text).toBe(
+			'% endpoints key u is a secret, a typed value would reach the model -> set endpoints key u alone asks the user'
+		);
+		expect(k.settings.reveal('endpoints key', 'u')).toBe('sk-user');
 		const secret = async () => 'sk-typed';
 		for (const lines of [
 			'set endpoints key n1\nset endpoints url n1 http://n1/v1',
@@ -751,7 +754,7 @@ function user(verdict: Verdict) {
 }
 
 describe('the firewall', () => {
-	it('asks the user every time the model opens a way out, whatever spells it', async () => {
+	it('asks the user whenever the model opens a way out, whatever spells it', async () => {
 		const k = await page();
 		await k.run('set tools use config off\nset chat system-prompt mine', 'user');
 		const once = user(ONCE);
@@ -776,6 +779,19 @@ describe('the firewall', () => {
 			}
 		]);
 		expect(k.settings.get('tools use', 'config')).toBe('off');
+	});
+
+	it('lets the model give back a url the startup-config holds for that item, and asks for any other', async () => {
+		const k = await page();
+		await k.run('set endpoints url b http://b/v1', 'user');
+		expect((await k.run('copy running-config startup-config', 'user')).ok).toBe(true);
+		const refuse = user(REFUSE);
+		expect((await k.run('no endpoints b', 'llm', refuse)).ok).toBe(true);
+		expect((await k.run('set endpoints url b http://b/v1', 'llm', refuse)).ok).toBe(true);
+		expect(refuse.asked).toEqual([]);
+		expect((await k.run('set endpoints url c http://c/v1', 'llm', refuse)).ok).toBe(false);
+		expect((await k.run('set endpoints url b http://c/v1', 'llm', refuse)).ok).toBe(false);
+		expect(refuse.asked).toHaveLength(2);
 	});
 
 	it('checks an item the model names against the configuration as it applies, reaching no address it writes', async () => {
