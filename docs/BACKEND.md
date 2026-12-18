@@ -307,6 +307,11 @@ A batch answers with its change, every register the running layer moves, read th
 before and after, a register of an item existing while one of its keys has a value through them, as
 on the page.
 
+A value is read by the kind of its key, as on the page: a string, a number within its bounds, an
+enum by any prefix that names one value, a secret, or a url, of an endpoint, an MCP server or a
+proxy: `http://` or `https://` in small letters, a host after it, kept without the slashes it ends
+on, `"ftp://far.example" is not http or https`, `"far.example/mcp" is not a URL`.
+
 ### One file for every machine
 
 One `server.conf` serves every machine: it is copied unchanged to `forge`, `studio` and `nomad`.
@@ -333,7 +338,7 @@ therefore lists every candidate shell and each machine serves the ones it has.
 | `files max-megapixels`     | number | megapixels an image may declare before it is decoded            |
 | `files max-dimension`      | number | the longest side of an image sent, in pixels                    |
 | `files jpeg-quality`       | number | the JPEG quality of an image made again, 1 to 100               |
-| `proxies url <item>`         | string | URL of a server this server proxies at `proxy/<item>`           |
+| `proxies url <item>`         | url    | URL of a server this server proxies at `proxy/<item>`           |
 | `proxies key <item>`         | secret | key sent to that server                                         |
 | `proxies auth-header <item>` | string | the header of the key, `Header` or `Header: Scheme`             |
 | `proxies headers <item>`     | string | more headers sent to it, `Name: value; Name: value`             |

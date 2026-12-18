@@ -231,6 +231,19 @@ int main() {
             admin("show chat system-prompt").find("gone") == std::string::npos,
         "a batch whose sender left while its sources answered applies nothing");
 
+    // a url is http or https with a host, kept without the slashes it ends
+    // on, as on the page
+    law(admin("set proxies url far ftp://far.example") == "% proxies url: \"ftp://far.example\" is not http or https",
+        "a url of another scheme is refused");
+    law(admin("set proxies url far far.example/mcp") == "% proxies url: \"far.example/mcp\" is not a URL" &&
+            admin("set proxies url far https:///mcp") == "% proxies url: \"https:///mcp\" is not a URL" &&
+            admin("set proxies url far HTTPS://far.example") ==
+                "% proxies url: \"HTTPS://far.example\" is not http or https",
+        "a url without a scheme or a host is refused");
+    law(admin("set proxies url far https://far.example/mcp//") == "+ set proxies url far https://far.example/mcp",
+        "a url is kept without the slashes it ends on");
+    admin("no proxies far");
+
     // the saves: a configuration kept under its name, a file of the folder
     // saves beside server.conf, as the page keeps its own in the browser
     law(admin("show saves") == "! nothing saved yet", "show saves tells when nothing is saved");

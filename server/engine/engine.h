@@ -24,6 +24,9 @@ enum engine_kind {
     ENGINE_NUMBER,
     ENGINE_ENUM,
     ENGINE_SECRET,
+    // where a request goes: http or https with a host, kept without the
+    // slashes it ends on
+    ENGINE_URL,
 };
 
 // who sends a batch: the administrator, through the command line or

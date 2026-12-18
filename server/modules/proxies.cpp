@@ -37,7 +37,7 @@ static words_t notes(const engine_reader & config, const std::string & route) {
 }
 
 static engine_module make_proxies() {
-    engine_key url("url", ENGINE_STRING);
+    engine_key url("url", ENGINE_URL);
     url.named = true;
 
     engine_key key("key", ENGINE_SECRET);

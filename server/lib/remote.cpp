@@ -44,9 +44,6 @@ std::string remote_rules(const engine_reader &                                  
         if (!url) {
             return module + " url " + name + " is not set";
         }
-        if (!starts_with(*url, "http://") && !starts_with(*url, "https://")) {
-            return module + " url " + name + " " + *url + " opens with http:// or https://";
-        }
         const std::string auth = config.get(module + " auth-header", name).value_or(fallback(name));
         std::string       keyed, scheme;
         if (!placement(auth, keyed, scheme)) {

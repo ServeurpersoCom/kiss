@@ -17,7 +17,7 @@ static std::string validate(const engine_reader & config) {
 }
 
 static engine_module make_endpoints() {
-    engine_key url("url", ENGINE_STRING);
+    engine_key url("url", ENGINE_URL);
     url.named = true;
 
     // how the endpoint speaks, a file of protocols/ by its name

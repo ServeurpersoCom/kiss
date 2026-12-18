@@ -128,11 +128,38 @@ static std::string number(double n) {
     return buf;
 }
 
+// the schemes a url takes
+static const char * const URL_SCHEMES[] = { "http://", "https://" };
+
+// a url as a key keeps it: http or https in small letters, as a request
+// reads it, a host after it, the slashes it ends on left out
+static std::string url(const std::string & raw) {
+    const size_t colon = raw.find(':');
+    const size_t slash = raw.find('/');
+    if (colon == std::string::npos || colon == 0 || slash < colon) {
+        fail("\"" + raw + "\" is not a URL");
+    }
+    for (const char * scheme : URL_SCHEMES) {
+        const std::string s = scheme;
+        if (!starts_with(raw, s)) {
+            continue;
+        }
+        const std::string host = raw.substr(s.size(), raw.find_first_of("/?#", s.size()) - s.size());
+        if (host.empty() || host.find_first_of(" \t") != std::string::npos) {
+            fail("\"" + raw + "\" is not a URL");
+        }
+        return raw.substr(0, raw.find_last_not_of('/') + 1);
+    }
+    fail("\"" + raw + "\" is not http or https");
+}
+
 // the value a key takes from what a line writes
 static std::string check(const engine_key & def, const std::string & raw) {
     switch (def.kind) {
         case ENGINE_STRING:
             return raw;
+        case ENGINE_URL:
+            return url(raw);
         case ENGINE_SECRET:
             if (raw.empty()) {
                 fail("a secret is never empty");

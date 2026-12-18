@@ -28,10 +28,10 @@ remote remote_of(const engine_reader & config,
                  const std::string &   name,
                  const std::string &   fallback);
 
-// why the items of a module break its rules: a url that opens with http:// or
-// https://, an auth-header that is Header or Header: Scheme, headers that are
-// Name: value pairs, none of them one the client writes itself nor the header
-// of the key; empty when they hold
+// why the items of a module break its rules: a url not set, an auth-header
+// that is neither Header nor Header: Scheme, headers that are no Name: value
+// pairs, or that name one the client writes itself or the header of the key;
+// empty when they hold
 std::string remote_rules(const engine_reader &                                   config,
                          const std::string &                                     module,
                          const std::function<std::string(const std::string &)> & fallback);

@@ -12,7 +12,7 @@ static std::string validate(const engine_reader & config) {
 }
 
 static engine_module make_mcp() {
-    engine_key url("url", ENGINE_STRING);
+    engine_key url("url", ENGINE_URL);
     url.named = true;
 
     engine_key key("key", ENGINE_SECRET);
