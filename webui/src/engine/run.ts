@@ -1,5 +1,15 @@
 import type { Outcome } from '../lib/types.js';
-import type { ConfigReader, Context, Held, Key, Known, Role, Scope, Value } from './engine.js';
+import type {
+	ConfigReader,
+	Context,
+	Held,
+	Key,
+	Known,
+	Module,
+	Role,
+	Scope,
+	Value
+} from './engine.js';
 import {
 	COME_PREFIX,
 	ERROR_PREFIX,
@@ -9,6 +19,7 @@ import {
 	NOTHING_APPLIED,
 	NO_MATCH,
 	REMOVED,
+	RUNNING_CONFIG,
 	SET,
 	beyond,
 	comment
@@ -232,6 +243,14 @@ export function start(): string[] {
 // one batch at a time, whoever sends it: the user or the model
 let queue: Promise<unknown> = Promise.resolve();
 
+// the running configuration by the batches that replaced it: what the network
+// answered of one is no answer of another
+let replaced = 0;
+// what the network answers among the answers a batch runs again with, and the
+// configuration a batch writes, as its sources are asked of it
+const OUTSIDE = 'outside';
+const DRAFT = 'draft';
+
 // a question a batch asks the user: the batch leaves the queue as it stands,
 // nothing applied, and asks it outside, so the other batches of the page run
 // while the user thinks
@@ -242,14 +261,20 @@ class Wait {
 	) {}
 }
 
+// what the network answered a request of a batch, or what kept it from
+// answering
+type Answered<T> = { value: T } | { error: unknown };
+
 // the questions of a scope as a batch asks them: the answer the user already
-// gave to the same question, else a Wait that leaves the batch; and what the
-// batch figured once, given back in the same order each time it runs again
+// gave to the same question, else a Wait that leaves the batch; what the
+// network answers the same way, for the running configuration as it stood;
+// and what the batch figured once, given back in the same order each time it
+// runs again
 function asking(
 	scope: Scope,
 	answers: Map<string, unknown>,
 	figured: unknown[]
-): Scope & Pick<Context, 'once'> {
+): Scope & Pick<Context, 'once' | 'outside'> {
 	let made = 0;
 	const known = <A extends unknown[], T>(kind: string, ask?: (...args: A) => Promise<T>) =>
 		ask &&
@@ -265,6 +290,19 @@ function asking(
 		confirm: known('confirm', scope.confirm),
 		offer: known('offer', scope.offer),
 		pick: known('pick', scope.pick),
+		outside: <T>(what: string, ask: () => Promise<T>): Promise<T> => {
+			const key = JSON.stringify([OUTSIDE, replaced, what]);
+			if (!answers.has(key)) {
+				throw new Wait(key, () =>
+					ask().then(
+						(value): Answered<T> => ({ value }),
+						(error: unknown): Answered<T> => ({ error })
+					)
+				);
+			}
+			const answered = answers.get(key) as Answered<T>;
+			return 'value' in answered ? Promise.resolve(answered.value) : Promise.reject(answered.error);
+		},
 		once: <T>(make: () => T): T => {
 			if (made === figured.length) figured.push(make());
 			return figured[made++] as T;
@@ -321,10 +359,26 @@ async function played(
 	return out;
 }
 
+// a module whose sources, rule on the servers and check ask the network
+// outside the batch, its sources by the configuration they read
+function outsider(ctx: Context, m: Module): Module {
+	return {
+		...m,
+		items:
+			m.items &&
+			((c) =>
+				ctx.outside(`items ${m.name} ${c.running === running ? RUNNING_CONFIG : DRAFT}`, () =>
+					m.items!(c)
+				)),
+		verify: m.verify && ((...args) => ctx.outside(`verify ${m.name}`, () => m.verify!(...args))),
+		check: m.check && ((config) => ctx.outside(`check ${m.name}`, () => m.check!(config)))
+	};
+}
+
 async function batch(
 	text: string,
 	role: Role,
-	scope: Scope & Pick<Context, 'once'>
+	scope: Scope & Pick<Context, 'once' | 'outside'>
 ): Promise<Outcome> {
 	const { signal, conversation } = scope;
 	signal?.throwIfAborted();
@@ -345,6 +399,7 @@ async function batch(
 		commands: commands.filter((c) => c.roles.includes(role)),
 		admit: (module, name) => admit(ctx, module, name)
 	};
+	ctx.modules = modules.map((m) => outsider(ctx, m));
 	// the lines of a file compile as lines among others, so none runs alone,
 	// then run on the draft; a line that fails names its place in the file
 	ctx.lines = async (text) => {
@@ -387,7 +442,7 @@ async function batch(
 	// the servers a rule asks are those of the draft for the user, who chose
 	// every url in it, and of the running configuration for the model
 	const source = role === 'user' ? draft : running;
-	for (const m of modules) {
+	for (const m of ctx.modules) {
 		if (!m.verify || !changed.some((k) => k.startsWith(m.name + SPACE))) continue;
 		const reason = await m.verify(draft, running, source).catch((e: Error) => e.message);
 		signal?.throwIfAborted();
@@ -412,6 +467,7 @@ async function batch(
 		conversation.title = titled.title;
 	}
 	running.assign(draft);
+	replaced++;
 	for (const m of modules) {
 		if (changed.some((k) => k.startsWith(m.name + SPACE))) m.apply?.(running);
 	}
@@ -422,7 +478,7 @@ async function batch(
 // the items of a module, as its sources list them from the running
 // configuration, a source that fails listing none
 async function inventory(ctx: Context, module: string): Promise<string[]> {
-	const m = modules.find((x) => x.name === module);
+	const m = ctx.modules.find((x) => x.name === module);
 	if (!m?.items) return [];
 	const groups = await m.items({ ...ctx, running }).catch(() => []);
 	return groups.flatMap((g) => g.names);
@@ -538,6 +594,7 @@ function completing(role: Role, known: Known, scope: Scope): Context {
 		modules,
 		known,
 		once: (make) => make(),
+		outside: (_what, ask) => ask(),
 		commands: commands.filter((c) => c.roles.includes(role)),
 		admit: (module, name) => admit(ctx, module, name)
 	};

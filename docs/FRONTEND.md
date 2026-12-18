@@ -457,14 +457,17 @@ Escape answer too, never alone. A question shows in the conversation that asks i
 the order they come there, and the dot of that conversation in the sidebar blinks while it waits. A
 batch that asks leaves the queue of the CLI while the user thinks, nothing applied, so the other
 conversations and the commands of the user run meanwhile; it then runs again from its first line
-with the answer, on the configuration as it stands then. What a question is about is figured once:
-an export saves the very file it offered, an erase removes the conversations its question named and
-none that came since. The Stop of a conversation answers no to its own questions. While a question
-stands the style tokens and sheets hold off, so nothing restyles, hides or covers the card.
-Monospace is for what a machine wrote: the calls of tools and their outputs, the commands of the CLI
-and their outputs, the lines and the arguments a card shows, code, and a block rendered plain, so a
-`-` and a `+` line up; the heads of the cards and of the commands, the answers and the error of a
-turn read in the font of the page.
+with the answer, on the configuration as it stands then. A batch that needs the network, the models
+an endpoint lists, the tools or the routes of a server, the checks of a save, leaves the queue the
+same way while the network answers, so no batch holds the configuration meanwhile; what the network
+answered of a configuration another batch replaced since is asked again. What a question is about is
+figured once: an export saves the very file it offered, an erase removes the conversations its
+question named and none that came since. The Stop of a conversation answers no to its own questions.
+While a question stands the style tokens and sheets hold off, so nothing restyles, hides or covers
+the card. Monospace is for what a machine wrote: the calls of tools and their outputs, the commands
+of the CLI and their outputs, the lines and the arguments a card shows, code, and a block rendered
+plain, so a `-` and a `+` line up; the heads of the cards and of the commands, the answers and the
+error of a turn read in the font of the page.
 
 ```
 ! each call asks, until always

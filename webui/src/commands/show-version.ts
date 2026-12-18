@@ -9,9 +9,8 @@ export default {
 	path: ['show', 'version'],
 	roles: ['user', 'llm'],
 	async run(ctx) {
-		const servers = (await served(ctx.running, new Map())).flatMap((s) =>
-			s.system ? [s.system] : []
-		);
+		const reached = await ctx.outside('servers', () => served(ctx.running, new Map()));
+		const servers = reached.flatMap((s) => (s.system ? [s.system] : []));
 		return [SYSTEM, `page ${__KISS_VERSION__}`, ...servers].map(comment).join(NEWLINE);
 	}
 } satisfies Command;

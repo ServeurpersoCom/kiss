@@ -141,16 +141,30 @@ describe('a batch', () => {
 
 	it('runs one at a time, whoever sends it', async () => {
 		const k = await page();
+		const file = importing();
+		// which of the two ends first
+		const order: number[] = [];
+		const slow = k.run('import', 'user', file.scope).then(() => order.push(1));
+		await vi.waitFor(() => expect(file.unpack).toHaveBeenCalled());
+		const set = k.run('set chat system-prompt blue', 'llm').then(() => order.push(2));
+		file.release();
+		await Promise.all([slow, set]);
+		expect(order).toEqual([1, 2]);
+		expect(k.settings.get('chat system-prompt')).toBe('blue');
+	});
+
+	it('asks the network outside the queue: another batch runs meanwhile, and the answer is asked again of the configuration it left', async () => {
+		const k = await page();
 		const h = held();
 		vi.stubGlobal('fetch', h.fetch);
 		await k.run('set endpoints url a http://a/v1', 'user');
 		const slow = k.run('show models', 'llm');
-		const set = k.run('set chat system-prompt blue', 'user');
-		await vi.waitFor(() => expect(h.fetch).toHaveBeenCalled());
+		await vi.waitFor(() => expect(h.fetch).toHaveBeenCalledTimes(1));
+		expect((await k.run('set chat system-prompt blue', 'user')).ok).toBe(true);
+		h.release();
+		await vi.waitFor(() => expect(h.fetch).toHaveBeenCalledTimes(2));
 		h.release();
 		expect((await slow).text).toBe('! endpoints a\n! a/m');
-		await set;
-		expect(k.settings.get('chat system-prompt')).toBe('blue');
 	});
 });
 
@@ -323,15 +337,13 @@ describe('after a stop', () => {
 
 	it('a queued batch never starts', async () => {
 		const k = await page();
-		const h = held();
-		vi.stubGlobal('fetch', h.fetch);
-		await k.run('set endpoints url a http://a/v1', 'user');
-		const first = k.run('show models', 'user');
+		const file = importing();
+		const first = k.run('import', 'user', file.scope);
+		await vi.waitFor(() => expect(file.unpack).toHaveBeenCalled());
 		const stop = new AbortController();
 		const queued = k.run('set chat system-prompt blue', 'llm', { signal: stop.signal });
-		await vi.waitFor(() => expect(h.fetch).toHaveBeenCalled());
 		stop.abort();
-		h.release();
+		file.release();
 		await first;
 		await expect(queued).rejects.toThrow();
 		expect(k.settings.get('chat system-prompt')).toBe('');
@@ -906,6 +918,19 @@ function shelf(list: Conversation[], picked: string | null = null, yes = true) {
 		pick: async () => picked,
 		confirm: async (question: string) => (asked.push(question), yes)
 	};
+}
+
+// a user who picks a file of one conversation, which enters the page only
+// once released: the batch that imports it holds the queue until then
+function importing() {
+	const all = shelf([], serialize([talk('ab12-1', 'one', 1)]));
+	let release = () => {};
+	const gate = new Promise<void>((resolve) => (release = resolve));
+	const unpack = vi.fn(async (text: string) => {
+		await gate;
+		return all.conversations.unpack(text);
+	});
+	return { scope: { ...all, conversations: { ...all.conversations, unpack } }, unpack, release };
 }
 
 // a conversation titled, holding one message

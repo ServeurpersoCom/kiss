@@ -298,6 +298,12 @@ export interface Context extends Scope {
 	// the n-th value when the batch runs again with an answer of the user, so
 	// a command figures with it what its question is about
 	once<T>(make: () => T): T;
+	// what the network answers the batch, asked outside it: the batch leaves
+	// the queue as a question to the user makes it, nothing applied, and runs
+	// again with the answer, or with what kept it from coming, so no batch
+	// holds the configuration while the network answers; what names the request
+	// among those of the batch
+	outside<T>(what: string, ask: () => Promise<T>): Promise<T>;
 	// set by compact: the conversation the batch runs in compacts its history
 	// once the batch holds
 	compact?: true;
