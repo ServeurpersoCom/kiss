@@ -198,9 +198,10 @@ key:
   `consent`, `on`, so closing never asks.
 
 The question shows the lines and takes once or refuse: nothing turns it off, and an answer covers
-its batch only, so none given once leaves a way out open. Since `set`, `no`, `erase` and `copy` all end as a change
-of resolved values, they are guarded alike. Everything else, the model of the chat, its prompt, the
-style, the headers, the sampling, the model changes freely, the change shown in its output.
+its batch only, so none given once leaves a way out open. Since `set`, `no`, `erase` and `copy` all
+end as a change of resolved values, they are guarded alike. Everything else, the model of the chat,
+its prompt, the style, the headers, the sampling, the model changes freely, the change shown in its
+output.
 
 The secrets of an item go with it to a url the user lets the model give it: the question names them,
 `! endpoints key u goes with it`, so a key is never typed again for a url that changes. A secret and
