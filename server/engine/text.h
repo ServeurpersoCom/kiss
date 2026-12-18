@@ -45,3 +45,7 @@ words_t     split(const std::string & text, char sep);
 std::string trim(const std::string & s);
 
 std::string beyond(const words_t & head, const words_t & rest);
+
+// a date to the minute, in the time of the machine, from milliseconds since
+// the epoch
+std::string local_time(double ms);

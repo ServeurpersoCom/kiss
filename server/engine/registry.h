@@ -9,18 +9,27 @@
 #include <functional>
 #include <utility>
 
+// a configuration a batch keeps once it holds: where it is copied from, the
+// name it is kept under, the startup-config or a save, and what it holds
+struct engine_copied {
+    std::string from;
+    std::string to;
+    layer       values;
+};
+
 // what a step runs on: the draft, who sends the batch, the secrets the user
 // typed, the stored keys of the secrets still to ask for, the yes questions
-// still to ask, whether the batch writes or erases server.conf once it holds,
-// and the conversations it erases then
+// still to ask, the configurations the batch writes and those it erases once
+// it holds, the startup-config or a save each, and the conversations it
+// erases then
 struct context {
     layer &                                          draft;
     engine_role                                      role;
     const engine_typed &                             typed;
     words_t &                                        asks;
     std::vector<engine_ask>                          questions    = {};
-    bool                                             save         = false;
-    bool                                             erase        = false;
+    std::vector<engine_copied>                       copies       = {};
+    words_t                                          erases       = {};
     words_t                                          forget       = {};
     // the groups of items the sources of a module serve, listed before the
     // batch holds the configuration, by module
@@ -37,9 +46,17 @@ struct context {
 // as the batch ends until then
 bool engine_confirmed(context & ctx, const std::string & key, const std::string & question);
 
-// a write of server.conf once the batch holds, as copy and write ask it of the
-// user; false while it waits for their yes
-bool engine_save(context & ctx);
+// a configuration kept once the batch holds, the startup-config or a save, as
+// copy and write ask it of the user; false while it waits for their yes
+bool engine_copy(context & ctx, const std::string & from, const std::string & to, const layer & values);
+
+// the configurations a word may name: the running-config, the startup-config,
+// and every save
+words_t engine_configs();
+
+// one of them as a layer: the running-config as the batch leaves it, the
+// startup-config or a save as its file reads now
+layer engine_config(const context & ctx, const std::string & name);
 
 using step_t = std::function<std::string(context &)>;
 

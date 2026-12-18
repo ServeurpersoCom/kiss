@@ -5,27 +5,7 @@
 #include "engine/run.h"
 #include "lib/library.h"
 
-#include <chrono>
-#include <cstdint>
-#include <cstdio>
-#include <ctime>
-
 static const char * const MARK = "* ";
-
-// a date to the minute, in the time of the machine
-static std::string local_time(double ms) {
-    using namespace std::chrono;
-    const std::time_t t = system_clock::to_time_t(system_clock::time_point(milliseconds((int64_t) ms)));
-    std::tm           tm{};
-#if defined(_WIN32)
-    localtime_s(&tm, &t);
-#else
-    localtime_r(&t, &tm);
-#endif
-    char buf[32];
-    std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M", &tm);
-    return buf;
-}
 
 static step_t compile_show_conversations(const words_t & args) {
     if (!args.empty()) {

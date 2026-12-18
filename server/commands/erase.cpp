@@ -1,15 +1,17 @@
-// erase.cpp: erase running-config, erase startup-config, erase conversations,
-// erase <id>
+// erase.cpp: erase a configuration, erase conversations, erase <id>
 
 #include "engine/near.h"
 #include "engine/registry.h"
 #include "engine/run.h"
 #include "lib/library.h"
 
+#include <algorithm>
+
 // IOS erase: a whole thing gone at once, once the user says yes when an MCP
 // client asks: the running-config back to the factory configuration, the
-// startup-config gone so the server starts on it, or conversations, every one
-// but the pinned ones, or one by its id, a prefix being enough, pinned or not
+// startup-config gone so the server starts on it, a save gone, or
+// conversations, every one but the pinned ones, or one by its id, a prefix
+// being enough, pinned or not
 static step_t compile_erase(const words_t & args) {
     if (args.empty()) {
         throw incomplete();
@@ -21,20 +23,22 @@ static step_t compile_erase(const words_t & args) {
     return [word](context & ctx) {
         // what each conversation is named by and shows as
         std::vector<conversation> all;
-        words_t                   names = { CONVERSATIONS, RUNNING_CONFIG, STARTUP_CONFIG };
+        const words_t             configs = engine_configs();
+        words_t                   names   = { CONVERSATIONS };
+        names.insert(names.end(), configs.begin(), configs.end());
         library_each([&](const conversation & c) {
             all.push_back({ c.id, c.title, c.updated, c.pinned, {}, {} });
             names.push_back(c.id);
         });
         const std::string name = choose(word, names, "configuration or conversation");
-        if (name == RUNNING_CONFIG || name == STARTUP_CONFIG) {
+        if (std::find(configs.begin(), configs.end(), name) != configs.end()) {
             if (!engine_confirmed(ctx, "erase " + name, "erase " + name)) {
                 return std::string();
             }
             if (name == RUNNING_CONFIG) {
                 ctx.draft.clear();
             } else {
-                ctx.erase = true;
+                ctx.erases.push_back(name);
             }
             return std::string();
         }
@@ -64,7 +68,15 @@ static step_t compile_erase(const words_t & args) {
 }
 
 static words_t next_erase(const completing & c) {
-    return c.args.empty() ? words_t{ CONVERSATIONS, RUNNING_CONFIG, STARTUP_CONFIG, hint("id") } : words_t{};
+    if (!c.args.empty()) {
+        return {};
+    }
+    words_t names = { CONVERSATIONS };
+    for (const std::string & n : engine_configs()) {
+        names.push_back(n);
+    }
+    names.push_back(hint("id"));
+    return names;
 }
 
 static command make_erase() {

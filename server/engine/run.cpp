@@ -193,13 +193,32 @@ bool engine_confirmed(context & ctx, const std::string & key, const std::string 
     return false;
 }
 
-bool engine_save(context & ctx) {
-    const std::string copy = std::string("copy ") + RUNNING_CONFIG + " " + STARTUP_CONFIG;
-    if (!engine_confirmed(ctx, copy, std::string("copy ") + RUNNING_CONFIG + " to " + STARTUP_CONFIG)) {
+bool engine_copy(context & ctx, const std::string & from, const std::string & to, const layer & values) {
+    bool replaced = false;
+    for (const archive_save & s : archive_saves()) {
+        replaced = replaced || s.name == to;
+    }
+    const std::string question = "copy " + from + " to " + to + (replaced ? ", replacing it" : "");
+    if (!engine_confirmed(ctx, "copy " + from + " " + to, question)) {
         return false;
     }
-    ctx.save = true;
+    ctx.copies.push_back({ from, to, values });
     return true;
+}
+
+words_t engine_configs() {
+    words_t out = { RUNNING_CONFIG, STARTUP_CONFIG };
+    for (const archive_save & s : archive_saves()) {
+        out.push_back(s.name);
+    }
+    return out;
+}
+
+layer engine_config(const context & ctx, const std::string & name) {
+    if (name == RUNNING_CONFIG) {
+        return ctx.draft;
+    }
+    return name == STARTUP_CONFIG ? startup_layer() : saved_layer(name);
 }
 
 // what a batch says whose sender left while its sources answered
@@ -231,10 +250,10 @@ static engine_result failed(std::optional<size_t> line, bool alone, const std::s
 // opens, or a yes a command of an MCP client waits for, stops it once every
 // line ran, before the rules: what the user answers decides them. A batch of
 // an MCP client moves no secret and changes no key of the administrator, in
-// the configuration that runs nor in the one the next start runs. A save
-// writes the draft as the batch leaves it, an erase removes server.conf, and
-// the conversations erased go, once the rules hold and before it replaces the
-// target
+// the configuration that runs nor in the one the next start runs. A copy
+// writes its configuration, the startup-config or a save, an erase removes
+// one, and the conversations erased go, once the rules hold and before it
+// replaces the target
 static engine_result batch(layer &                                                  target,
                            const std::string &                                      text,
                            engine_role                                              role,
@@ -277,10 +296,17 @@ static engine_result batch(layer &                                              
     }
     if (role == ENGINE_MCP) {
         // the configuration that runs, then the one the next start runs: a
-        // save writes the draft, an erase brings the factory configuration
+        // copy writes its own, an erase brings the factory configuration
         auto held = administered(target, draft);
-        if (!held && (ctx.save || ctx.erase)) {
-            held = administered(startup_layer(), ctx.erase ? layer() : draft);
+        for (const engine_copied & c : ctx.copies) {
+            if (!held && c.to == STARTUP_CONFIG) {
+                held = administered(startup_layer(), c.values);
+            }
+        }
+        for (const std::string & name : ctx.erases) {
+            if (!held && name == STARTUP_CONFIG) {
+                held = administered(startup_layer(), layer());
+            }
         }
         if (held) {
             return failed(std::nullopt, alone, *held + " is the administrator's -> server.conf or the console");
@@ -308,11 +334,14 @@ static engine_result batch(layer &                                              
         return failed(std::nullopt, alone, join(broken, "\n"));
     }
     try {
-        if (ctx.save) {
-            out.push_back(archive_write(draft));
+        for (const engine_copied & c : ctx.copies) {
+            archive_write(c.to, c.values);
+            out.push_back(comment("copied " + c.from + " to " + c.to));
         }
-        if (ctx.erase) {
-            out.push_back(archive_erase());
+        for (const std::string & name : ctx.erases) {
+            archive_erase(name);
+            out.push_back(comment("erased " + name +
+                                  (name == STARTUP_CONFIG ? ", the server starts on its factory configuration" : "")));
         }
         library_remove(ctx.forget);
     } catch (const std::runtime_error & e) {
@@ -416,9 +445,20 @@ static words_t enter(layer & target, const std::string & text) {
     return out;
 }
 
+layer saved_layer(const std::string & name) {
+    bool              found = false;
+    const std::string text  = archive_read(name, found);
+    if (!found) {
+        fail("unknown save \"" + name + "\"");
+    }
+    layer save;
+    enter(save, text);
+    return save;
+}
+
 layer startup_layer(words_t * skipped) {
     bool              found = false;
-    const std::string text  = archive_read(found);
+    const std::string text  = archive_read(STARTUP_CONFIG, found);
     layer             startup;
     const words_t     out = found ? enter(startup, text) : words_t{};
     if (skipped) {

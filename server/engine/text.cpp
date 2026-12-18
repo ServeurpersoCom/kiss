@@ -3,6 +3,9 @@
 #include "engine/text.h"
 
 #include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <ctime>
 #include <stdexcept>
 
 std::string comment(const std::string & text) {
@@ -76,4 +79,18 @@ std::string trim(const std::string & s) {
 
 std::string beyond(const words_t & head, const words_t & rest) {
     return "nothing goes after " + join(head, " ") + ": " + join(rest, " ");
+}
+
+std::string local_time(double ms) {
+    using namespace std::chrono;
+    const std::time_t t = system_clock::to_time_t(system_clock::time_point(milliseconds((int64_t) ms)));
+    std::tm           tm{};
+#if defined(_WIN32)
+    localtime_s(&tm, &t);
+#else
+    localtime_r(&t, &tm);
+#endif
+    char buf[32];
+    std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M", &tm);
+    return buf;
 }

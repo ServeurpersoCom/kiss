@@ -14,19 +14,21 @@ commands
   show <module> <item>
   show running-config [all]
   show startup-config
-  show diff <config> <config>       running-config or startup-config, each
+  show saves [name]
+  show diff <config> <config>
   show version
   show logging
   show conversations
-  copy running-config startup-config
-  copy startup-config running-config
+  copy <config> <config>
   write [memory]
   write erase                       erase startup-config, as IOS writes it
-  erase running-config|startup-config
+  erase <config>
   erase conversations|<id>          every one but the pinned ones, or one by its id
   compact                           in a conversation only: its history folds now
   <command> | begin|count|exclude|include <pattern>
   exit, quit                        the console only: stop the server
+
+  <config>                running-config, startup-config or a save by its name
 
 modules
   server
@@ -229,23 +231,27 @@ configuration, checks the rules of every module on the draft, then replaces the 
 configuration and applies the modules whose keys changed. A failure at any step applies nothing.
 
 The commands are those of the page that fit a server, with the same words and the same answers:
-`set`, `no`, `show <module>`, `show running-config [all]`, `show startup-config`, `show diff`
-between the running-config and the startup-config, `show version`, `copy` between them,
-`write memory`, or `write` alone, IOS's way to save, and `erase running-config`, back to the factory
-configuration, or `erase startup-config`, `server.conf` gone so the server starts on the factory
-configuration; `show conversations`, and `erase conversations`, every one but the pinned ones, or
-`erase <id>`, one by its id, a prefix being enough; and one of its own, `show logging`. `copy`,
+`set`, `no`, `show <module>`, `show running-config [all]`, `show startup-config`, `show saves`,
+`show diff` between two configurations, `show version`, `copy` from one to another, `write memory`,
+or `write` alone, IOS's way to save, and `erase running-config`, back to the factory configuration,
+`erase startup-config`, `server.conf` gone so the server starts on the factory configuration, or
+`erase <name>`, a save gone; `show conversations`, and `erase conversations`, every one but the
+pinned ones, or `erase <id>`, one by its id, a prefix being enough; and one of its own, `show
+logging`. A configuration is the running-config, the startup-config, or a save by its name, as on
+the page: `copy running-config lab` keeps the running configuration as the save `lab`, `copy lab
+running-config` goes back to it, `show saves` lists them, oldest first. A save is the file
+`saves/<name>.conf` beside `server.conf`, written as `server.conf` is; its name holds letters,
+digits, and `-`, `_`, `.` past the first, so it names a file of that folder and no other. `copy`,
 `write` and `erase` run alone, on a line of their own, as on the page, so a batch never both writes
-and erases `server.conf`. A save or an erase of `server.conf` happens once the batch holds, so a
-batch that fails or waits for the user writes nothing. A line takes a filter after a pipe, `begin`,
-`count`, `exclude` or `include`, as IOS does. A secret never prints: `show` writes
-`! server key is set`.
+and erases a file. A copy or an erase of a file happens once the batch holds, so a batch that fails
+or waits for the user writes nothing. A line takes a filter after a pipe, `begin`, `count`,
+`exclude` or `include`, as IOS does. A secret never prints: `show` writes `! server key is set`.
 
 Two roles send batches. The administrator writes `server.conf` and the command line. An MCP client
 runs the config tool, whose lines a model may write, so it writes no value of a secret: `set` of a
 secret alone asks the user to type it. And as the page asks the user before its model copies or
-erases a configuration, a `copy` or a `write` to the startup-config and an `erase` from an MCP
-client wait for the user's yes, whatever the client lets the tool do.
+erases a configuration, a `copy` or a `write` to the startup-config or to a save, and an `erase`,
+from an MCP client wait for the user's yes, whatever the client lets the tool do.
 
 Where commands run is the administrator's alone: `shells command`, which shell exists and what it
 starts, the host or a container, a VM, a machine it reaches, `files shell`, the machine the tools on

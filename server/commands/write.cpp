@@ -19,7 +19,7 @@ static step_t compile_write(const words_t & args) {
         return erase->compile(rest);
     }
     return [](context & ctx) {
-        engine_save(ctx);
+        engine_copy(ctx, RUNNING_CONFIG, STARTUP_CONFIG, ctx.draft);
         return std::string();
     };
 }

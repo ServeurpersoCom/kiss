@@ -1,4 +1,5 @@
-// copy.cpp: copy between the running-config and the startup-config
+// copy.cpp: copy from a configuration to another: the running-config, the
+// startup-config, or a save by its name
 
 #include "engine/archive.h"
 #include "engine/near.h"
@@ -6,9 +7,11 @@
 #include "engine/run.h"
 #include "engine/schema.h"
 
-// copy running-config startup-config writes server.conf once the batch holds
-// and, from an MCP client, the user says yes; copy startup-config
-// running-config reads it back into the draft
+// the source names a configuration, a prefix being enough; the target names
+// the running-config or the startup-config the same way, else a save by its
+// whole name, which it may create. A copy to the running-config replaces the
+// draft; another writes its file once the batch holds and, from an MCP
+// client, the user says yes
 static step_t compile_copy(const words_t & args) {
     if (args.size() < 2) {
         throw incomplete();
@@ -16,24 +19,33 @@ static step_t compile_copy(const words_t & args) {
     if (args.size() > 2) {
         fail(beyond({ "copy", args[0], args[1] }, words_t(args.begin() + 2, args.end())));
     }
-    const words_t     configs = { RUNNING_CONFIG, STARTUP_CONFIG };
-    const std::string from    = choose(args[0], configs, "configuration");
-    const std::string to      = choose(args[1], configs, "configuration");
-    if (from == to) {
-        fail("copy needs two different configurations");
+    const std::string word   = args[0];
+    const std::string picked = pick(args[1], { RUNNING_CONFIG, STARTUP_CONFIG }, "configuration");
+    const std::string to     = picked.empty() ? args[1] : picked;
+    if (picked.empty() && !archive_names(to)) {
+        fail("\"" + to + "\" is not a save name");
     }
-    return [to](context & ctx) {
+    return [word, to](context & ctx) {
+        const std::string from = choose(word, engine_configs(), "configuration");
+        if (from == to) {
+            fail("copy needs two different configurations");
+        }
+        const layer copied = engine_config(ctx, from);
         if (to == RUNNING_CONFIG) {
-            ctx.draft = startup_layer();
+            ctx.draft = copied;
             return std::string();
         }
-        engine_save(ctx);
+        engine_copy(ctx, from, to, copied);
         return std::string();
     };
 }
 
 static words_t next_copy(const completing & c) {
-    return c.args.size() < 2 ? words_t{ RUNNING_CONFIG, STARTUP_CONFIG } : words_t{};
+    words_t names = c.args.size() < 2 ? engine_configs() : words_t{};
+    if (c.args.size() == 1) {
+        names.push_back(hint("name"));
+    }
+    return names;
 }
 
 static command make_copy() {

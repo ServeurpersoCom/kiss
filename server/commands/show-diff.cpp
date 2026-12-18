@@ -5,7 +5,7 @@
 #include "engine/run.h"
 
 // from one configuration to another: the running-config as the batch leaves
-// it, or the startup-config, server.conf as it reads now
+// it, the startup-config, server.conf as it reads now, or a save
 static step_t compile_show_diff(const words_t & args) {
     if (args.size() < 2) {
         throw incomplete();
@@ -13,20 +13,18 @@ static step_t compile_show_diff(const words_t & args) {
     if (args.size() > 2) {
         fail(beyond({ "show", "diff", args[0], args[1] }, words_t(args.begin() + 2, args.end())));
     }
-    const words_t     configs = { RUNNING_CONFIG, STARTUP_CONFIG };
-    const std::string from    = choose(args[0], configs, "configuration");
-    const std::string to      = choose(args[1], configs, "configuration");
-    return [from, to](context & ctx) {
-        const auto config = [&](const std::string & name) {
-            return name == RUNNING_CONFIG ? ctx.draft : startup_layer();
-        };
-        const words_t lines = diff(config(from), config(to));
+    const words_t words = args;
+    return [words](context & ctx) {
+        const words_t     configs = engine_configs();
+        const std::string from    = choose(words[0], configs, "configuration");
+        const std::string to      = choose(words[1], configs, "configuration");
+        const words_t     lines   = diff(engine_config(ctx, from), engine_config(ctx, to));
         return lines.empty() ? comment("no difference") : join(lines, "\n");
     };
 }
 
 static words_t next_show_diff(const completing & c) {
-    return c.args.size() < 2 ? words_t{ RUNNING_CONFIG, STARTUP_CONFIG } : words_t{};
+    return c.args.size() < 2 ? engine_configs() : words_t{};
 }
 
 static command make_show_diff() {

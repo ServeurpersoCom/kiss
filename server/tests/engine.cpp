@@ -231,6 +231,38 @@ int main() {
             admin("show chat system-prompt").find("gone") == std::string::npos,
         "a batch whose sender left while its sources answered applies nothing");
 
+    // the saves: a configuration kept under its name, a file of the folder
+    // saves beside server.conf, as the page keeps its own in the browser
+    law(admin("show saves") == "! nothing saved yet", "show saves tells when nothing is saved");
+    admin("set shells timeout bash 9");
+    law(admin("copy running-config lab") == "! copied running-config to lab", "a copy to a name makes a save");
+    const fs::path lab = root / "saves" / "lab.conf";
+    std::ofstream(root / "other.conf") << "set shells timeout bash 7\n";
+    law(read(lab).find("set shells timeout bash 9\n") != std::string::npos,
+        "a save is a file of the folder saves beside server.conf, by its name");
+    law(admin("show saves").find("! lab 2") == 0 && admin("show saves").find('\n') == std::string::npos,
+        "show saves lists a save by its name and its date, a file beside server.conf being none");
+    law(admin("show saves lab").find("set shells timeout bash 9") != std::string::npos,
+        "show saves reads one save by its name");
+    admin("no shells timeout bash");
+    law(admin("show diff lab running-config") == "- set shells timeout bash 9\n+ set shells timeout bash 290",
+        "show diff compares a save");
+    law(admin("copy lab running-config") == "- set shells timeout bash 290\n+ set shells timeout bash 9",
+        "a copy from a save replaces the running configuration");
+    law(admin("copy la startup-config") == "! copied lab to startup-config" && read(conf) == read(lab),
+        "a save copies to the startup-config, a prefix naming its source");
+    law(admin("copy running-config ../out") == "% \"../out\" is not a save name" &&
+            admin("copy running-config sub/out") == "% \"sub/out\" is not a save name" &&
+            !fs::exists(root / "out.conf") && !fs::exists(root / "saves" / "sub"),
+        "a save names a file of the folder of the saves and no other");
+    law(asks(engine_run("copy running-config lab", ENGINE_MCP)) ==
+            "copy running-config lab yes: copy running-config to lab, replacing it",
+        "an MCP client that replaces a save asks the user");
+    law(asks(engine_run("erase lab", ENGINE_MCP)) == "erase lab yes: erase lab",
+        "an MCP client that erases a save asks the user");
+    law(admin("erase lab") == "! erased lab" && !fs::exists(lab) && admin("show saves") == "! nothing saved yet",
+        "an erase of a save removes its file");
+
     fs::remove_all(root);
     const int code = laws_told();
     quit_all();
