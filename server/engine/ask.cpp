@@ -1,0 +1,126 @@
+// ask.cpp: the batch as the server runs it: the sources of its modules asked
+// outside the lock of the engine, in threads, their answers kept a few
+// seconds
+
+#include "engine/engine.h"
+#include "engine/run.h"
+#include "engine/schema.h"
+#include "lib/quit.h"
+
+#include <chrono>
+#include <mutex>
+#include <set>
+
+// the items the sources of a module serve, asked for the running
+// configuration as it is, outside the lock, as they ask over the network, and
+// kept a few seconds for that configuration, as completion asks them on every
+// word typed
+static const int SOURCED_KEPT_S = 10;
+
+struct sourced_t {
+    layer                                 at;
+    std::chrono::steady_clock::time_point when;
+    std::vector<engine_group>             groups;
+    bool                                  asking = false;
+};
+
+static std::mutex                       g_sourced_mutex;
+static std::map<std::string, sourced_t> g_sourced;
+
+static bool fresh(const sourced_t & k, const layer & now) {
+    return !k.groups.empty() && k.at == now &&
+           std::chrono::steady_clock::now() - k.when < std::chrono::seconds(SOURCED_KEPT_S);
+}
+
+// the groups the sources of a module serve for a configuration; a source that
+// throws fails its module, so an item stays refused
+static std::vector<engine_group> groups_of(
+    const std::string &                                                     name,
+    const std::function<std::vector<engine_group>(const engine_reader &)> & items,
+    const layer &                                                           now) {
+    try {
+        return items(reader(now));
+    } catch (const std::exception & e) {
+        return {
+            { name, {}, e.what() }
+        };
+    }
+}
+
+// the groups the sources serve for the configuration as it runs, asked now
+// when the cache holds none fresh
+static std::vector<engine_group> sourced(const engine_module & m) {
+    const layer now = engine_running();
+    {
+        std::lock_guard<std::mutex> lock(g_sourced_mutex);
+        const auto                  it = g_sourced.find(m.name);
+        if (it != g_sourced.end() && fresh(it->second, now)) {
+            return it->second.groups;
+        }
+    }
+    const std::vector<engine_group> groups = groups_of(m.name, m.items, now);
+    std::lock_guard<std::mutex>     lock(g_sourced_mutex);
+    sourced_t &                     k = g_sourced[m.name];
+    k.at                              = now;
+    k.when                            = std::chrono::steady_clock::now();
+    k.groups                          = groups;
+    return groups;
+}
+
+// the groups the cache holds now, whatever their age, a stale cache asked
+// again in a thread of its own, as completion never waits on the network: the
+// words typed next complete with the answer, as the page completes with what
+// its modules listed last
+static std::vector<engine_group> sourced_now(const engine_module & m) {
+    const layer                 now = engine_running();
+    std::lock_guard<std::mutex> lock(g_sourced_mutex);
+    sourced_t &                 k = g_sourced[m.name];
+    if (!fresh(k, now) && !k.asking) {
+        k.asking = true;
+        quit_thread([name = m.name, items = m.items, now] {
+            const std::vector<engine_group> groups = groups_of(name, items, now);
+            std::lock_guard<std::mutex>     held(g_sourced_mutex);
+            g_sourced[name] = { now, std::chrono::steady_clock::now(), groups, false };
+        });
+    }
+    return k.groups;
+}
+
+// the items every module with sources knows now, by module
+static engine_known known_items() {
+    engine_known out;
+    for (const engine_module & m : schema_modules()) {
+        if (m.items) {
+            for (const engine_group & g : sourced_now(m)) {
+                out[m.name].insert(out[m.name].end(), g.names.begin(), g.names.end());
+            }
+        }
+    }
+    return out;
+}
+
+// a batch stops without applying anything when a step reads the items of a
+// module whose sources have not answered: they are asked here, outside the
+// lock of the engine, as they ask over the network, and the batch runs again
+// with what they answered, as the page runs its own again
+engine_result engine_run(const std::string &           text,
+                         engine_role                   role,
+                         const engine_typed &          typed,
+                         const std::string &           conversation,
+                         const std::function<bool()> & alive) {
+    engine_answers answers;
+    for (;;) {
+        std::set<std::string> wants;
+        const engine_result   r = engine_attempt(text, role, typed, conversation, alive, answers, wants);
+        if (wants.empty()) {
+            return r;
+        }
+        for (const std::string & module : wants) {
+            answers.groups[module] = sourced(*find_module(module));
+        }
+    }
+}
+
+std::vector<std::string> engine_suggest(const std::string & text) {
+    return engine_complete(text, known_items());
+}

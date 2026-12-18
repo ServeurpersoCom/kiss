@@ -123,7 +123,8 @@ webui/                     the page, as FRONTEND.md describes it
 server/main.cpp            the start: options, prompts, defaults, startup-config, console, listener
 server/prompts.json        what a model reads of the server: its tools, its modules
 server/engine/             the CLI: text, parse, filter, near, schema, values, registry, archive,
-                           run, complete, and the keychain with its seal
+                           run, complete, and the keychain with its seal; ask, how the server
+                           hosts it: its sources asked in threads, outside the lock
 server/commands/           one file per command, registered by existing
 server/modules/            one file per module: its keys, rules, how it applies to the server
 server/sources/            one file per module whose items come over the network, registered by

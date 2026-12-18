@@ -10,10 +10,8 @@
 #include "engine/schema.h"
 #include "lib/library.h"
 #include "lib/log.h"
-#include "lib/quit.h"
 
 #include <algorithm>
-#include <chrono>
 #include <mutex>
 #include <set>
 #include <stdexcept>
@@ -554,137 +552,33 @@ void engine_start(const std::string & path, const std::string & version) {
     }
 }
 
-// the items the sources of a module serve, asked for the running
-// configuration as it is, outside the lock, as they ask over the network, and
-// kept a few seconds for that configuration, as completion asks them on every
-// word typed
-static const int SOURCED_KEPT_S = 10;
+// an answer of the sources belongs to the configuration it was asked of: once
+// another runs, what they answered is asked again
+engine_result engine_attempt(const std::string &           text,
+                             engine_role                   role,
+                             const engine_typed &          typed,
+                             const std::string &           conversation,
+                             const std::function<bool()> & alive,
+                             engine_answers &              answers,
+                             std::set<std::string> &       wants) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (alive && !alive()) {
+        return failed(std::nullopt, false, SENDER_LEFT);
+    }
+    if (!(g_running == answers.at)) {
+        answers.groups.clear();
+        answers.at = g_running;
+    }
+    const engine_result r = batch(g_running, text, role, true, typed, conversation, answers.groups, &wants);
+    if (wants.empty() && r.ok && !(answers.at == g_running)) {
+        log_info("Engine", "Configured by %s", role == ENGINE_ADMIN ? "the administrator" : "an MCP client");
+    }
+    return r;
+}
 
-struct sourced_t {
-    layer                                 at;
-    std::chrono::steady_clock::time_point when;
-    std::vector<engine_group>             groups;
-    bool                                  asking = false;
-};
-
-static std::mutex                       g_sourced_mutex;
-static std::map<std::string, sourced_t> g_sourced;
-
-static layer running_now() {
+layer engine_running() {
     std::lock_guard<std::mutex> lock(g_mutex);
     return g_running;
-}
-
-static bool fresh(const sourced_t & k, const layer & now) {
-    return !k.groups.empty() && k.at == now &&
-           std::chrono::steady_clock::now() - k.when < std::chrono::seconds(SOURCED_KEPT_S);
-}
-
-// the groups the sources of a module serve for a configuration; a source that
-// throws fails its module, so an item stays refused
-static std::vector<engine_group> groups_of(
-    const std::string &                                                     name,
-    const std::function<std::vector<engine_group>(const engine_reader &)> & items,
-    const layer &                                                           now) {
-    try {
-        return items(reader(now));
-    } catch (const std::exception & e) {
-        return {
-            { name, {}, e.what() }
-        };
-    }
-}
-
-// the groups the sources serve for the configuration as it runs, asked now
-// when the cache holds none fresh
-static std::vector<engine_group> sourced(const engine_module & m) {
-    const layer now = running_now();
-    {
-        std::lock_guard<std::mutex> lock(g_sourced_mutex);
-        const auto                  it = g_sourced.find(m.name);
-        if (it != g_sourced.end() && fresh(it->second, now)) {
-            return it->second.groups;
-        }
-    }
-    const std::vector<engine_group> groups = groups_of(m.name, m.items, now);
-    std::lock_guard<std::mutex>     lock(g_sourced_mutex);
-    sourced_t &                     k = g_sourced[m.name];
-    k.at                              = now;
-    k.when                            = std::chrono::steady_clock::now();
-    k.groups                          = groups;
-    return groups;
-}
-
-// the groups the cache holds now, whatever their age, a stale cache asked
-// again in a thread of its own, as completion never waits on the network: the
-// words typed next complete with the answer, as the page completes with what
-// its modules listed last
-static std::vector<engine_group> sourced_now(const engine_module & m) {
-    const layer                 now = running_now();
-    std::lock_guard<std::mutex> lock(g_sourced_mutex);
-    sourced_t &                 k = g_sourced[m.name];
-    if (!fresh(k, now) && !k.asking) {
-        k.asking = true;
-        quit_thread([name = m.name, items = m.items, now] {
-            const std::vector<engine_group> groups = groups_of(name, items, now);
-            std::lock_guard<std::mutex>     held(g_sourced_mutex);
-            g_sourced[name] = { now, std::chrono::steady_clock::now(), groups, false };
-        });
-    }
-    return k.groups;
-}
-
-// the items every module with sources knows now, by module
-static engine_known known_items() {
-    engine_known out;
-    for (const engine_module & m : schema_modules()) {
-        if (m.items) {
-            for (const engine_group & g : sourced_now(m)) {
-                out[m.name].insert(out[m.name].end(), g.names.begin(), g.names.end());
-            }
-        }
-    }
-    return out;
-}
-
-// a batch runs under the lock, and stops without applying anything when a step
-// reads the items of a module whose sources have not answered: they are asked
-// outside the lock, as they ask over the network, and the batch runs again
-// with what they answered, as the page runs its own again. A batch that
-// changes the running configuration says who changed it, as IOS logs a
-// configuration from the console
-engine_result engine_run(const std::string &           text,
-                         engine_role                   role,
-                         const engine_typed &          typed,
-                         const std::string &           conversation,
-                         const std::function<bool()> & alive) {
-    std::map<std::string, std::vector<engine_group>> groups;
-    layer                                            at;
-    for (;;) {
-        std::set<std::string> wants;
-        {
-            std::lock_guard<std::mutex> lock(g_mutex);
-            if (alive && !alive()) {
-                return failed(std::nullopt, false, SENDER_LEFT);
-            }
-            // an answer belongs to the configuration it was asked of
-            if (!(g_running == at)) {
-                groups.clear();
-                at = g_running;
-            }
-            const engine_result r = batch(g_running, text, role, true, typed, conversation, groups, &wants);
-            if (wants.empty()) {
-                if (r.ok && !(at == g_running)) {
-                    log_info("Engine", "Configured by %s",
-                             role == ENGINE_ADMIN ? "the administrator" : "an MCP client");
-                }
-                return r;
-            }
-        }
-        for (const std::string & module : wants) {
-            groups[module] = sourced(*find_module(module));
-        }
-    }
 }
 
 std::optional<std::string> engine_get(const std::string & key, const std::string & item) {
@@ -697,8 +591,7 @@ void engine_with(const std::function<void(const engine_reader &)> & read) {
     read(reader(g_running));
 }
 
-std::vector<std::string> engine_suggest(const std::string & text) {
-    const engine_known          known = known_items();
+std::vector<std::string> engine_complete(const std::string & text, const engine_known & known) {
     std::lock_guard<std::mutex> lock(g_mutex);
     try {
         const std::string partial = partial_word(text);
