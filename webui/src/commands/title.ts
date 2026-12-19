@@ -23,8 +23,8 @@ export default {
 		ctx.conversation.title = title;
 		return '';
 	},
-	complete(ctx, args) {
+	complete(ctx) {
 		const title = ctx.conversation?.title;
-		return args.length ? [] : [...(title ? [title] : []), hint('title')];
+		return [...(title ? [title] : []), hint('title')];
 	}
 } satisfies Command<string>;

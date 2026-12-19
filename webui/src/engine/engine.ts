@@ -11,10 +11,6 @@ export type Role = 'user' | 'llm';
 
 export type Value = string;
 
-// what a layer holds for a key: a value, or null where it takes back the value
-// of the layers below it, as IOS keeps no ip http server
-export type Held = Value | null;
-
 type Kind = 'string' | 'number' | 'enum' | 'url' | 'secret' | 'css';
 
 // what the user answers when the model asks for a change or a call: this time,
@@ -100,16 +96,13 @@ export interface Group {
 export interface Command<P = void> {
 	path: readonly string[];
 	roles: readonly Role[];
-	// its first argument names a module, so after its path the name of a module
-	// competes with the words of longer commands
-	module?: true;
 	// writes the archive at once, so it runs on a line of its own
 	alone?: true;
 	// the plan the arguments spell; a command without it takes no argument
 	parse?(args: string[]): P;
 	run(ctx: Context, plan: P): Promise<string> | string;
-	// candidates for the next argument; a candidate in <> names what to type
-	complete?(ctx: Context, args: string[]): string[];
+	// candidates for its first argument; a candidate in <> names what to type
+	complete?(ctx: Context): string[];
 }
 
 // keys are written as typed: "chat model", "endpoints url" with an item name

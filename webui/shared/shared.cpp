@@ -6,6 +6,7 @@
 // that closes it
 
 #include "engine/engine.h"
+#include "engine/parse.h"
 #include "engine/run.h"
 #include "engine/schema.h"
 #include "host.h"
@@ -527,16 +528,38 @@ __attribute__((export_name("engine_complete"))) int engine_complete_call(const c
         const json_doc doc = json_read(input);
         yyjson_val *   v   = yyjson_doc_get_root(doc.get());
         engine_known   known;
+        engine_known   hosted;
         size_t         i, n;
         yyjson_val *   key;
         yyjson_val *   value;
         yyjson_obj_foreach(yyjson_obj_get(v, "known"), i, n, key, value) {
             known[json_text(key)] = words_of(value);
         }
+        yyjson_obj_foreach(yyjson_obj_get(v, "hosted"), i, n, key, value) {
+            hosted[json_text(key)] = words_of(value);
+        }
         const json_mut   out = json_new();
         yyjson_mut_val * o   = yyjson_mut_obj(out.get());
         yyjson_mut_doc_set_root(out.get(), o);
-        words_put(out.get(), o, "words", engine_complete(json_text(yyjson_obj_get(v, "text")), known));
+        words_put(out.get(), o, "words", engine_complete(json_text(yyjson_obj_get(v, "text")), known, hosted));
+        return json_write(out.get());
+    });
+}
+
+// the path of the command a line spells, each word a start of its own being
+// enough, none when it spells none
+__attribute__((export_name("engine_path"))) int engine_path(const char * text, size_t size) {
+    return answering(text, size, [](const std::string & line) {
+        const json_mut   out  = json_new();
+        yyjson_mut_val * path = yyjson_mut_arr(out.get());
+        yyjson_mut_doc_set_root(out.get(), path);
+        try {
+            for (const std::string & word : resolve(tokenize(line)).first->path) {
+                yyjson_mut_arr_add_strncpy(out.get(), path, word.data(), word.size());
+            }
+        } catch (...) {
+            // a line that spells no command, or stops short of one, has no path
+        }
         return json_write(out.get());
     });
 }

@@ -63,7 +63,7 @@ static step compile(const std::string & text, bool alone, const layer & target) 
         }
         return { cmd->compile(args), filter };
     } catch (const incomplete &) {
-        const std::string next = join(complete(words, "", reader(target), {}), " ");
+        const std::string next = join(complete(words, "", reader(target), {}, {}), " ");
         if (!alone) {
             fail("\"" + head + "\" misses words, it may go on with: " + next);
         }
@@ -662,7 +662,9 @@ void engine_with(const std::function<void(const engine_reader &)> & read) {
     read(reader(g_running));
 }
 
-std::vector<std::string> engine_complete(const std::string & text, const engine_known & known) {
+std::vector<std::string> engine_complete(const std::string &  text,
+                                         const engine_known & known,
+                                         const engine_known & hosted) {
     std::lock_guard<std::mutex> lock(g_mutex);
     try {
         const std::string partial = partial_word(text);
@@ -678,7 +680,7 @@ std::vector<std::string> engine_complete(const std::string & text, const engine_
             }
             return names;
         }
-        return complete(tokenize(line), partial, reader(g_running), known);
+        return complete(tokenize(line), partial, reader(g_running), known, hosted);
     } catch (...) {
         // a line still being typed may not read yet: nothing follows it
         return {};

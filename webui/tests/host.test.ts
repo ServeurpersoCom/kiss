@@ -135,6 +135,27 @@ describe('the engine of the server, hosting the page', () => {
 		expect(JSON.parse(localStorage.getItem(storeName('configs'))!).lab).toBeUndefined();
 	});
 
+	it('completes the first argument of a command of the page with what the page offers, no word after it', async () => {
+		const k = await page();
+		const scope = { conversation: { id: 'c', title: 'Trip' } };
+		expect(k.suggest('title ', 'user', {}, scope)).toEqual(['Trip', '<title>']);
+		expect(k.suggest('title t', 'user', {}, scope)).toEqual(['Trip']);
+		expect(k.suggest('title Trip ', 'user', {}, scope)).toEqual([]);
+		expect(k.suggest('title ', 'user')).toEqual(['<title>']);
+		expect(k.suggest('export s', 'user')).toEqual(['startup-config']);
+		expect(k.suggest('exp', 'user')).toEqual(['export']);
+	});
+
+	it('tells the command a line spells, a start of each word being enough, none when it spells none', async () => {
+		await page();
+		const { engine } = await import('../src/lib/shared.js');
+		expect(engine.path('det')).toEqual(['detach']);
+		expect(engine.path('sh ver')).toEqual(['show', 'version']);
+		expect(engine.path('set chat model m/x')).toEqual(['set']);
+		expect(engine.path('')).toEqual([]);
+		expect(engine.path('nothing here')).toEqual([]);
+	});
+
 	it('removes from the lines of a model the value of a secret, and completes a line from what its modules serve', async () => {
 		const k = await page();
 		expect(k.redact('set mcp key a sk-x\nshow mcp\nset mcp key a\nset mcp key a "sk')).toBe(

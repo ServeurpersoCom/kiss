@@ -80,7 +80,7 @@ export default {
 		if (!saved) throw new Error('the user saved no file');
 		return comment(file.told);
 	},
-	complete(ctx, args) {
-		return args.length ? [] : [CONVERSATIONS, ...ctx.configs(), hint('id')];
+	complete(ctx) {
+		return [CONVERSATIONS, ...ctx.configs(), hint('id')];
 	}
 } satisfies Command<Plan>;

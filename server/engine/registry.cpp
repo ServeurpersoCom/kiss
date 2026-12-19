@@ -43,6 +43,10 @@ void engine_host_command(const words_t & path, bool alone, const std::string & r
             return engine_hosted(ctx, words);
         };
     };
+    c.complete = [path](const completing & typed) {
+        const auto offered = typed.hosted.find(join(path, " "));
+        return typed.args.empty() && offered != typed.hosted.end() ? offered->second : words_t{};
+    };
     hosted().push_back(path);
     std::vector<command> & list = commands();
     list.push_back(c);

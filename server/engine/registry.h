@@ -108,12 +108,14 @@ layer engine_config(const context & ctx, const std::string & name);
 using step_t = std::function<std::string(context &)>;
 
 // what a command completes from, as the page completes from its context: the
-// words after its path, the configuration they are typed against, and the
-// items the sources of the modules know
+// words after its path, the configuration they are typed against, the items
+// the sources of the modules know, and what the host offers after each command
+// of its own, by its path
 struct completing {
     const words_t &       args;
     const engine_reader & config;
     const engine_known &  known;
+    const engine_known &  hosted;
 };
 
 struct command {
@@ -137,7 +139,8 @@ bool engine_command(command (*make)());
 // a command its host runs itself, a page its title, its files, its link to a
 // server: its path, whether it runs alone, and who alone may send it, named as
 // the host names the administrator, empty when anyone may; the batch waits for
-// what the host says of its words, then prints it or fails on it;
+// what the host says of its words, then prints it or fails on it, and its
+// first argument completes from what the host offers after its path;
 // engine_host_commands_clear takes back every one, so a host declares again
 // from the start
 void engine_host_command(const words_t & path, bool alone, const std::string & reserved);

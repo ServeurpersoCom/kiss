@@ -3,7 +3,7 @@ import { PIPE, hinted } from './text.js';
 
 // the word a line ends on, after its last blank or pipe, as the console of
 // the server reads it
-export function partialWord(text: string): string {
+function partialWord(text: string): string {
 	return text.slice(Math.max(text.lastIndexOf(SPACE), text.lastIndexOf(PIPE)) + 1);
 }
 

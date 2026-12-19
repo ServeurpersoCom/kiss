@@ -454,11 +454,13 @@ export async function run(text: string, role: Role, scope: Scope = {}): Promise<
 export const redact = (text: string): string => engine.redact(text);
 
 // the words that may complete the line, for tab completion, from the items the
-// modules are known to serve
-export function suggest(text: string, _role: Role, known: Known = {}): string[] {
+// modules are known to serve and what each command of the page offers
+export function suggest(text: string, role: Role, known: Known = {}, scope: Scope = {}): string[] {
+	const ctx = context(role, scope, {});
 	return engine.complete(
 		text,
-		Object.fromEntries(Object.entries(known).map(([module, names]) => [module, [...names]]))
+		Object.fromEntries(Object.entries(known).map(([module, names]) => [module, [...names]])),
+		Object.fromEntries(own.map((c) => [c.path.join(SPACE), c.complete?.(ctx) ?? []]))
 	);
 }
 

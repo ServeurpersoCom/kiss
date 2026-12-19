@@ -37,5 +37,8 @@ engine_result engine_attempt(const std::string &           text,
 layer engine_running();
 
 // the words that may complete a line being typed, as engine_suggest gives
-// them, from the items the sources of the modules are known to serve
-std::vector<std::string> engine_complete(const std::string & text, const engine_known & known);
+// them, from the items the sources of the modules are known to serve and
+// what the host offers after each command of its own, by its path
+std::vector<std::string> engine_complete(const std::string &  text,
+                                         const engine_known & known,
+                                         const engine_known & hosted);

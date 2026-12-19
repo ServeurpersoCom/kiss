@@ -33,6 +33,7 @@ import {
 import { EndpointError } from './api.js';
 import { locked } from './mcp.js';
 import { redact, run, settings } from '../engine/host.js';
+import { engine } from './shared.js';
 import { held, pulse, type Pulse } from './pulse.js';
 import {
 	ATTACH,
@@ -44,7 +45,6 @@ import {
 	serve,
 	turnOf
 } from './sync.js';
-import { resolve } from '../engine/registry.js';
 
 export { app };
 
@@ -231,11 +231,7 @@ export async function send(text: string): Promise<boolean> {
 
 // whether a CLI line is one an attached page runs itself
 function own(input: string): boolean {
-	try {
-		return PAGE_COMMANDS.includes(resolve(input.trim().split(/\s+/)).command.path.join(SPACE));
-	} catch {
-		return false;
-	}
+	return PAGE_COMMANDS.includes(engine.path(input).join(SPACE));
 }
 
 // a line the page runs itself, in no conversation, what it says going to the

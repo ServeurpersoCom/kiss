@@ -11,7 +11,8 @@
 words_t complete(const words_t &       words,
                  const std::string &   partial,
                  const engine_reader & config,
-                 const engine_known &  known) {
+                 const engine_known &  known,
+                 const engine_known &  hosted) {
     const walk_t w = walk(words);
     if (!w.ambiguous.empty()) {
         return {};
@@ -26,7 +27,7 @@ words_t complete(const words_t &       words,
     }
     if (w.found && w.found->complete && (w.consumed == words.size() || w.depth == w.consumed)) {
         const words_t args(words.begin() + (long) w.depth, words.end());
-        for (const std::string & a : w.found->complete({ args, config, known })) {
+        for (const std::string & a : w.found->complete({ args, config, known, hosted })) {
             found.insert(a);
         }
     }

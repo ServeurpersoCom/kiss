@@ -34,6 +34,7 @@ interface Core extends WebAssembly.Exports {
 	engine_redact: Call;
 	engine_lines: Call;
 	engine_keys: Call;
+	engine_path: Call;
 }
 
 // the system the module is built for, which the page gives it none of: no
@@ -204,6 +205,9 @@ export interface Declared {
 	property?: string;
 }
 
+// words the page offers a line being typed, by what they follow
+type Offers = Record<string, string[]>;
+
 // a key as the engine reads it: its module, its name, its kind, a css key of
 // the page reading as a string, and what bounds its value
 export interface Read {
@@ -331,8 +335,13 @@ export const engine = {
 		return call(core.engine_redact, text);
 	},
 	// the words that may complete a line being typed, from the items the page
-	// knows its modules serve, by module
-	complete(text: string, known: Record<string, string[]> = {}): string[] {
-		return JSON.parse(call(core.engine_complete, JSON.stringify({ text, known }))).words;
+	// knows its modules serve, by module, and what it offers after each command
+	// of its own, by its path
+	complete(text: string, known: Offers = {}, hosted: Offers = {}): string[] {
+		return JSON.parse(call(core.engine_complete, JSON.stringify({ text, known, hosted }))).words;
+	},
+	// the path of the command a line spells, none when it spells none
+	path(text: string): string[] {
+		return JSON.parse(call(core.engine_path, text));
 	}
 };
