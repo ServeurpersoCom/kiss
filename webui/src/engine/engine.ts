@@ -1,7 +1,6 @@
-// the contracts between the engine and its plugins: a command imports the
-// engine, lib/types.ts and lib/config.ts and reaches everything else through
-// Context; a module or a tool is where the configuration meets the page, it
-// imports what it drives in lib/
+// the contracts between the page and its plugins: a command, a module or a
+// tool is where the CLI meets the page, it imports what it drives in lib/ and
+// reaches the batch it runs in through Context
 
 import type { Conversation } from '../lib/types.js';
 

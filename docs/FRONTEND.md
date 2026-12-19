@@ -127,10 +127,10 @@ webui/tests/            the laws, under vitest and happy-dom
 ```
 
 A file in `commands/`, `modules/` or `tools/` registers itself by existing, as one in
-`rendering/commands/` or `rendering/modules/` does, in the same configuration. A command of the page
-imports `lib/types.ts`, `lib/config.ts` and the words of the engine only and reaches everything else
-through its `Context`; a module or a tool is where the configuration meets the page, it imports what
-it drives in `lib/`. A plugin declared wrong or twice stops the page at load, never later.
+`rendering/commands/` or `rendering/modules/` does, in the same configuration. A command of the
+page, a module or a tool is where the CLI meets the page: it imports what it drives in `lib/`, the
+link to a server, a title, a file, and reaches the batch it runs in through its `Context`. A plugin
+declared wrong or twice stops the page at load, never later.
 
 ## The engine
 
