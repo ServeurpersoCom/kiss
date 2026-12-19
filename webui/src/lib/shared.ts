@@ -32,6 +32,7 @@ interface Core extends WebAssembly.Exports {
 	engine_values: Call;
 	engine_complete: Call;
 	engine_redact: Call;
+	engine_lines: Call;
 }
 
 // the system the module is built for, which the page gives it none of: no
@@ -269,6 +270,11 @@ export const engine = {
 		resets: Record<string, string>;
 	} {
 		return JSON.parse(call(core.engine_values, ''));
+	},
+	// the lines that set a configuration, its secrets as they are
+	lines(config: string): string[] {
+		const text = call(core.engine_lines, config);
+		return text ? text.split('\n') : [];
 	},
 	// the lines of a model as the page keeps them, the value of every secret
 	// they write removed

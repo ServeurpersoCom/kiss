@@ -7,6 +7,7 @@ import {
 	GONE_PREFIX,
 	REMOVED,
 	RUNNING_CONFIG,
+	STARTUP_CONFIG,
 	comment
 } from './text.js';
 import { FACTORY_FILE, NEWLINE, SPACE, storeName } from '../lib/config.js';
@@ -37,7 +38,11 @@ const SENDER = { user: 'admin', llm: 'mcp' } as const;
 // where the browser keeps the configurations, the startup-config and the saves
 const FOLDER_STORAGE_KEY = 'configs';
 // the commands the page runs itself, the others being those of the engine
-const OWN = ['title', 'show title', 'show css', 'attach', 'detach'];
+const OWN = ['title', 'show title', 'show css', 'attach', 'detach', 'export', 'import'];
+// how the engine opens what it says of a line of a batch that fails, and what
+// names the file it came from
+const LINE = 'line ';
+const FILE = 'file ';
 // the questions a command asks before it writes or erases, by how their key
 // opens, the others being a change the model asks the user to let
 const CONFIRMED = ['copy ', 'erase '];
@@ -78,6 +83,13 @@ function folder(): Record<string, Kept> {
 		return {};
 	}
 }
+
+// the saves the browser keeps, by name, the startup-config aside
+const saves = (): string[] => Object.keys(folder()).filter((name) => name !== STARTUP_CONFIG);
+
+// a line of what a batch that failed says, without what opens it
+const bare = (line: string): string =>
+	line.startsWith(ERROR_PREFIX) ? line.slice(ERROR_PREFIX.length) : line;
 
 // what the page gives the engine with a call
 function given(scope: Scope): Given {
@@ -154,7 +166,19 @@ function context(role: Role, scope: Scope, title: { value?: string }): Context {
 		running: settings,
 		schema,
 		modules,
-		once: (make) => make()
+		once: (make) => make(),
+		configs: () => [RUNNING_CONFIG, STARTUP_CONFIG, ...saves()],
+		written: (config) => engine.lines(config),
+		// the lines of a file run as a batch of their own, whole or not at all
+		lines: async (text) => {
+			const ran = await run(text, role, scope);
+			if (!ran.ok) {
+				// a line that fails names its place in the file
+				const why = ran.text.split(NEWLINE).map(bare);
+				throw new Error(why.map((l) => (l.startsWith(LINE) ? FILE + l : l)).join(NEWLINE));
+			}
+			return ran.text === comment('no change') ? '' : ran.text;
+		}
 	};
 	return reached as Context;
 }

@@ -155,6 +155,24 @@ describe('the engine of the server, hosting the page', () => {
 		expect(k.settings.get('tools use', 'nowhere')).toBe('consent');
 	});
 
+	it('offers a configuration as a file, its secrets in it, and runs the lines of a file it is given', async () => {
+		const k = await page();
+		await k.run('set mcp url a http://a/mcp\nset mcp key a sk-a', 'user');
+		const offered: { name: string; text: string }[] = [];
+		const offer = async (name: string, text: string) => (offered.push({ name, text }), true);
+		expect((await k.run('export run', 'user', { offer })).text).toMatch(
+			/^! exported running-config to /
+		);
+		expect(offered[0].text).toBe('set mcp key a sk-a\nset mcp url a http://a/mcp\n');
+		const next = await page();
+		const conversations = { list: () => [], unpack: async () => ({ added: [], skipped: [] }) };
+		const picked = { pick: async () => offered[0].text, conversations: conversations as never };
+		expect((await next.run('import', 'user', picked)).text).toBe(
+			'! ran 2 lines of the file\n+ ! mcp key a is set\n+ set mcp url a http://a/mcp'
+		);
+		expect(next.settings.reveal('mcp key', 'a')).toBe('sk-a');
+	});
+
 	it('runs the commands of the page within a batch, a title taken once the batch holds', async () => {
 		const k = await page();
 		const conversation = { id: 'c1', title: 'old' };

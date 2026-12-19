@@ -11,7 +11,7 @@ import {
 	shown
 } from '../lib/config.js';
 import { beyond, comment, hint } from '../engine/text.js';
-import { configs, listed, named, target } from './copy.js';
+import { choose } from '../engine/near.js';
 
 // what export names: the conversation the batch was sent in, or a word, a
 // prefix being enough: every conversation, a configuration, or a conversation
@@ -28,7 +28,7 @@ interface File {
 // a configuration with its secrets as it runs, client.conf included, as import
 // reads it and a site serves it
 function configFile(ctx: Context, config: string, minute: string): File {
-	const lines = listed(ctx, config, true);
+	const lines = ctx.written(config);
 	const name = fileName(`${config} ${minute}`, CONFIG_EXTENSION);
 	return { name, text: lines.join(NEWLINE) + NEWLINE, told: `exported ${config} to ${name}` };
 }
@@ -70,8 +70,10 @@ export default {
 		if (!ctx.offer) throw new Error('nobody is here to save the file');
 		const file = ctx.once(() => {
 			const minute = localTime(Date.now());
-			const plan = word === null ? null : target(ctx, word);
-			return plan !== null && named(ctx, plan)
+			const ids = ctx.conversations?.list().map((c) => c.id) ?? [];
+			const names = [CONVERSATIONS, ...ctx.configs(), ...ids];
+			const plan = word === null ? null : choose(word, names, 'configuration or conversation');
+			return plan !== null && ctx.configs().includes(plan)
 				? configFile(ctx, plan, minute)
 				: packed(ctx, plan, minute);
 		});
@@ -81,6 +83,6 @@ export default {
 		return comment(file.told);
 	},
 	complete(ctx, args) {
-		return args.length ? [] : [CONVERSATIONS, ...configs(ctx), hint('id')];
+		return args.length ? [] : [CONVERSATIONS, ...ctx.configs(), hint('id')];
 	}
 } satisfies Command<Plan>;

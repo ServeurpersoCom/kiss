@@ -412,6 +412,18 @@ __attribute__((export_name("engine_values"))) int engine_values(const char * tex
     });
 }
 
+// the lines that set a configuration, its secrets as they are: the
+// running-config, the startup-config or a save by its name, what the page
+// offers as a file
+__attribute__((export_name("engine_lines"))) int engine_lines(const char * text, size_t size) {
+    return answering(text, size, [](const std::string & name) {
+        const layer l = name == RUNNING_CONFIG ? engine_running() :
+                        name == STARTUP_CONFIG ? startup_layer() :
+                                                 saved_layer(name);
+        return join(layer_lines(l, true), "\n");
+    });
+}
+
 // the lines of a model as the page keeps them, the value of every secret they
 // write removed
 __attribute__((export_name("engine_redact"))) int engine_redact_call(const char * text, size_t size) {

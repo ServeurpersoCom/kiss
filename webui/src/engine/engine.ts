@@ -287,6 +287,11 @@ export interface Context extends Scope {
 	commands: readonly Command<unknown>[];
 	// the items the modules know, for completion only
 	known?: Known;
+	// the configurations a word may name, the running-config, the
+	// startup-config and every save, and the lines that set one, its secrets
+	// as they are: what export offers as a file
+	configs(): string[];
+	written(config: string): string[];
 	// the lines of a file run as more lines of the batch, on the same draft,
 	// whole or not at all with it; their output
 	lines?(text: string): Promise<string>;

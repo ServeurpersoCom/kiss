@@ -36,6 +36,7 @@ import { SaveArchive } from './archive.js';
 import { complete, partialWord } from './complete.js';
 import { didYouMean } from './near.js';
 import { hold } from './keychain.js';
+import { configs, listed as written } from '../commands/copy.js';
 
 const schema = new KeySchema(modules);
 
@@ -397,7 +398,9 @@ async function batch(
 		schema,
 		modules,
 		commands: commands.filter((c) => c.roles.includes(role)),
-		admit: (module, name) => admit(ctx, module, name)
+		admit: (module, name) => admit(ctx, module, name),
+		configs: () => configs(ctx),
+		written: (config) => written(ctx, config, true)
 	};
 	ctx.modules = modules.map((m) => outsider(ctx, m));
 	// the lines of a file compile as lines among others, so none runs alone,
@@ -599,7 +602,9 @@ function completing(role: Role, known: Known, scope: Scope): Context {
 		once: (make) => make(),
 		outside: (_what, ask) => ask(),
 		commands: commands.filter((c) => c.roles.includes(role)),
-		admit: (module, name) => admit(ctx, module, name)
+		admit: (module, name) => admit(ctx, module, name),
+		configs: () => configs(ctx),
+		written: (config) => written(ctx, config, true)
 	};
 	return ctx;
 }
