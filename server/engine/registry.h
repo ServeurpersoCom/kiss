@@ -15,18 +15,25 @@
 // were asked of, and what the commands the host runs itself said, by their
 // words, each held or refused
 struct engine_answers {
-    layer                                            at;
-    std::map<std::string, std::vector<engine_group>> groups;
-    std::map<words_t, std::pair<bool, std::string>>  hosted;
+    layer                                                at;
+    std::map<std::string, std::vector<engine_group>>     groups;
+    std::map<words_t, std::pair<bool, std::string>>      hosted;
+    // what the host found of a module it verifies, by module: the
+    // configuration it was asked of and why it refuses it, empty when it
+    // takes it
+    std::map<std::string, std::pair<layer, std::string>> verified;
 };
 
 // what a batch waits for of its host: the modules whose sources have not
-// answered, and the commands the host runs itself, each by its words
+// answered, the commands the host runs itself, each by its words, and the
+// modules it verifies
 struct engine_wants {
-    std::set<std::string> sources;
-    std::vector<words_t>  commands;
+    std::set<std::string>        sources;
+    std::vector<words_t>         commands;
+    // the modules the host verifies, with the configuration the batch writes
+    std::map<std::string, layer> verifies;
 
-    bool empty() const { return sources.empty() && commands.empty(); }
+    bool empty() const { return sources.empty() && commands.empty() && verifies.empty(); }
 };
 
 // a configuration a batch keeps once it holds: where it is copied from, the

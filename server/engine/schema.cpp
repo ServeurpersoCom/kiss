@@ -58,8 +58,8 @@ bool engine_source(const char * module, std::vector<engine_group> (*items)(const
     return true;
 }
 
-// what a host declared: the modules it added, and the keys it added to those
-// the engine had, by module
+// what a host declared: the modules it added, the keys it added to those the
+// engine had, by module, and those of them it verifies
 static std::vector<std::string> & declared_modules() {
     static std::vector<std::string> names;
     return names;
@@ -68,6 +68,11 @@ static std::vector<std::string> & declared_modules() {
 static std::vector<std::pair<std::string, std::string>> & declared_keys() {
     static std::vector<std::pair<std::string, std::string>> keys;
     return keys;
+}
+
+static std::vector<std::string> & declared_verified() {
+    static std::vector<std::string> names;
+    return names;
 }
 
 static void drop_key(engine_module & m, const std::string & name) {
@@ -91,6 +96,10 @@ void engine_declare(const engine_module & m) {
         if (m.items && !had.items) {
             had.items = m.items;
         }
+        if (m.verified && !had.verified) {
+            had.verified = true;
+            declared_verified().push_back(m.name);
+        }
         return;
     }
     registry().push_back(m);
@@ -110,8 +119,14 @@ void engine_undeclare() {
                                         [&](const engine_module & m) { return m.name == name; }),
                          registry().end());
     }
+    for (const std::string & name : declared_verified()) {
+        for (engine_module & m : registry()) {
+            m.verified = m.verified && m.name != name;
+        }
+    }
     declared_keys().clear();
     declared_modules().clear();
+    declared_verified().clear();
 }
 
 const engine_module * find_module(const std::string & name) {

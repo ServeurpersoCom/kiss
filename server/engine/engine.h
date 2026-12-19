@@ -110,6 +110,10 @@ struct engine_module {
     // registers them, read from the configuration given: they ask over the network, so the engine asks them outside its
     // lock, a batch that reads them stopping to run again with their answer
     std::function<std::vector<engine_group>(const engine_reader &)>                     items;
+    // whoever hosts the engine checks the module against the network before a
+    // batch that changes its keys applies, a page the routes of a proxy: the
+    // batch waits for what the host found of the configuration it writes
+    bool                                                                                verified = false;
 };
 
 // a file in modules/ registers its module by existing

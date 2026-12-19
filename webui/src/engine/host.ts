@@ -23,7 +23,9 @@ import {
 	type Given,
 	type Hosted,
 	type Kept,
-	type Said
+	type Said,
+	type Snapshot,
+	type Verify
 } from '../lib/shared.js';
 
 // the engine of the server as the page hosts it: the page declares what it
@@ -55,6 +57,7 @@ const own = commands.filter((c) => OWN.includes(c.path.join(SPACE)));
 const declared: Declaration[] = modules.map((m) => ({
 	name: m.name,
 	sourced: Boolean(m.items),
+	verified: Boolean(m.verify),
 	keys: Object.entries(m.keys).map(([name, k]) => ({
 		name,
 		kind: k.kind,
@@ -103,25 +106,26 @@ function given(scope: Scope): Given {
 }
 
 // the running configuration as the engine holds it now
-let now = {
-	values: {} as Record<string, string>,
-	names: {} as Record<string, string[]>,
-	resets: {} as Record<string, string>
-};
+let now: Snapshot = { values: {}, names: {}, resets: {} };
 
 const stored = (key: string, name?: string) => (name === undefined ? key : `${key} ${name}`);
 
+// a configuration read from what the engine gives of it; an item no layer
+// names yet reads the reset value of the key
+function reading(of: () => Snapshot): ConfigReader {
+	return {
+		get(key: string, name?: string): Value | undefined {
+			const value = this.reveal(key, name);
+			return value !== undefined && schema.find(key)?.kind === 'secret' ? REMOVED : value;
+		},
+		reveal: (key: string, name?: string): Value | undefined =>
+			of().values[stored(key, name)] ?? of().resets[key],
+		names: (module: string): string[] => of().names[module] ?? []
+	};
+}
+
 // the running configuration, read only, for the rest of the page
-export const settings: ConfigReader = {
-	get(key: string, name?: string): Value | undefined {
-		const value = this.reveal(key, name);
-		return value !== undefined && schema.find(key)?.kind === 'secret' ? REMOVED : value;
-	},
-	// an item no layer names yet reads the reset value of the key
-	reveal: (key: string, name?: string): Value | undefined =>
-		now.values[stored(key, name)] ?? now.resets[key],
-	names: (module: string): string[] => now.names[module] ?? []
-};
+export const settings: ConfigReader = reading(() => now);
 
 // the modules of the page mirror the running configuration, those named, into
 // the page
@@ -213,6 +217,18 @@ async function checks(): Promise<string[]> {
 	return found.filter((f) => f !== null);
 }
 
+// why a module of the page refuses the configuration a batch writes, once it
+// asked the servers that configuration names: those of the draft for the
+// user, who chose every url in it, those of the running configuration for the
+// model; empty when it takes it
+async function verified(asked: Verify, role: Role): Promise<{ module: string; text: string }> {
+	const draft = reading(() => asked);
+	const module = modules.find((m) => m.name === asked.module)!;
+	const source = role === 'user' ? draft : settings;
+	const why = await module.verify!(draft, settings, source).catch((e: Error) => e.message);
+	return { module: asked.module, text: why ?? '' };
+}
+
 const failed = (why: string): Outcome => ({ ok: false, text: ERROR_PREFIX + why });
 
 // what the user answers the questions of a batch, typed by their key: every
@@ -286,18 +302,28 @@ export async function run(text: string, role: Role, scope: Scope = {}): Promise<
 	const title: { value?: string } = {};
 	const ctx = context(role, scope, title);
 	let answers: Record<string, Served[]> = {};
+	let found: { module: string; text: string }[] = [];
+	// the conversations as the batch found them: what a question named is what
+	// its yes acts on, whatever came since
+	const { conversations } = given(scope);
 	for (;;) {
 		scope.signal?.throwIfAborted();
 		const attempt = engine.attempt(
 			text,
 			SENDER[role],
-			given(scope),
+			{ kept: folder(), conversations },
 			typed,
 			answers,
 			scope.conversation?.id ?? '',
-			says
+			says,
+			found
 		);
 		answers = {};
+		found = [];
+		if (attempt.verifies.length) {
+			found = await Promise.all(attempt.verifies.map((asked) => verified(asked, role)));
+			continue;
+		}
 		if (attempt.wants.length || attempt.calls.length) {
 			for (const name of attempt.wants) {
 				answers[name] = await items(

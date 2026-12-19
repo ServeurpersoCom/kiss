@@ -164,6 +164,7 @@ static void declared(yyjson_val * modules) {
         if (yyjson_is_true(yyjson_obj_get(module, "sourced"))) {
             declared.items = host_sourced;
         }
+        declared.verified = yyjson_is_true(yyjson_obj_get(module, "verified"));
         yyjson_arr_foreach(yyjson_obj_get(module, "keys"), j, m, key) {
             const std::string kind = json_text(yyjson_obj_get(key, "kind"));
             const auto        it   = KINDS.find(kind);
@@ -200,6 +201,9 @@ static void declared(yyjson_val * modules) {
         engine_declare(declared);
     }
 }
+
+// the configurations the last attempt asked the page to verify, by module
+static std::map<std::string, layer> g_verifying;
 
 // the answers the sources of the page gave so far, with the configuration
 // they were asked of
@@ -242,6 +246,34 @@ static void words_put(yyjson_mut_doc * d, yyjson_mut_val * o, const char * key, 
     yyjson_mut_val * list = yyjson_mut_obj_add_arr(d, o, key);
     for (const std::string & w : words) {
         yyjson_mut_arr_add_strncpy(d, list, w.data(), w.size());
+    }
+}
+
+// a configuration as the page reads it: the value in force of every key of
+// every module, by stored key, a secret as it is, the items of each module,
+// and the reset value of each key that has one
+static void snapshot(yyjson_mut_doc * d, yyjson_mut_val * o, const engine_reader & config) {
+    yyjson_mut_val * values = yyjson_mut_obj_add_obj(d, o, "values");
+    yyjson_mut_val * names  = yyjson_mut_obj_add_obj(d, o, "names");
+    yyjson_mut_val * resets = yyjson_mut_obj_add_obj(d, o, "resets");
+    for (const engine_module & m : schema_modules()) {
+        const words_t items = config.names(m.name);
+        words_put(d, names, m.name.c_str(), items);
+        for (const engine_key & k : m.keys) {
+            const std::string key = m.name + " " + k.name;
+            if (k.reset) {
+                yyjson_mut_obj_add(resets, yyjson_mut_strncpy(d, key.data(), key.size()),
+                                   yyjson_mut_strncpy(d, k.reset->data(), k.reset->size()));
+            }
+            for (const std::string & item : k.named ? items : words_t{ "" }) {
+                const auto value = config.reveal(key, item);
+                if (value) {
+                    const std::string held = stored(key, item);
+                    yyjson_mut_obj_add(values, yyjson_mut_strncpy(d, held.data(), held.size()),
+                                       yyjson_mut_strncpy(d, value->data(), value->size()));
+                }
+            }
+        }
     }
 }
 
@@ -328,6 +360,13 @@ __attribute__((export_name("engine_attempt"))) int engine_attempt_call(const cha
             g_answers.hosted[words_of(yyjson_obj_get(value, "words"))] = { yyjson_is_true(yyjson_obj_get(value, "ok")),
                                                                            json_text(yyjson_obj_get(value, "text")) };
         }
+        yyjson_arr_foreach(yyjson_obj_get(v, "verified"), i, n, value) {
+            const std::string module = json_text(yyjson_obj_get(value, "module"));
+            const auto        asked  = g_verifying.find(module);
+            if (asked != g_verifying.end()) {
+                g_answers.verified[module] = { asked->second, json_text(yyjson_obj_get(value, "text")) };
+            }
+        }
         engine_wants        wants;
         const layer         before = engine_running();
         const engine_result r      = engine_attempt(json_text(yyjson_obj_get(v, "lines")), role, typed,
@@ -347,6 +386,13 @@ __attribute__((export_name("engine_attempt"))) int engine_attempt_call(const cha
             for (const std::string & w : words) {
                 yyjson_mut_arr_add_strncpy(d, call, w.data(), w.size());
             }
+        }
+        g_verifying            = wants.verifies;
+        yyjson_mut_val * tried = yyjson_mut_obj_add_arr(d, o, "verifies");
+        for (const auto & asked : wants.verifies) {
+            yyjson_mut_val * one = yyjson_mut_arr_add_obj(d, tried);
+            json_put(d, one, "module", asked.first);
+            snapshot(d, one, reader(asked.second));
         }
         std::set<std::string> modules;
         for (const std::string & s : changed(before, engine_running())) {
@@ -384,30 +430,7 @@ __attribute__((export_name("engine_values"))) int engine_values(const char * tex
         yyjson_mut_doc * d   = out.get();
         yyjson_mut_val * o   = yyjson_mut_obj(d);
         yyjson_mut_doc_set_root(d, o);
-        yyjson_mut_val * values = yyjson_mut_obj_add_obj(d, o, "values");
-        yyjson_mut_val * names  = yyjson_mut_obj_add_obj(d, o, "names");
-        yyjson_mut_val * resets = yyjson_mut_obj_add_obj(d, o, "resets");
-        engine_with([&](const engine_reader & config) {
-            for (const engine_module & m : schema_modules()) {
-                const words_t items = config.names(m.name);
-                words_put(d, names, m.name.c_str(), items);
-                for (const engine_key & k : m.keys) {
-                    const std::string key = m.name + " " + k.name;
-                    if (k.reset) {
-                        yyjson_mut_obj_add(resets, yyjson_mut_strncpy(d, key.data(), key.size()),
-                                           yyjson_mut_strncpy(d, k.reset->data(), k.reset->size()));
-                    }
-                    for (const std::string & item : k.named ? items : words_t{ "" }) {
-                        const auto value = config.reveal(key, item);
-                        if (value) {
-                            const std::string s = stored(key, item);
-                            yyjson_mut_obj_add(values, yyjson_mut_strncpy(d, s.data(), s.size()),
-                                               yyjson_mut_strncpy(d, value->data(), value->size()));
-                        }
-                    }
-                }
-            }
-        });
+        snapshot(d, o, reader(engine_running()));
         return json_write(d);
     });
 }

@@ -178,6 +178,7 @@ export interface Attempt {
 	compact: boolean;
 	wants: string[];
 	calls: string[][];
+	verifies: Verify[];
 	changed: string[];
 	asks: Ask[];
 	written: Record<string, string>;
@@ -207,6 +208,24 @@ export interface Declaration {
 	name: string;
 	keys: Declared[];
 	sourced?: boolean;
+	// the page checks it against the network before a batch that changes it
+	// applies
+	verified?: boolean;
+}
+
+// a configuration as the page reads it: the value in force of every key, by
+// stored key, a secret as it is, the items of each module, and the reset
+// value of each key that has one
+export interface Snapshot {
+	values: Record<string, string>;
+	names: Record<string, string[]>;
+	resets: Record<string, string>;
+}
+
+// a module the page verifies before a batch that changes it applies, with
+// the configuration the batch writes
+export interface Verify extends Snapshot {
+	module: string;
 }
 
 // a command the page runs itself: its path, whether it runs alone, and who
@@ -256,19 +275,16 @@ export const engine = {
 		typed: Record<string, string> = {},
 		answers: Record<string, Group[]> = {},
 		conversation = '',
-		hosted: Said[] = []
+		hosted: Said[] = [],
+		verified: { module: string; text: string }[] = []
 	): Attempt {
-		const input = { lines, role, typed, answers, conversation, hosted, ...given };
+		const input = { lines, role, typed, answers, conversation, hosted, verified, ...given };
 		return JSON.parse(call(core.engine_attempt, JSON.stringify(input)));
 	},
 	// the running configuration as it is now: the value in force of every key,
 	// by stored key, a secret as it is, and the items of each module
 	// and the reset value of each key that has one
-	values(): {
-		values: Record<string, string>;
-		names: Record<string, string[]>;
-		resets: Record<string, string>;
-	} {
+	values(): Snapshot {
 		return JSON.parse(call(core.engine_values, ''));
 	},
 	// the lines that set a configuration, its secrets as they are

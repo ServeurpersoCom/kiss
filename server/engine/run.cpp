@@ -373,6 +373,25 @@ static engine_result batch(layer &                target,
     if (!broken.empty()) {
         return failed(std::nullopt, alone, join(broken, "\n"));
     }
+    // a module its host verifies, once the batch changes its keys, waits for
+    // what the host found of this very draft
+    const std::set<std::string> moved = changed(target, draft);
+    for (const engine_module & m : schema_modules()) {
+        if (!wants || !m.verified || std::none_of(moved.begin(), moved.end(), [&](const std::string & k) {
+                return starts_with(k, m.name + " ");
+            })) {
+            continue;
+        }
+        const auto found = answers->verified.find(m.name);
+        if (found == answers->verified.end() || !(found->second.first == draft)) {
+            wants->verifies[m.name] = draft;
+        } else if (!found->second.second.empty()) {
+            return failed(std::nullopt, alone, m.name + ": " + found->second.second);
+        }
+    }
+    if (waits()) {
+        return { true, "", {} };
+    }
     try {
         for (const engine_copied & c : ctx.copies) {
             archive_write(c.to, c.values);

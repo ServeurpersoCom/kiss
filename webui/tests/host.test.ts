@@ -173,6 +173,24 @@ describe('the engine of the server, hosting the page', () => {
 		expect(next.settings.reveal('mcp key', 'a')).toBe('sk-a');
 	});
 
+	it('verifies a module against the network before a batch that changes it applies', async () => {
+		const k = await page();
+		const { default: endpoints } = await import('../src/modules/endpoints.js');
+		const seen: (string | undefined)[] = [];
+		vi.spyOn(endpoints, 'verify').mockImplementation(async (config) => {
+			seen.push(config.get('endpoints url', 'e'));
+			return config.get('endpoints url', 'e') === 'http://bad/v1' ? 'the network says no' : null;
+		});
+		expect((await k.run('set endpoints url e http://bad/v1', 'user')).text).toBe(
+			'% endpoints: the network says no'
+		);
+		expect(k.settings.get('endpoints url', 'e')).toBeUndefined();
+		expect((await k.run('set endpoints url e http://e/v1', 'user')).ok).toBe(true);
+		expect(seen).toEqual(['http://bad/v1', 'http://e/v1']);
+		await k.run('set chat system-prompt blue', 'user');
+		expect(seen).toHaveLength(2);
+	});
+
 	it('runs the commands of the page within a batch, a title taken once the batch holds', async () => {
 		const k = await page();
 		const conversation = { id: 'c1', title: 'old' };
