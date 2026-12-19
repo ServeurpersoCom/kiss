@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { Lines, OUTPUT_SHOWN, bounded } from '../src/lib/output.js';
+import { Lines, OUTPUT_SHOWN } from '../src/lib/output.js';
+import { bounded } from '../src/lib/shared.js';
 
 describe('the output of a call', () => {
 	it('reaches the model within its budget, head, hidden bytes and tail, a cut one staying as it is, as the server cuts it', () => {

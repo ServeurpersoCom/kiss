@@ -12,6 +12,7 @@
 #include "host.h"
 #include "lib/compaction.h"
 #include "lib/json.h"
+#include "lib/output.h"
 #include "lib/prompts.h"
 #include "lib/protocol.h"
 
@@ -544,6 +545,13 @@ __attribute__((export_name("engine_complete"))) int engine_complete_call(const c
         words_put(out.get(), o, "words", engine_complete(json_text(yyjson_obj_get(v, "text")), known, hosted));
         return json_write(out.get());
     });
+}
+
+// a text as a tool returns it within a budget of bytes, as the server cuts
+// the output of its own
+__attribute__((export_name("bounded"))) int bounded(int budget, const char * text, size_t size) {
+    return answering(text, size,
+                     [budget](const std::string & whole) { return output_bounded(whole, (size_t) budget); });
 }
 
 // a file of conversations read as the server reads one, whole or refused with

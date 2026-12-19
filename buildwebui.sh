@@ -6,7 +6,7 @@
     -fwasm-exceptions -mllvm -wasm-use-legacy-eh=false -mexec-model=reactor \
     -Iserver -Ivendor/yyjson -Iwebui/shared \
     webui/shared/*.cpp server/protocols/*.cpp server/lib/protocol.cpp server/lib/compaction.cpp \
-    server/lib/conversation.cpp server/lib/remote.cpp \
+    server/lib/conversation.cpp server/lib/remote.cpp server/lib/output.cpp \
     $(ls server/engine/*.cpp | grep -v -e /folder.cpp -e /ask.cpp) \
     $(ls server/commands/*.cpp | grep -v -e /show-logging.cpp -e /show-version.cpp) \
     server/modules/chat.cpp server/modules/endpoints.cpp server/modules/mcp.cpp server/modules/models.cpp \

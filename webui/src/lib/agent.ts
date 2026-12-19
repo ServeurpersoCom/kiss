@@ -2,10 +2,10 @@ import type { Assistant, Call, Message, Outcome, Request, Tool, ToolContext } fr
 import type { Endpoint, Retrying } from './api.js';
 import { ALWAYS, REFUSE } from '../engine/engine.js';
 import { chat, describe, pick } from './api.js';
-import { PRESERVE, TRIGGER, compacted, engine, folding } from './shared.js';
+import { PRESERVE, TRIGGER, bounded, compacted, engine, folding } from './shared.js';
 import { aggregate, connecting } from './mcp.js';
 import { settled, stopped } from './conversation.js';
-import { Lines, bounded } from './output.js';
+import { Lines } from './output.js';
 import { MODEL_SEPARATOR } from './config.js';
 import { chunk, close, mark, retry, stats, type Pulse } from './pulse.js';
 import { CONSENT, OFF, ON, item, tools as own } from './tools.js';

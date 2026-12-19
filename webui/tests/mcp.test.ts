@@ -10,7 +10,7 @@ import type { Grant, Verdict } from '../src/engine/engine.js';
 import { ALWAYS, ONCE, REFUSE } from '../src/engine/engine.js';
 import { line, pulse } from '../src/lib/pulse.js';
 import { STOPPED, settled } from '../src/lib/conversation.js';
-import { bounded } from '../src/lib/output.js';
+import { bounded } from '../src/lib/shared.js';
 import { NEWLINE } from '../src/lib/config.js';
 
 interface Body {

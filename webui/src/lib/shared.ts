@@ -24,6 +24,7 @@ interface Core extends WebAssembly.Exports {
 	body: Call;
 	reader_open: Call;
 	reader_read(reader: number, at: number, size: number): number;
+	bounded(budget: number, at: number, size: number): number;
 	reader_close(reader: number): void;
 	compacted: Call;
 	folding: Call;
@@ -145,6 +146,14 @@ export function folding(
 	preserve: number
 ): { messages: Message[]; kept: number } | null {
 	return JSON.parse(call(core.folding, JSON.stringify({ messages, preserve })));
+}
+
+// a text as a tool returns it within a budget of bytes counted as UTF-8:
+// whole when it fits, else its head, the line that counts the bytes hidden,
+// and its tail, the three within the budget, so a text cut already comes back
+// as it is
+export function bounded(text: string, budget: number): string {
+	return call((at, size) => core.bounded(budget, at, size), text);
 }
 
 // a file of conversations read as the server reads one, throwing where it
