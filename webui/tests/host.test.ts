@@ -10,7 +10,8 @@ type Host = typeof import('../src/engine/host.js');
 async function page(site = ''): Promise<Host & { skipped: string[] }> {
 	vi.resetModules();
 	const host = await import('../src/engine/host.js');
-	return { ...host, skipped: host.start(site) };
+	const skipped = host.defaults(site);
+	return { ...host, skipped: [...skipped, ...host.start()] };
 }
 
 // a user answering every change the model asks for with one verdict, the
@@ -28,7 +29,7 @@ beforeEach(() => {
 describe('the engine of the server, hosting the page', () => {
 	it('starts on the factory configuration and the one of the site, telling what stays out', async () => {
 		const k = await page('set chat system-prompt site\nset nothing x');
-		expect(k.skipped).toEqual(['client.conf skips line 2: unknown key "nothing"']);
+		expect(k.skipped).toEqual(['line 2: unknown key "nothing"']);
 		expect((await k.run('show chat', 'user')).text).toBe(
 			'set chat model ""\nset chat system-prompt site'
 		);

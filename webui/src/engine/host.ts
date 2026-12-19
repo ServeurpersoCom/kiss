@@ -10,10 +10,11 @@ import {
 	STARTUP_CONFIG,
 	comment
 } from './text.js';
-import { FACTORY_FILE, NEWLINE, SPACE, storeName } from '../lib/config.js';
+import { FACTORY_FILE, NEWLINE, SITE_CONFIG_URL, SPACE, storeName } from '../lib/config.js';
 import factoryText from '../../client.conf?raw';
 import { commands, modules } from './registry.js';
 import { KeySchema } from './schema.js';
+import { hold } from './keychain.js';
 import {
 	engine,
 	type Ask,
@@ -127,6 +128,14 @@ function reading(of: () => Snapshot): ConfigReader {
 // the running configuration, read only, for the rest of the page
 export const settings: ConfigReader = reading(() => now);
 
+// the values of every secret the running configuration holds, the ones the
+// keychain filters from every answer of the network
+hold(() =>
+	Object.entries(now.values)
+		.filter(([k]) => schema.find(k.split(SPACE).slice(0, 2).join(SPACE))?.kind === 'secret')
+		.map(([, value]) => value)
+);
+
 // the modules of the page mirror the running configuration, those named, into
 // the page
 function apply(names: readonly string[]): void {
@@ -134,11 +143,19 @@ function apply(names: readonly string[]): void {
 	for (const m of modules) if (names.includes(m.name)) m.apply?.(settings);
 }
 
+// how the engine opens what it says of a line or a block that stays out of
+// the configuration of the site, and of the startup-config
+const SITE_SKIPS = `${SITE_CONFIG_URL} skips `;
+const STARTUP_SKIPS = `${STARTUP_CONFIG} skips `;
+
+// the configuration of the site, as the page read it
+let site = '';
+
 // the engine starts on what the page declares, its factory configuration,
 // the configuration of its site and the startup-config the browser keeps; a
 // line the factory configuration refuses stops the page at once; returns each
-// line and block of the two others that stays out and why
-export function start(site: string): string[] {
+// line and block that stays out and why, those the engine tells with opens
+function boot(opens: string): string[] {
 	let skipped: string[];
 	try {
 		skipped = engine.boot(factoryText, site, __KISS_VERSION__, given({}), declared, hosted);
@@ -146,7 +163,21 @@ export function start(site: string): string[] {
 		throw new Error([FACTORY_FILE, (e as Error).message].join(NEWLINE));
 	}
 	apply(modules.map((m) => m.name));
-	return skipped;
+	return skipped.filter((l) => l.startsWith(opens)).map((l) => l.slice(opens.length));
+}
+
+// the site configuration: set lines whose values sit between the factory
+// configuration and every save; returns each line and block of it that stays
+// out and why
+export function defaults(text: string): string[] {
+	site = text;
+	return boot(SITE_SKIPS);
+}
+
+// the startup-config enters the running configuration over client.conf;
+// returns each line and block of it that stays out and why
+export function start(): string[] {
+	return boot(STARTUP_SKIPS);
 }
 
 // what a batch reaches of the page beyond the engine, for the modules and the
