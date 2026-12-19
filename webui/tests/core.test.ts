@@ -59,6 +59,8 @@ describe('the engine of the server, hosted by the page', () => {
 	});
 
 	it('takes a url relative to its site, which the engine of a server refuses', () => {
+		expect(engine.boot('', 'set mcp url backend mcp', 'test', nothing)).toEqual([]);
+		expect(engine.values().values['mcp url backend']).toBe('mcp');
 		engine.boot('', '', 'test', nothing);
 		const run = (lines: string) => engine.attempt(lines, 'admin', nothing).text;
 		expect(run('set mcp url backend mcp/')).toBe('+ set mcp url backend mcp');
@@ -102,7 +104,7 @@ describe('the engine of the server, hosted by the page', () => {
 		];
 		engine.boot('', '', 'test', nothing, [], commands);
 		const run = (lines: string, role: 'admin' | 'mcp', said: Said[] = []) =>
-			engine.attempt(lines, role, nothing, {}, {}, '', said);
+			engine.attempt(lines, role, nothing, {}, [], '', said);
 		const lines = 'set chat system-prompt blue\nshow title | include one';
 		const waiting = run(lines, 'admin');
 		expect(waiting).toMatchObject({ calls: [['show', 'title']], changed: [] });
@@ -162,30 +164,45 @@ describe('the engine of the server, hosted by the page', () => {
 	it('waits for the sources of the page, and runs again with what they answered', () => {
 		engine.boot('', '', 'test', nothing);
 		const waiting = engine.attempt('set tools use echo on', 'admin', nothing);
-		expect(waiting.wants).toEqual(['tools']);
-		const tools = [{ group: 'page', names: ['echo'], error: '' }];
-		expect(engine.attempt('set tools use echo on', 'admin', nothing, {}, { tools }).text).toBe(
+		expect(waiting.wants.map((w) => w.module)).toEqual(['tools']);
+		const groups = [{ group: 'page', names: ['echo'], error: '' }];
+		const tools = (asked: { wants: { id: number }[] }) => [{ id: asked.wants[0].id, groups }];
+		expect(engine.attempt('set tools use echo on', 'admin', nothing, {}, tools(waiting)).text).toBe(
 			'+ set tools use echo on'
 		);
 		// the configuration changed: what the sources answered of the one before
 		// is asked again
-		expect(engine.attempt('set tools use nowhere on', 'admin', nothing).wants).toEqual(['tools']);
-		expect(engine.attempt('set tools use nowhere on', 'admin', nothing, {}, { tools }).text).toBe(
-			'% unknown tools "nowhere"'
-		);
+		const again = engine.attempt('set tools use nowhere on', 'admin', nothing);
+		expect(again.wants).toHaveLength(1);
+		expect(
+			engine.attempt('set tools use nowhere on', 'admin', nothing, {}, tools(again)).text
+		).toBe('% unknown tools "nowhere"');
 	});
 
 	it('asks the user what the server asks, and applies once they answered', () => {
 		engine.boot('', '', 'test', nothing);
-		const tools = { tools: [{ group: 'page', names: ['echo'], error: '' }] };
-		const asked = engine.attempt('set tools use echo on', 'mcp', nothing, {}, tools);
+		const groups = [{ group: 'page', names: ['echo'], error: '' }];
+		const waiting = engine.attempt('set tools use echo on', 'mcp', nothing);
+		expect(waiting.wants).toHaveLength(1);
+		const tools = [{ id: waiting.wants[0].id, groups }];
+		const asked = engine.attempt(
+			'set tools use echo on',
+			'mcp',
+			nothing,
+			{},
+			tools,
+			'',
+			[],
+			[],
+			false
+		);
 		expect(asked.asks).toEqual([
 			{ key: 'tools use echo', to: '', yes: true, along: [], question: 'set tools use echo on' }
 		]);
 		const typed = { 'tools use echo': 'true' };
-		expect(engine.attempt('set tools use echo on', 'mcp', nothing, typed, tools).text).toBe(
-			'+ set tools use echo on'
-		);
+		expect(
+			engine.attempt('set tools use echo on', 'mcp', nothing, typed, [], '', [], [], false).text
+		).toBe('+ set tools use echo on');
 	});
 
 	it('hands the page what a batch keeps, and reads it back from what the page gives', () => {

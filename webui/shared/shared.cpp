@@ -202,8 +202,12 @@ static void declared(yyjson_val * modules) {
     }
 }
 
-// the configurations the last attempt asked the page to verify, by module
-static std::map<std::string, layer> g_verifying;
+// what the attempts asked the page and it has not answered yet, each under a
+// number of its own, so the answers of two batches that wait together never
+// cross: a module and the configuration it is asked of, for its sources or
+// for what the page finds of it before a batch applies
+static std::map<int, engine_asked> g_asked;
+static int                         g_asking = 0;
 
 // the answers the sources of the page gave so far, with the configuration
 // they were asked of
@@ -277,6 +281,15 @@ static void snapshot(yyjson_mut_doc * d, yyjson_mut_val * o, const engine_reader
     }
 }
 
+// what the page is asked, under a number it answers by
+static void asking(yyjson_mut_doc * d, yyjson_mut_val * list, const engine_asked & asked) {
+    yyjson_mut_val * one = yyjson_mut_arr_add_obj(d, list);
+    yyjson_mut_obj_add_int(d, one, "id", ++g_asking);
+    json_put(d, one, "module", asked.first);
+    snapshot(d, one, reader(asked.second));
+    g_asked[g_asking] = asked;
+}
+
 // the engine starts: what the page declares of its own, its factory
 // configuration, set lines, then the configuration of the site, then the
 // startup-config the page keeps; fails on
@@ -301,6 +314,7 @@ __attribute__((export_name("engine_boot"))) int engine_boot(const char * text, s
         }
         given(v);
         g_answers = {};
+        g_asked.clear();
         host_logged();
         words_t out;
         for (const std::string & l : engine_site(json_text(yyjson_obj_get(v, "site")))) {
@@ -319,13 +333,16 @@ __attribute__((export_name("engine_boot"))) int engine_boot(const char * text, s
 }
 
 // one attempt of a batch, as engine_attempt takes it: whether it is the first
-// of its batch, its lines, who sends them, admin or mcp, what the user typed, the conversation it runs in, what
-// the sources of the modules it waited for answered, and what the page keeps;
-// what the commands the page runs itself said of their words; answers what
-// the batch says, the questions it asks the user, the modules whose sources
-// it waits for and the commands it waits for the page to run, by their words,
-// the modules whose keys it changed, which the page applies, and what the page
-// is to store of it
+// of its batch, its lines, who sends them, admin or mcp, what the user typed,
+// the conversation it runs in, what the page keeps, and what the page
+// answered the attempt before: the items its sources serve, in the order they
+// were asked, what its own commands said of their words, what it found of the
+// modules it verifies. Answers what the batch says, the questions it asks the
+// user, what it waits for of the page, the sources of a module with the
+// configuration they are asked of, the commands of the page by their words,
+// the modules to verify with the configuration the batch writes, then the
+// modules whose keys it changed, which the page applies, and what the page is
+// to store of it
 __attribute__((export_name("engine_attempt"))) int engine_attempt_call(const char * text, size_t size) {
     return answering(text, size, [](const std::string & input) {
         const json_doc doc = json_read(input);
@@ -344,9 +361,14 @@ __attribute__((export_name("engine_attempt"))) int engine_attempt_call(const cha
         yyjson_obj_foreach(yyjson_obj_get(v, "typed"), i, n, key, value) {
             typed[json_text(key)] = json_text(value);
         }
-        yyjson_obj_foreach(yyjson_obj_get(v, "answers"), i, n, key, value) {
+        // what the sources answered, each by the number it was asked under
+        yyjson_arr_foreach(yyjson_obj_get(v, "answers"), i, n, value) {
+            const auto asked = g_asked.find((int) yyjson_get_int(yyjson_obj_get(value, "id")));
+            if (asked == g_asked.end()) {
+                continue;
+            }
             std::vector<engine_group> groups;
-            yyjson_arr_foreach(value, j, m, x) {
+            yyjson_arr_foreach(yyjson_obj_get(value, "groups"), j, m, x) {
                 engine_group g;
                 g.group = json_text(yyjson_obj_get(x, "group"));
                 g.error = json_text(yyjson_obj_get(x, "error"));
@@ -357,7 +379,8 @@ __attribute__((export_name("engine_attempt"))) int engine_attempt_call(const cha
                 }
                 groups.push_back(g);
             }
-            g_answers.groups[json_text(key)] = groups;
+            g_answers.groups[asked->second] = groups;
+            g_asked.erase(asked);
         }
         const engine_role role = json_text(yyjson_obj_get(v, "role")) == "mcp" ? ENGINE_MCP : ENGINE_ADMIN;
         g_answers.hosted.clear();
@@ -366,10 +389,11 @@ __attribute__((export_name("engine_attempt"))) int engine_attempt_call(const cha
                                                                            json_text(yyjson_obj_get(value, "text")) };
         }
         yyjson_arr_foreach(yyjson_obj_get(v, "verified"), i, n, value) {
-            const std::string module = json_text(yyjson_obj_get(value, "module"));
-            const auto        asked  = g_verifying.find(module);
-            if (asked != g_verifying.end()) {
-                g_answers.verified[module] = { asked->second, json_text(yyjson_obj_get(value, "text")) };
+            const auto asked = g_asked.find((int) yyjson_get_int(yyjson_obj_get(value, "id")));
+            if (asked != g_asked.end()) {
+                g_answers.verified[asked->second.first] = { asked->second.second,
+                                                            json_text(yyjson_obj_get(value, "text")) };
+                g_asked.erase(asked);
             }
         }
         engine_wants        wants;
@@ -384,7 +408,10 @@ __attribute__((export_name("engine_attempt"))) int engine_attempt_call(const cha
         yyjson_mut_obj_add_bool(d, o, "ok", r.ok);
         json_put(d, o, "text", r.text);
         yyjson_mut_obj_add_bool(d, o, "compact", r.compact);
-        words_put(d, o, "wants", words_t(wants.sources.begin(), wants.sources.end()));
+        yyjson_mut_val * wanted = yyjson_mut_obj_add_arr(d, o, "wants");
+        for (const engine_asked & asked : wants.sources) {
+            asking(d, wanted, asked);
+        }
         yyjson_mut_val * calls = yyjson_mut_obj_add_arr(d, o, "calls");
         for (const words_t & words : wants.commands) {
             yyjson_mut_val * call = yyjson_mut_arr_add_arr(d, calls);
@@ -392,12 +419,9 @@ __attribute__((export_name("engine_attempt"))) int engine_attempt_call(const cha
                 yyjson_mut_arr_add_strncpy(d, call, w.data(), w.size());
             }
         }
-        g_verifying            = wants.verifies;
         yyjson_mut_val * tried = yyjson_mut_obj_add_arr(d, o, "verifies");
         for (const auto & asked : wants.verifies) {
-            yyjson_mut_val * one = yyjson_mut_arr_add_obj(d, tried);
-            json_put(d, one, "module", asked.first);
-            snapshot(d, one, reader(asked.second));
+            asking(d, tried, asked);
         }
         std::set<std::string> modules;
         for (const std::string & s : changed(before, engine_running())) {

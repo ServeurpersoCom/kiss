@@ -41,7 +41,16 @@ const SENDER = { user: 'admin', llm: 'mcp' } as const;
 // where the browser keeps the configurations, the startup-config and the saves
 const FOLDER_STORAGE_KEY = 'configs';
 // the commands the page runs itself, the others being those of the engine
-const OWN = ['title', 'show title', 'show css', 'attach', 'detach', 'export', 'import'];
+const OWN = [
+	'title',
+	'show title',
+	'show css',
+	'show version',
+	'attach',
+	'detach',
+	'export',
+	'import'
+];
 // how the engine opens what it says of a line of a batch that fails, and what
 // names the file it came from
 const LINE = 'line ';
@@ -155,16 +164,21 @@ let site = '';
 // the configuration of its site and the startup-config the browser keeps; a
 // line the factory configuration refuses stops the page at once; returns each
 // line and block that stays out and why, those the engine tells with opens
-function boot(opens: string): string[] {
+function boot(opens: string, kept = folder()): string[] {
 	let skipped: string[];
 	try {
-		skipped = engine.boot(factoryText, site, __KISS_VERSION__, given({}), declared, hosted);
+		const held = { kept, conversations: [] };
+		skipped = engine.boot(factoryText, site, __KISS_VERSION__, held, declared, hosted);
 	} catch (e) {
 		throw new Error([FACTORY_FILE, (e as Error).message].join(NEWLINE));
 	}
 	apply(modules.map((m) => m.name));
 	return skipped.filter((l) => l.startsWith(opens)).map((l) => l.slice(opens.length));
 }
+
+// the page loads on its factory configuration alone, a line it refuses
+// stopping it at once, until it reads its site and its startup-config
+boot(STARTUP_SKIPS, {});
 
 // the site configuration: set lines whose values sit between the factory
 // configuration and every save; returns each line and block of it that stays
@@ -202,6 +216,7 @@ function context(role: Role, scope: Scope, title: { value?: string }): Context {
 		schema,
 		modules,
 		once: (make) => make(),
+		outside: (_what, ask) => ask(),
 		configs: () => [RUNNING_CONFIG, STARTUP_CONFIG, ...saves()],
 		written: (config) => engine.lines(config),
 		// the lines of a file run as a batch of their own, whole or not at all
@@ -252,12 +267,12 @@ async function checks(): Promise<string[]> {
 // asked the servers that configuration names: those of the draft for the
 // user, who chose every url in it, those of the running configuration for the
 // model; empty when it takes it
-async function verified(asked: Verify, role: Role): Promise<{ module: string; text: string }> {
+async function verified(asked: Verify, role: Role): Promise<{ id: number; text: string }> {
 	const draft = reading(() => asked);
 	const module = modules.find((m) => m.name === asked.module)!;
 	const source = role === 'user' ? draft : settings;
 	const why = await module.verify!(draft, settings, source).catch((e: Error) => e.message);
-	return { module: asked.module, text: why ?? '' };
+	return { id: asked.id, text: why ?? '' };
 }
 
 const failed = (why: string): Outcome => ({ ok: false, text: ERROR_PREFIX + why });
@@ -332,8 +347,8 @@ export async function run(text: string, role: Role, scope: Scope = {}): Promise<
 	const says: Said[] = [];
 	const title: { value?: string } = {};
 	const ctx = context(role, scope, title);
-	let answers: Record<string, Served[]> = {};
-	let found: { module: string; text: string }[] = [];
+	let answers: { id: number; groups: Served[] }[] = [];
+	let found: { id: number; text: string }[] = [];
 	let first = true;
 	// the conversations as the batch found them: what a question named is what
 	// its yes acts on, whatever came since
@@ -352,19 +367,27 @@ export async function run(text: string, role: Role, scope: Scope = {}): Promise<
 			first
 		);
 		first = false;
-		answers = {};
+		answers = [];
 		found = [];
 		if (attempt.verifies.length) {
 			found = await Promise.all(attempt.verifies.map((asked) => verified(asked, role)));
 			continue;
 		}
 		if (attempt.wants.length || attempt.calls.length) {
-			for (const name of attempt.wants) {
-				answers[name] = await items(
-					modules.find((m) => m.name === name)!,
-					ctx
-				);
-			}
+			// the sources of a module answer for the configuration they are
+			// asked of, the draft of the user or the one that runs
+			answers = await Promise.all(
+				attempt.wants.map(async (asked) => ({
+					id: asked.id,
+					groups: await items(
+						modules.find((m) => m.name === asked.module)!,
+						{
+							...ctx,
+							running: reading(() => asked)
+						}
+					)
+				}))
+			);
 			for (const words of attempt.calls) says.push(await said(words, ctx));
 			continue;
 		}

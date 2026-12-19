@@ -80,7 +80,7 @@ async function page(replies: Reply[], lines = '', listed: object[] = [{ id: 'x' 
 			return replies.shift()!(init.signal!);
 		})
 	);
-	const engine = await import('../src/engine/run.js');
+	const engine = await import('../src/engine/host.js');
 	engine.start();
 	const set = await engine.run(
 		`set endpoints url m http://m/v1\nset chat model m/x\n${lines}`,
@@ -976,7 +976,7 @@ describe('a compaction asked', () => {
 
 	it('runs only in a conversation, its batch holding first', async () => {
 		await page([]);
-		const { run } = await import('../src/engine/run.js');
+		const { run } = await import('../src/engine/host.js');
 		expect(await run('compact', 'user')).toEqual({
 			ok: false,
 			text: '% no conversation here'
@@ -1035,7 +1035,7 @@ describe('a compaction asked', () => {
 			ONE,
 			[{ id: 'x' }]
 		);
-		const engine = await import('../src/engine/run.js');
+		const engine = await import('../src/engine/host.js');
 		const { turn } = await import('../src/lib/agent.js');
 		const tools = {
 			...p.tools,

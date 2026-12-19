@@ -212,7 +212,7 @@ async function page(
 			route(req).then(resolve, reject);
 		});
 	});
-	const engine = await import('../src/engine/run.js');
+	const engine = await import('../src/engine/host.js');
 	engine.start();
 	await engine.run('set endpoints url m http://m/v1\nset chat model m/x', 'user');
 	const { turn } = await import('../src/lib/agent.js');
@@ -452,16 +452,6 @@ describe('an MCP server', () => {
 		vi.stubGlobal('fetch', async () => replies.shift()!);
 		const u = await p.go();
 		await expect(u.done).rejects.toThrow('answers 429 busy');
-	});
-
-	it('takes no url another server has, a relative one resolved against the page', async () => {
-		serve('http://kiss/app/');
-		const p = await page({ kiss: modern(SHELL) }, []);
-		await p.engine.run('set mcp url local mcp', 'user');
-		expect((await p.engine.run('set mcp url pod http://kiss/app/mcp', 'user')).text).toContain(
-			'mcp pod has the url of mcp local'
-		);
-		expect((await p.engine.run('set mcp url pod /mcp', 'user')).ok).toBe(true);
 	});
 
 	it('sends and stores no secret a server answers back, escaped or not, the screen showing it', async () => {

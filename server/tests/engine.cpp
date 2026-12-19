@@ -270,6 +270,19 @@ int main() {
         "a header takes a name that is a token and a value");
     admin("no proxies far");
 
+    // a secret written without its value is asked of whoever sends it, the
+    // administrator too, as the page asks its user
+    const engine_result typing = engine_run("set server key", ENGINE_ADMIN);
+    law(typing.asks.size() == 1 && typing.asks[0].key == "server key" && !typing.asks[0].yes,
+        "a secret left out is asked of the administrator too");
+    law(engine_run("set server key", ENGINE_ADMIN,
+                   engine_typed{
+                       { "server key", "sesame-typed" }
+    })
+                .text.find("the user typed server key") != std::string::npos,
+        "a secret the administrator typed enters");
+    admin("set server key sesame");
+
     // the configurations kept: each under its name, a file of the folder, the
     // startup-config one of them, as the page keeps its own in the browser
     const auto saves = [&] {

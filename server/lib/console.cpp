@@ -289,6 +289,10 @@ static std::string ran(const std::string & line) {
             return r.text;
         }
         for (const engine_ask & a : r.asks) {
+            // a secret is typed with its line, the console masking nothing
+            if (!a.yes) {
+                return std::string(ERROR_PREFIX) + a.key + " misses its value";
+            }
             log_console(capital(a.question) + "? [confirm]\n");
             std::string bytes;
             const int   c = key(bytes);

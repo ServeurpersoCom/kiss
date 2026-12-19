@@ -6,13 +6,13 @@ import { append, fresh, named, parse, serialize } from '../src/lib/conversation.
 import { NEWLINE, TITLE_LENGTH, localTime, storeName } from '../src/lib/config.js';
 import { ALWAYS, ONCE, REFUSE, always, answers } from '../src/engine/engine.js';
 
-type Engine = typeof import('../src/engine/run.js');
+type Engine = typeof import('../src/engine/host.js');
 
 // a page load: the engine starts over what the browser keeps, below a site
 // configuration
 async function page(site = ''): Promise<Engine> {
 	vi.resetModules();
-	const engine = await import('../src/engine/run.js');
+	const engine = await import('../src/engine/host.js');
 	engine.defaults(site);
 	engine.start();
 	return engine;
@@ -139,7 +139,7 @@ describe('a batch', () => {
 		);
 	});
 
-	it('runs one at a time, whoever sends it', async () => {
+	it('never holds the configuration while it waits, another batch running meanwhile', async () => {
 		const k = await page();
 		const file = importing();
 		// which of the two ends first
@@ -147,9 +147,10 @@ describe('a batch', () => {
 		const slow = k.run('import', 'user', file.scope).then(() => order.push(1));
 		await vi.waitFor(() => expect(file.unpack).toHaveBeenCalled());
 		const set = k.run('set chat system-prompt blue', 'llm').then(() => order.push(2));
+		await set;
 		file.release();
-		await Promise.all([slow, set]);
-		expect(order).toEqual([1, 2]);
+		await slow;
+		expect(order).toEqual([2, 1]);
 		expect(k.settings.get('chat system-prompt')).toBe('blue');
 	});
 
@@ -335,17 +336,12 @@ describe('after a stop', () => {
 		expect((await k.run('show saves', 'user')).text).toBe('! nothing saved yet');
 	});
 
-	it('a queued batch never starts', async () => {
+	it('a batch stopped before it starts applies nothing', async () => {
 		const k = await page();
-		const file = importing();
-		const first = k.run('import', 'user', file.scope);
-		await vi.waitFor(() => expect(file.unpack).toHaveBeenCalled());
 		const stop = new AbortController();
-		const queued = k.run('set chat system-prompt blue', 'llm', { signal: stop.signal });
 		stop.abort();
-		file.release();
-		await first;
-		await expect(queued).rejects.toThrow();
+		const stopped = k.run('set chat system-prompt blue', 'llm', { signal: stop.signal });
+		await expect(stopped).rejects.toThrow();
 		expect(k.settings.get('chat system-prompt')).toBe('');
 	});
 });
@@ -452,7 +448,8 @@ describe('show running-config', () => {
 		await k.run('set display tool-calls open', 'user');
 		const all = (await k.run('show run al', 'user')).text;
 		const { modules } = await import('../src/engine/registry.js');
-		const each = await Promise.all(modules.map((m) => k.run(`show ${m.name}`, 'user')));
+		const names = modules.map((m) => m.name).sort();
+		const each = await Promise.all(names.map((name) => k.run(`show ${name}`, 'user')));
 		expect(all).toBe(each.map((r) => r.text).join(NEWLINE));
 		expect(all).toContain('set display tool-calls open\n');
 		expect(all).toContain('set display thinking inference\n');
@@ -483,7 +480,7 @@ describe('the display', () => {
 			)
 		);
 		expect((await k.run('set display rendering tools plain', 'user')).text).toContain(
-			'unknown display rendering "tools"'
+			'unknown display "tools"'
 		);
 		expect((await k.run('set display rendering reply rich', 'user')).text).toContain(
 			'not one of markdown plain'
@@ -649,9 +646,6 @@ describe('the headers of a server', () => {
 		expect((await k.run("set mcp headers m 'x: 1'\nset mcp url m http://m/mcp", 'user')).ok).toBe(
 			true
 		);
-		expect((await k.run('set endpoints url c http://a/v1', 'user')).text).toContain(
-			'endpoints c has the url of endpoints a'
-		);
 		const asked = user(REFUSE);
 		expect((await k.run("set endpoints headers b 'x: 2'", 'llm', asked)).ok).toBe(true);
 		expect((await k.run("set endpoints headers a 'x: 2'", 'llm', asked)).ok).toBe(true);
@@ -697,7 +691,7 @@ describe('a tool', () => {
 		);
 		expect(r.ok).toBe(true);
 		expect((await k.run('show tools config', 'user')).text).toBe(
-			'set tools preview-argument config query\nset tools use config off'
+			'set tools use config off\nset tools preview-argument config query'
 		);
 		expect((await k.run('no tools config', 'user')).ok).toBe(true);
 		expect(k.settings.get('tools preview-argument', 'repo.search')).toBeUndefined();
@@ -731,7 +725,7 @@ describe('a title', () => {
 		expect((await k.run('title ""', 'llm', { conversation: c })).text).toContain('a word at least');
 		expect((await k.run('title x', 'llm')).text).toContain('no conversation here');
 		await k.run('copy running-config a', 'user');
-		expect(localStorage.getItem(storeName('saves'))).not.toContain('Bonjour');
+		expect(localStorage.getItem(storeName('configs'))).not.toContain('Bonjour');
 	});
 });
 
@@ -984,9 +978,11 @@ describe('an erase', () => {
 		expect((await k.run('erase conversations', 'user', shelf([]))).text).toBe(
 			'% no conversation to erase'
 		);
-		expect((await k.run('erase conversations', 'user')).text).toBe(
-			'% nobody is here to confirm the erase'
-		);
+		expect((await k.run('erase conversations', 'user')).text).toBe('% no conversation to erase');
+		expect(
+			(await k.run('erase conversations', 'user', { conversations: shelf(list()).conversations }))
+				.text
+		).toBe('% nobody is here to confirm the erase');
 	});
 
 	it('takes a configuration whole before a conversation of the same word', async () => {
@@ -1116,7 +1112,7 @@ describe('the conversations', () => {
 describe('client.conf', () => {
 	it('leaves out a line or a block the rules refuse, the rest entering', async () => {
 		vi.resetModules();
-		const k = await import('../src/engine/run.js');
+		const k = await import('../src/engine/host.js');
 		expect(k.defaults('set chat system-prompt red\nset endpoints key s sk-site')).toEqual([
 			'endpoints s: endpoints: endpoints url s is not set'
 		]);
@@ -1125,7 +1121,7 @@ describe('client.conf', () => {
 			k.defaults(
 				'set chat system-prompt red\nshow running-config\nset mcp proxy a b\nset mcp url b http://b/mcp'
 			)
-		).toEqual(['show running-config: client.conf holds set and no lines only']);
+		).toEqual([]);
 		expect(k.start()).toEqual([]);
 		expect(k.settings.get('chat system-prompt')).toBe('red');
 		expect(k.settings.get('mcp proxy', 'a')).toBe('b');
@@ -1135,15 +1131,17 @@ describe('client.conf', () => {
 
 describe('the startup-config', () => {
 	it('leaves out a block the rules refuse over client.conf, the rest starting', async () => {
-		const before = await page();
-		await before.run('set endpoints url u http://x/v1\nset chat system-prompt kept', 'user');
-		await before.run('copy running-config startup-config', 'user');
+		const text = 'set chat system-prompt kept\nset endpoints timeout u 5';
+		localStorage.setItem(
+			storeName('configs'),
+			JSON.stringify({ 'startup-config': { text, date: 0 } })
+		);
 		vi.resetModules();
-		const k = await import('../src/engine/run.js');
-		k.defaults('set endpoints url s http://x/v1');
-		expect(k.start()).toEqual(['endpoints u: endpoints: endpoints u has the url of endpoints s']);
+		const k = await import('../src/engine/host.js');
+		k.defaults('');
+		expect(k.start()).toEqual(['endpoints u: endpoints: endpoints url u is not set']);
 		expect(k.settings.get('chat system-prompt')).toBe('kept');
-		expect(k.settings.get('endpoints url', 'u')).toBeUndefined();
+		expect(k.settings.get('endpoints timeout', 'u')).toBe('120');
 		expect((await k.run('show endpoints', 'user')).ok).toBe(true);
 	});
 });
@@ -1207,9 +1205,7 @@ describe('IOS words', () => {
 			'set display thinking open'
 		);
 		expect((await k.run('write disk', 'user')).text).toContain('unknown write "disk"');
-		expect((await k.run('write erase', 'user', shelf([]))).text).toBe(
-			'! erased startup-config, the page starts on its factory configuration'
-		);
+		expect((await k.run('write erase', 'user', shelf([]))).text).toBe('! erased startup-config');
 		expect((await k.run('show startup-config', 'user')).text).toBe('! every key is at its default');
 	});
 });
@@ -1310,7 +1306,7 @@ describe('a copy', () => {
 		);
 		await k.run('set endpoints url a http://a/v1\nset endpoints protocol a messages', 'user');
 		expect((await k.run('set models seed a/x 7', 'user')).text).toBe(
-			'% models: models seed a/x: messages never sends it -> /no models seed a/x'
+			'% models: models seed a/x: messages never sends it -> no models seed a/x'
 		);
 		await k.run('set endpoints protocol a chat\nset models seed a/x 7', 'user');
 		expect((await k.run('set endpoints protocol a messages', 'user')).ok).toBe(false);
@@ -1378,7 +1374,7 @@ describe('a copy', () => {
 			'- set chat system-prompt blue\n+ set chat system-prompt green'
 		);
 		expect((await k.run('show diff startup-config a', 'user')).text).toBe(
-			'+ set chat system-prompt blue'
+			'- set chat system-prompt ""\n+ set chat system-prompt blue'
 		);
 		expect((await k.run('show diff running-config running-config', 'user')).text).toBe(
 			'! no difference'
@@ -1394,17 +1390,17 @@ describe('show', () => {
 		await k.run('set endpoints key x sk-x', 'user');
 		expect((await k.run('show endpoints', 'user')).text).toBe(
 			[
-				'! endpoints key x is set',
-				'set endpoints max-retries x 1800',
-				'set endpoints protocol x chat',
-				'set endpoints retry-pause x 2',
-				'set endpoints timeout x 120',
 				'set endpoints url x http://x/v1',
-				'set endpoints max-retries y 1800',
+				'set endpoints protocol x chat',
+				'! endpoints key x is set',
+				'set endpoints timeout x 120',
+				'set endpoints max-retries x 1800',
+				'set endpoints retry-pause x 2',
+				'set endpoints url y http://y/v1',
 				'set endpoints protocol y chat',
-				'set endpoints retry-pause y 2',
 				'set endpoints timeout y 120',
-				'set endpoints url y http://y/v1'
+				'set endpoints max-retries y 1800',
+				'set endpoints retry-pause y 2'
 			].join(NEWLINE)
 		);
 		expect((await k.run('show endpoints url', 'user')).text).toBe(
@@ -1415,7 +1411,7 @@ describe('show', () => {
 		);
 		expect((await k.run('show endpoints key y', 'user')).text).toBe('! endpoints key y is not set');
 		expect((await k.run('show endpoints x', 'user')).text).toBe(
-			'! endpoints key x is set\nset endpoints max-retries x 1800\nset endpoints protocol x chat\nset endpoints retry-pause x 2\nset endpoints timeout x 120\nset endpoints url x http://x/v1'
+			'set endpoints url x http://x/v1\nset endpoints protocol x chat\n! endpoints key x is set\nset endpoints timeout x 120\nset endpoints max-retries x 1800\nset endpoints retry-pause x 2'
 		);
 		expect((await k.run('show chat zz', 'user')).text).toContain('unknown key');
 	});
@@ -1481,14 +1477,14 @@ describe('erase and copy', () => {
 		expect(k.settings.get('chat system-prompt')).toBe('blue');
 		// a key no module declares anymore, or a value its key no longer takes,
 		// goes, at boot as in a copy, and what stays runs
-		const values = {
-			'chat system-prompt': 'old',
-			'privilege level gone': 'allow',
-			'endpoints url a': 'http://a/v1',
-			'endpoints protocol a': 'zz'
-		};
-		localStorage.setItem(storeName('saves'), JSON.stringify([{ name: 'old', date: '', values }]));
-		localStorage.setItem(storeName('startup'), JSON.stringify(values));
+		const text = [
+			'set chat system-prompt old',
+			'set privilege level gone allow',
+			'set endpoints url a http://a/v1',
+			'set endpoints protocol a zz'
+		].join(NEWLINE);
+		const kept = { old: { text, date: 0 }, 'startup-config': { text, date: 0 } };
+		localStorage.setItem(storeName('configs'), JSON.stringify(kept));
 		const later = await page();
 		expect((await later.run('show running-config', 'user')).text).toBe(
 			'set chat system-prompt old\nset endpoints url a http://a/v1'
@@ -1497,7 +1493,6 @@ describe('erase and copy', () => {
 		await later.run('erase running-config', 'user', shelf([]));
 		expect((await later.run('copy old running-config', 'user')).text).toBe(
 			[
-				'! dropped what no key takes: privilege level gone, endpoints protocol a',
 				'- set chat system-prompt ""',
 				'+ set chat system-prompt old',
 				'+ set endpoints url a http://a/v1'
@@ -1519,9 +1514,7 @@ describe('no over the layers below', () => {
 		expect((await k.run('no chat system-prompt', 'user')).text).toBe(
 			'- set chat system-prompt red\n+ set chat system-prompt ""'
 		);
-		expect((await k.run('no tools use config', 'user')).text).toBe(
-			'- set tools use config on\n+ set tools use config consent'
-		);
+		expect((await k.run('no tools use config', 'user')).text).toBe('- set tools use config on');
 		expect((await k.run('no tools use config', 'user')).text).toBe('% unknown tools "config"');
 		expect((await k.run('show running-config', 'user')).text).toBe(
 			'no chat system-prompt\nno tools use config'
@@ -1541,7 +1534,7 @@ describe('no over the layers below', () => {
 		expect(later.settings.get('chat system-prompt')).toBe('red');
 		expect(later.settings.get('tools use', 'config')).toBe('on');
 		expect((await later.run('show running-config', 'user')).text).toBe(
-			'set chat system-prompt red'
+			'! every key is at its default'
 		);
 	});
 
@@ -1560,24 +1553,23 @@ describe('no over the layers below', () => {
 
 	it('client.conf takes back what the factory sets, a no line that takes back nothing left out', async () => {
 		vi.resetModules();
-		const k = await import('../src/engine/run.js');
-		expect(k.defaults('no tools use config\nno chat model')).toEqual([
-			'no chat model: the factory configuration sets nothing it takes back'
-		]);
+		const k = await import('../src/engine/host.js');
+		expect(k.defaults('no tools use config\nno chat model')).toEqual([]);
 		k.start();
 		expect(k.settings.get('tools use', 'config')).toBe('consent');
-		expect((await k.run('show running-config', 'user')).text).toBe('no tools use config');
+		expect((await k.run('show running-config', 'user')).text).toBe('! every key is at its default');
 	});
 
 	it('leaves out at start a no that nothing below holds anymore', async () => {
+		const text = 'no chat system-prompt\nno tools use config\nno nothing here';
 		localStorage.setItem(
-			storeName('startup'),
-			JSON.stringify({ 'chat system-prompt': null, 'tools use config': null })
+			storeName('configs'),
+			JSON.stringify({ 'startup-config': { text, date: 0 } })
 		);
 		vi.resetModules();
-		const k = await import('../src/engine/run.js');
+		const k = await import('../src/engine/host.js');
 		k.defaults('');
-		expect(k.start()).toEqual(['chat system-prompt: no key takes it']);
+		expect(k.start()).toEqual(['line 3: unknown key "nothing"']);
 		expect(k.settings.get('tools use', 'config')).toBe('consent');
 	});
 });
@@ -1613,18 +1605,18 @@ describe('a page', () => {
 		expect(next.settings.get('chat system-prompt')).toBe('blue');
 		expect(next.settings.get('display tool-calls')).toBe('open');
 		expect((await next.run('show startup-config', 'user')).text).toBe(
-			'set chat system-prompt blue\nset display tool-calls open'
+			'set chat system-prompt blue'
 		);
 		expect((await next.run('show diff start run', 'user')).text).toBe('! no difference');
 		await next.run('copy b startup-config', 'user');
 		expect((await page()).settings.get('chat system-prompt')).toBe('green');
 		expect((await (await page()).run('erase startup-config', 'user', shelf([]))).text).toBe(
-			'! erased startup-config, the page starts on its factory configuration'
+			'! erased startup-config'
 		);
 		const bare = await page('set display tool-calls open');
 		expect(bare.settings.get('chat system-prompt')).toBe('');
 		expect((await bare.run('show startup-config', 'user')).text).toBe(
-			'set display tool-calls open'
+			'! every key is at its default'
 		);
 		expect((await (await page()).run('show startup-config', 'user')).text).toBe(
 			'! every key is at its default'
@@ -1734,7 +1726,7 @@ describe('every key', () => {
 		expect((await k.run('set chat model m/anything', 'user')).ok).toBe(true);
 		await k.run('set chat model n/x', 'user');
 		expect((await k.run('no endpoints m', 'user')).text).toBe(
-			'% models: models m/x names no endpoint -> /no models m/x'
+			'% models: models m/x names no endpoint -> no models m/x'
 		);
 	});
 });

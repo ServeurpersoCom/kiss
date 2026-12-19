@@ -47,10 +47,9 @@ static std::vector<engine_group> groups_of(
     }
 }
 
-// the groups the sources serve for the configuration as it runs, asked now
-// when the cache holds none fresh
-static std::vector<engine_group> sourced(const engine_module & m) {
-    const layer now = engine_running();
+// the groups the sources serve for a configuration, asked now when the cache
+// holds none fresh for it
+static std::vector<engine_group> sourced(const engine_module & m, const layer & now) {
     {
         std::lock_guard<std::mutex> lock(g_sourced_mutex);
         const auto                  it = g_sourced.find(m.name);
@@ -115,8 +114,8 @@ engine_result engine_run(const std::string &           text,
         if (wants.empty()) {
             return r;
         }
-        for (const std::string & module : wants.sources) {
-            answers.groups[module] = sourced(*find_module(module));
+        for (const engine_asked & asked : wants.sources) {
+            answers.groups[asked] = sourced(*find_module(asked.first), asked.second);
         }
     }
 }

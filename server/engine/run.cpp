@@ -193,16 +193,16 @@ bool engine_confirmed(context & ctx, const std::string & key, const std::string 
 }
 
 const std::vector<engine_group> * engine_sourced(context & ctx, const std::string & module) {
-    if (ctx.answers) {
-        const auto it = ctx.answers->groups.find(module);
-        if (it != ctx.answers->groups.end()) {
-            return &it->second;
-        }
-    }
     const engine_module * m = find_module(module);
-    if (ctx.wants && m && m->items) {
-        ctx.wants->sources.insert(module);
+    if (!ctx.wants || !m || !m->items) {
+        return nullptr;
     }
+    const engine_asked asked = { module, ctx.role == ENGINE_ADMIN ? ctx.draft : *ctx.before };
+    const auto         it    = ctx.answers->groups.find(asked);
+    if (it != ctx.answers->groups.end()) {
+        return &it->second;
+    }
+    ctx.wants->sources.insert(asked);
     return nullptr;
 }
 
@@ -309,6 +309,7 @@ static engine_result batch(layer &                target,
     words_t asks;
     context ctx{ draft, role, typed, asks };
     ctx.answers      = answers;
+    ctx.before       = &target;
     ctx.wants        = wants;
     ctx.conversation = conversation;
     words_t    out;
@@ -489,11 +490,12 @@ static words_t enter(layer & target, const std::string & text) {
         for (auto it = blocks.begin(); it != blocks.end();) {
             const engine_result r =
                 batch(target, join(it->second, "\n"), ENGINE_ADMIN, false, {}, "", nullptr, nullptr);
-            if (r.ok) {
+            if (r.ok && r.asks.empty()) {
                 it    = blocks.erase(it);
                 moved = true;
             } else {
-                why[it->first] = refusal(r.text);
+                // a line that asks, a secret without its value, enters nothing
+                why[it->first] = r.asks.empty() ? refusal(r.text) : r.asks[0].key + " misses its value";
                 ++it;
             }
         }
@@ -577,9 +579,12 @@ std::string engine_factory(const std::string & text) {
 
 std::vector<std::string> engine_site(const std::string & text) {
     std::lock_guard<std::mutex> lock(g_mutex);
-    layer                       site;
-    const words_t               skipped = enter(site, text);
-    layers_below().insert(layers_below().begin(), site);
+    // the layer of the site is there before its lines enter it, so a url of
+    // the site itself may be relative to it
+    layers_below().insert(layers_below().begin(), layer());
+    layer         site;
+    const words_t skipped  = enter(site, text);
+    layers_below().front() = site;
     return skipped;
 }
 
@@ -599,8 +604,6 @@ void engine_start(const std::string & folder, const std::string & version) {
     }
 }
 
-// an answer of the sources belongs to the configuration it was asked of: once
-// another runs, what they answered is asked again
 engine_result engine_attempt(const std::string &           text,
                              engine_role                   role,
                              const engine_typed &          typed,
@@ -612,12 +615,9 @@ engine_result engine_attempt(const std::string &           text,
     if (alive && !alive()) {
         return failed(std::nullopt, false, SENDER_LEFT);
     }
-    if (!(g_running == answers.at)) {
-        answers.groups.clear();
-        answers.at = g_running;
-    }
-    const engine_result r = batch(g_running, text, role, true, typed, conversation, &answers, &wants);
-    if (wants.empty() && r.ok && !(answers.at == g_running)) {
+    const layer         before = g_running;
+    const engine_result r      = batch(g_running, text, role, true, typed, conversation, &answers, &wants);
+    if (wants.empty() && r.ok && !(before == g_running)) {
         log_info("Engine", "Configured by %s", role == ENGINE_ADMIN ? "the administrator" : "an MCP client");
     }
     return r;

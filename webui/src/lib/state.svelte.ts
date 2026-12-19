@@ -32,7 +32,7 @@ import {
 } from './conversation.js';
 import { EndpointError } from './api.js';
 import { locked } from './mcp.js';
-import { redact, run, settings } from '../engine/run.js';
+import { redact, run, settings } from '../engine/host.js';
 import { held, pulse, type Pulse } from './pulse.js';
 import {
 	ATTACH,

@@ -168,15 +168,16 @@ export interface Ask {
 	question: string;
 }
 
-// one attempt of a batch: what it says, what it asks the user, the modules
-// whose sources it waits for, the commands it waits for the page to run, each
-// by its words, the modules whose keys it changed, and what the page is to
-// store of it
+// one attempt of a batch: what it says, what it asks the user, what it waits
+// for of the page, the sources of a module with the configuration they are
+// asked of, the commands of the page, each by its words, the modules to verify
+// with the configuration the batch writes, then the modules whose keys it
+// changed, and what the page is to store of it
 export interface Attempt {
 	ok: boolean;
 	text: string;
 	compact: boolean;
-	wants: string[];
+	wants: Verify[];
 	calls: string[][];
 	verifies: Verify[];
 	changed: string[];
@@ -222,9 +223,12 @@ export interface Snapshot {
 	resets: Record<string, string>;
 }
 
-// a module the page verifies before a batch that changes it applies, with
-// the configuration the batch writes
+// a module the engine asks the page about, with the configuration it asks it
+// of: its sources, or what the page finds of it before a batch that changes
+// it applies
 export interface Verify extends Snapshot {
+	// the number the page answers it by
+	id: number;
 	module: string;
 }
 
@@ -273,10 +277,10 @@ export const engine = {
 		role: 'admin' | 'mcp',
 		given: Given,
 		typed: Record<string, string> = {},
-		answers: Record<string, Group[]> = {},
+		answers: { id: number; groups: Group[] }[] = [],
 		conversation = '',
 		hosted: Said[] = [],
-		verified: { module: string; text: string }[] = [],
+		verified: { id: number; text: string }[] = [],
 		first = true
 	): Attempt {
 		const input = {

@@ -10,13 +10,16 @@
 #include <set>
 #include <utility>
 
+// the sources of a module asked: the module, and the configuration they are
+// asked of, as an item a line names is one they serve for that configuration
+// and no other
+using engine_asked = std::pair<std::string, layer>;
+
 // what whoever hosts the engine answered a batch so far: the items the
-// sources of a module serve, by module, with the running configuration they
-// were asked of, and what the commands the host runs itself said, by their
-// words, each held or refused
+// sources of a module serve, by what was asked, and what the commands the
+// host runs itself said, by their words, each held or refused
 struct engine_answers {
-    layer                                                at;
-    std::map<std::string, std::vector<engine_group>>     groups;
+    std::map<engine_asked, std::vector<engine_group>>    groups;
     std::map<words_t, std::pair<bool, std::string>>      hosted;
     // what the host found of a module it verifies, by module: the
     // configuration it was asked of and why it refuses it, empty when it
@@ -28,7 +31,7 @@ struct engine_answers {
 // answered, the commands the host runs itself, each by its words, and the
 // modules it verifies
 struct engine_wants {
-    std::set<std::string>        sources;
+    std::set<engine_asked>       sources;
     std::vector<words_t>         commands;
     // the modules the host verifies, with the configuration the batch writes
     std::map<std::string, layer> verifies;
@@ -62,6 +65,8 @@ struct context {
     // answered yet: the batch stops for the host to answer and runs again; no
     // wants, as at the start, and nothing is asked of the host
     const engine_answers *     answers      = nullptr;
+    // the configuration the batch replaces, the one that runs
+    const layer *              before       = nullptr;
     engine_wants *             wants        = nullptr;
     // the id of the conversation the batch runs in, empty outside one: compact
     // asks to compact its history once the batch holds, show conversations
@@ -77,7 +82,10 @@ struct context {
 bool engine_confirmed(context & ctx, const std::string & key, const std::string & question, bool whoever);
 
 // the groups the sources of a module serve, none for a module without sources
-// or one not asked yet, which the batch then waits for
+// or one not asked yet, which the batch then waits for: asked of the draft as
+// it stands for the administrator, who chose every url in it, and of the
+// configuration that runs for an MCP client, whose changes reach nothing
+// before they apply
 const std::vector<engine_group> * engine_sourced(context & ctx, const std::string & module);
 
 // what the host said of a command it runs itself, by its words: printed, or

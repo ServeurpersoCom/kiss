@@ -10,7 +10,7 @@ import { MODEL_SEPARATOR } from './config.js';
 import { chunk, close, mark, retry, stats, type Pulse } from './pulse.js';
 import { CONSENT, OFF, ON, item, tools as own } from './tools.js';
 import { PARAMETERS } from '../modules/models.js';
-import { run, settings } from '../engine/run.js';
+import { run, settings } from '../engine/host.js';
 import { display } from '../rendering/display.svelte.js';
 
 // whether the user lets the model make this call of a tool: a tool in

@@ -42,8 +42,8 @@ static void admit(context & ctx, const std::string & module, const std::string &
 
 // set server listen-port 9000, an item admitted first. A model may write the
 // lines of an MCP client, so a secret never comes in one: set proxies key
-// deepwiki, without its value, asks the user to type it, and the batch runs
-// again with what they typed
+// deepwiki, without its value, asks whoever sends it to type it, out of every
+// history, and the batch runs again with what they typed
 static step_t compile_set(const words_t & args) {
     const key_words   kw   = schema_read(args);
     const engine_kind kind = kw.def->kind;
@@ -57,9 +57,6 @@ static step_t compile_set(const words_t & args) {
         const std::string key = kw.key;
         return [s, key, module, item](context & ctx) {
             admit(ctx, module, item);
-            if (ctx.role == ENGINE_ADMIN) {
-                fail(s + " misses its value");
-            }
             const auto typed = ctx.typed.find(s);
             if (typed == ctx.typed.end()) {
                 ctx.asks.push_back(s);
