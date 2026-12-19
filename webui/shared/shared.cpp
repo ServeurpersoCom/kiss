@@ -142,13 +142,15 @@ __attribute__((import_module("page"), import_name("css_supports"))) int css_supp
 
 // the kinds a key of the page names, css one the engine reads as a string the
 // browser checks
+static const std::string CSS = "css";
+
 static const std::map<std::string, engine_kind> KINDS = {
     { "string", ENGINE_STRING },
     { "number", ENGINE_NUMBER },
     { "enum",   ENGINE_ENUM   },
     { "secret", ENGINE_SECRET },
     { "url",    ENGINE_URL    },
-    { "css",    ENGINE_STRING }
+    { CSS,      ENGINE_STRING }
 };
 
 // what the page declares of its own, as engine_declare takes it: its modules,
@@ -189,7 +191,7 @@ static void declared(yyjson_val * modules) {
                 def.max = yyjson_get_num(v);
             }
             const std::string property = json_text(yyjson_obj_get(key, "property"));
-            if (kind == "css") {
+            if (kind == CSS) {
                 def.check = [property](const std::string & raw) {
                     return css_supports(property.data(), property.size(), raw.data(), raw.size()) ?
                                std::string() :
@@ -460,6 +462,42 @@ __attribute__((export_name("engine_values"))) int engine_values(const char * tex
         yyjson_mut_val * o   = yyjson_mut_obj(d);
         yyjson_mut_doc_set_root(d, o);
         snapshot(d, o, reader(engine_running()));
+        return json_write(d);
+    });
+}
+
+// every key the engine reads, those the page declared among them, as the page
+// reads its own declarations: its module, its name, its kind, a css key
+// reading as the string it is kept as, and what bounds its value
+__attribute__((export_name("engine_keys"))) int engine_keys(const char * text, size_t size) {
+    return answering(text, size, [](const std::string &) {
+        const json_mut   out  = json_new();
+        yyjson_mut_doc * d    = out.get();
+        yyjson_mut_val * list = yyjson_mut_arr(d);
+        yyjson_mut_doc_set_root(d, list);
+        for (const engine_module & m : schema_modules()) {
+            for (const engine_key & k : m.keys) {
+                yyjson_mut_val * key = yyjson_mut_arr_add_obj(d, list);
+                json_put(d, key, "module", m.name);
+                json_put(d, key, "name", k.name);
+                for (const auto & [name, kind] : KINDS) {
+                    if (kind == k.kind && name != CSS) {
+                        json_put(d, key, "kind", name);
+                    }
+                }
+                yyjson_mut_obj_add_bool(d, key, "named", k.named);
+                words_put(d, key, "values", k.values);
+                if (k.reset) {
+                    json_put(d, key, "default", *k.reset);
+                }
+                if (k.min) {
+                    yyjson_mut_obj_add_real(d, key, "min", *k.min);
+                }
+                if (k.max) {
+                    yyjson_mut_obj_add_real(d, key, "max", *k.max);
+                }
+            }
+        }
         return json_write(d);
     });
 }

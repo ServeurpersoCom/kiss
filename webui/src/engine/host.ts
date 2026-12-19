@@ -76,23 +76,17 @@ const schema: Schema = {
 	quote: (value) => (BARE_VALUE.test(value) ? value : JSON.stringify(value))
 };
 
-// the keys that hold a secret, as the modules of the page declare them
-const secret = new Set(
-	modules.flatMap((m) =>
-		Object.entries(m.keys)
-			.filter(([, k]) => k.kind === 'secret')
-			.map(([name]) => `${m.name} ${name}`)
-	)
-);
+// the keys that hold a secret, as the engine reads them once it starts
+let secret = new Set<string>();
 const own = commands.filter((c) => OWN.includes(c.path.join(SPACE)));
 
-// what the page declares of its own: every key of its modules, the engine
-// keeping its own for those it has, and whether the page serves their items
+// what the page declares of its own: the keys of the modules only it has, and
+// for every module whether the page serves its items and verifies it
 const declared: Declaration[] = modules.map((m) => ({
 	name: m.name,
 	sourced: Boolean(m.items),
 	verified: Boolean(m.verify),
-	keys: Object.entries(m.keys).map(([name, k]) => ({
+	keys: Object.entries(m.keys ?? {}).map(([name, k]) => ({
 		name,
 		kind: k.kind,
 		values: k.values,
@@ -196,6 +190,12 @@ function boot(opens: string, kept = folder()): string[] {
 	} catch (e) {
 		throw new Error([FACTORY_FILE, (e as Error).message].join(NEWLINE));
 	}
+	secret = new Set(
+		engine
+			.keys()
+			.filter((k) => k.kind === 'secret')
+			.map((k) => `${k.module} ${k.name}`)
+	);
 	apply(modules.map((m) => m.name));
 	return skipped.filter((l) => l.startsWith(opens)).map((l) => l.slice(opens.length));
 }

@@ -7,16 +7,6 @@ import { follow } from '../lib/sync.js';
 export default {
 	name: 'mcp',
 	keys: {
-		// a Streamable HTTP endpoint, the MCP url of the server
-		url: { kind: 'url', named: true, guard: true },
-		key: { kind: 'secret', named: true },
-		// the header that carries the key, Header or Header: Scheme, a bearer
-		// token unless set
-		'auth-header': { kind: 'string', named: true },
-		// sent with every request, Name: value pairs split by ;
-		headers: { kind: 'string', named: true },
-		// seconds a call of a tool may take, until the turn stops at the latest
-		timeout: { kind: 'number', min: 0.1, default: '310', named: true },
 		// the KiSS server of another item whose route of the same name this one
 		// goes through, reached at proxy/<name> beside its url, with its key and
 		// headers, the url and key of this one waiting until it goes direct

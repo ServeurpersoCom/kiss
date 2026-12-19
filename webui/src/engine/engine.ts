@@ -52,9 +52,6 @@ export interface Key {
 	// one value per item of a collection, the item named right before the value:
 	// set endpoints url prod https://example.com/v1
 	named?: boolean;
-	// the only items it takes, when they are known: a line naming another
-	// fails, a value stored under another is dropped as an unknown key is
-	names?(modules: readonly Module[]): readonly string[];
 	// the module whose items the value names, offered when it completes: chat
 	// model takes an item of models
 	of?: string;
@@ -69,7 +66,8 @@ export interface Key {
 // a key is always named by these two fixed words, data only ever follows them
 export interface Module {
 	name: string;
-	keys: Record<string, Key>;
+	// the keys only the page has, a module the engine has too keeping its own
+	keys?: Record<string, Key>;
 	// rule that asks the servers the configuration names, checked when a batch
 	// changes the module, before it applies: before is the configuration it
 	// replaces, source the one whose servers are asked; returns a reason when

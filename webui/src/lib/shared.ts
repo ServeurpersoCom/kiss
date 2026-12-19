@@ -33,6 +33,7 @@ interface Core extends WebAssembly.Exports {
 	engine_complete: Call;
 	engine_redact: Call;
 	engine_lines: Call;
+	engine_keys: Call;
 }
 
 // the system the module is built for, which the page gives it none of: no
@@ -203,6 +204,19 @@ export interface Declared {
 	property?: string;
 }
 
+// a key as the engine reads it: its module, its name, its kind, a css key of
+// the page reading as a string, and what bounds its value
+export interface Read {
+	module: string;
+	name: string;
+	kind: 'string' | 'number' | 'enum' | 'secret' | 'url';
+	named: boolean;
+	values: string[];
+	default?: string;
+	min?: number;
+	max?: number;
+}
+
 // what the page declares of its own: a module the engine has not, or more keys
 // for one it has, and whether the page serves its items
 export interface Declaration {
@@ -301,6 +315,10 @@ export const engine = {
 	// and the reset value of each key that has one
 	values(): Snapshot {
 		return JSON.parse(call(core.engine_values, ''));
+	},
+	// every key the engine reads, those the page declared among them
+	keys(): Read[] {
+		return JSON.parse(call(core.engine_keys, ''));
 	},
 	// the lines that set a configuration, its secrets as they are
 	lines(config: string): string[] {

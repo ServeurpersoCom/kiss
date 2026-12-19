@@ -157,15 +157,17 @@ describe('a turn', () => {
 		expect(p.reply.stats).toMatchObject({ tokens: 3 });
 	});
 
-	it('sends the parameters set for its model only, numbers as numbers', async () => {
+	it('sends the parameters set for its model only, numbers as numbers, never what compacts its history', async () => {
 		const p = await page([stream([{ content: 'ok' }])]);
 		await p.engine.run(
-			'set models temperature m/x 0.5\nset models reasoning_effort m/x high\nset models top_k m/y 3',
+			'set models temperature m/x 0.5\nset models reasoning_effort m/x high\nset models top_k m/y 3\n' +
+				'set models compaction-trigger-tokens m/x 100000\nset models compaction-preserve-steps m/x 2',
 			'user'
 		);
 		await p.go();
 		expect(p.bodies[0]).toMatchObject({ temperature: 0.5, reasoning_effort: 'high' });
 		expect(p.bodies[0]).not.toHaveProperty('top_k');
+		expect(Object.keys(p.bodies[0]).filter((k) => k.startsWith('compaction'))).toEqual([]);
 	});
 
 	it('reads the configuration as it stands every round', async () => {

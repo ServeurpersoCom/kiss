@@ -22,10 +22,6 @@ const DATA = 'data:';
 const CR = '\r';
 const LF = '\n';
 
-// the names endpoints protocol takes, and the one an endpoint speaks unless set
-export const PROTOCOLS: readonly string[] = protocols.map((p) => p.name);
-export const DEFAULT_PROTOCOL = protocols[0].name;
-
 // an endpoint: a remote server, the protocol it speaks, the times a reply is
 // asked again and the seconds between two of them
 export interface Endpoint extends Remote {

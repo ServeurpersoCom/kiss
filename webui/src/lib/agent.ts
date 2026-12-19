@@ -2,14 +2,13 @@ import type { Assistant, Call, Message, Outcome, Request, Tool, ToolContext } fr
 import type { Endpoint, Retrying } from './api.js';
 import { ALWAYS, REFUSE } from '../engine/engine.js';
 import { chat, describe, pick } from './api.js';
-import { PRESERVE, TRIGGER, compacted, folding } from './shared.js';
+import { PRESERVE, TRIGGER, compacted, engine, folding } from './shared.js';
 import { aggregate, connecting } from './mcp.js';
 import { settled, stopped } from './conversation.js';
 import { Lines, bounded } from './output.js';
 import { MODEL_SEPARATOR } from './config.js';
 import { chunk, close, mark, retry, stats, type Pulse } from './pulse.js';
 import { CONSENT, OFF, ON, item, tools as own } from './tools.js';
-import { PARAMETERS } from '../modules/models.js';
 import { run, settings } from '../engine/host.js';
 import { display } from '../rendering/display.svelte.js';
 
@@ -98,11 +97,13 @@ async function setup(
 	if (waits.length) mark(p, 'preparing', `mcp ${waits.join(', ')}`, performance.now());
 	const system = String(settings.get('chat system-prompt') ?? '');
 	const item = endpoint.name + MODEL_SEPARATOR + model;
-	// the parameters set for this model, numbers as numbers
+	// the parameters set for this model, every key of models but the two that
+	// compact its history, numbers as numbers
 	const parameters = Object.fromEntries(
-		Object.entries(PARAMETERS).flatMap(([name, def]) => {
-			const value = settings.get(`models ${name}`, item);
-			return value === undefined ? [] : [[name, def.kind === 'number' ? Number(value) : value]];
+		engine.keys().flatMap((k) => {
+			if (k.module !== 'models' || k.name === TRIGGER || k.name === PRESERVE) return [];
+			const value = settings.get(`models ${k.name}`, item);
+			return value === undefined ? [] : [[k.name, k.kind === 'number' ? Number(value) : value]];
 		})
 	);
 	const { tools, items } = await aggregate(settings, own, down);

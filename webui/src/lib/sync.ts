@@ -1,8 +1,8 @@
-import type { Assistant, Conversation, Form, Outcome, Run, Turn } from './types.js';
+import type { Assistant, Conversation, Outcome, Run, Turn } from './types.js';
 import type { ConfigReader } from '../engine/engine.js';
 import { ATTACHED_STORAGE_KEY, JSON_TYPE, NEWLINE, storeName } from './config.js';
 import { REDIRECT, remotes, type Remote } from './remote.js';
-import type { Grant, Verdict } from '../engine/engine.js';
+import type { Verdict } from '../engine/engine.js';
 import { app, last, pose, withdraw, type Asking } from './app.svelte.js';
 import { fill } from './form.js';
 import { pulse, type Pulse } from './pulse.js';

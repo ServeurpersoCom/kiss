@@ -1633,15 +1633,16 @@ describe('every key', () => {
 		models: 'm/x',
 		tools: 'config',
 		mcp: 'b',
+		display: 'thinking',
 		'endpoints proxy': 'p',
 		'mcp proxy': 'p'
 	};
 	// values to try for a key by its kind, the first it takes that is not its
-	// default kept; api-key places a key, c names the server a proxy takes
+	// default kept; api-key places a key, c names the server a proxy takes, and
+	// a string of the page that holds css takes one of the last five
 	const TRIES: Record<string, string[]> = {
-		string: ['m/x', 'api-key', 'X-A: 1', 'c'],
-		url: ['http://n/v1'],
-		css: ['#123456', '2px', '700', 'serif', '1.5']
+		string: ['m/x', 'api-key', 'X-A: 1', 'c', '#123456', '2px', '700', 'serif', '1.5'],
+		url: ['http://n/v1']
 	};
 
 	// a page with an endpoint m serving x, and one line set for every key that
@@ -1650,26 +1651,23 @@ describe('every key', () => {
 		const k = await page();
 		vi.stubGlobal('fetch', kiss({ p: false }, {}, ['x']));
 		await k.run('set endpoints url m http://m/v1\nset mcp url c http://c/mcp', 'user');
-		const { modules } = await import('../src/engine/registry.js');
+		const { engine } = await import('../src/lib/shared.js');
 		const untaken: string[] = [];
-		for (const m of modules) {
-			for (const [name, def] of Object.entries(m.keys)) {
-				if (def.kind === 'secret') continue;
-				const item = def.named
-					? ` ${def.names?.(modules)[0] ?? ITEMS[`${m.name} ${name}`] ?? ITEMS[m.name] ?? 'm'}`
-					: '';
-				const bounds = [def.min, def.max, 1, 2].filter((n) => n !== undefined).map(String);
-				const tries =
-					def.kind === 'enum' ? [...def.values!] : def.kind === 'number' ? bounds : TRIES[def.kind];
-				const line = await (async () => {
-					for (const value of tries.filter((v) => v !== def.default)) {
-						const l = `set ${m.name} ${name}${item} ${JSON.stringify(value)}`;
-						const r = await k.run(l, 'user');
-						if (r.ok && r.text.split(NEWLINE).some((o) => o.startsWith('+ '))) return l;
-					}
-				})();
-				if (!line) untaken.push(`${m.name} ${name}${item}`);
-			}
+		for (const def of engine.keys()) {
+			if (def.kind === 'secret') continue;
+			const key = `${def.module} ${def.name}`;
+			const item = def.named ? ` ${ITEMS[key] ?? ITEMS[def.module] ?? 'm'}` : '';
+			const bounds = [def.min, def.max, 1, 2].filter((n) => n !== undefined).map(String);
+			const tries =
+				def.kind === 'enum' ? def.values : def.kind === 'number' ? bounds : TRIES[def.kind];
+			const line = await (async () => {
+				for (const value of tries.filter((v) => v !== def.default)) {
+					const l = `set ${key}${item} ${JSON.stringify(value)}`;
+					const r = await k.run(l, 'user');
+					if (r.ok && r.text.split(NEWLINE).some((o) => o.startsWith('+ '))) return l;
+				}
+			})();
+			if (!line) untaken.push(`${key}${item}`);
 		}
 		expect(untaken).toEqual([]);
 		return k;

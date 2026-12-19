@@ -22,8 +22,7 @@ export default {
 			kind: 'enum',
 			values: RENDERS,
 			default: MARKDOWN,
-			named: true,
-			names: () => BLOCKS
+			named: true
 		},
 		'preview-argument': { kind: 'string', default: 'description' }
 	},
