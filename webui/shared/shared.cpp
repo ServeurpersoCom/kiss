@@ -376,7 +376,8 @@ __attribute__((export_name("engine_attempt"))) int engine_attempt_call(const cha
 // the running configuration as the page reads it between two batches: every
 // key of every module with the value in force, a secret as it is, the page
 // holding its own in clear anyway, a key of a collection by item, and the
-// items of each module; a key no layer gives a value is left out
+// items of each module, a key no layer gives a value left out, and the reset
+// value of each key that has one, which an item not set yet reads
 __attribute__((export_name("engine_values"))) int engine_values(const char * text, size_t size) {
     return answering(text, size, [](const std::string &) {
         const json_mut   out = json_new();
@@ -385,12 +386,17 @@ __attribute__((export_name("engine_values"))) int engine_values(const char * tex
         yyjson_mut_doc_set_root(d, o);
         yyjson_mut_val * values = yyjson_mut_obj_add_obj(d, o, "values");
         yyjson_mut_val * names  = yyjson_mut_obj_add_obj(d, o, "names");
+        yyjson_mut_val * resets = yyjson_mut_obj_add_obj(d, o, "resets");
         engine_with([&](const engine_reader & config) {
             for (const engine_module & m : schema_modules()) {
                 const words_t items = config.names(m.name);
                 words_put(d, names, m.name.c_str(), items);
                 for (const engine_key & k : m.keys) {
                     const std::string key = m.name + " " + k.name;
+                    if (k.reset) {
+                        yyjson_mut_obj_add(resets, yyjson_mut_strncpy(d, key.data(), key.size()),
+                                           yyjson_mut_strncpy(d, k.reset->data(), k.reset->size()));
+                    }
                     for (const std::string & item : k.named ? items : words_t{ "" }) {
                         const auto value = config.reveal(key, item);
                         if (value) {
@@ -404,6 +410,12 @@ __attribute__((export_name("engine_values"))) int engine_values(const char * tex
         });
         return json_write(d);
     });
+}
+
+// the lines of a model as the page keeps them, the value of every secret they
+// write removed
+__attribute__((export_name("engine_redact"))) int engine_redact_call(const char * text, size_t size) {
+    return answering(text, size, [](const std::string & input) { return engine_redact(input); });
 }
 
 // the words that may complete a line being typed, from the items the page

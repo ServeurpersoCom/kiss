@@ -609,6 +609,30 @@ layer engine_running() {
     return g_running;
 }
 
+std::string engine_redact(const std::string & text) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    words_t                     out;
+    for (const std::string & l : split(text, '\n')) {
+        words_t words;
+        try {
+            words = tokenize(split_filter(l).first);
+        } catch (const std::runtime_error &) {
+            out.push_back(l.substr(0, l.find_first_of("\"'")) + REMOVED);
+            continue;
+        }
+        try {
+            const auto [cmd, args] = resolve(words);
+            const key_words kw     = cmd->path == words_t{ SET } ? schema_read(args) : key_words{};
+            const bool      secret = kw.def && kw.def->kind == ENGINE_SECRET && !kw.rest.empty();
+            out.push_back(secret ? std::string(SET) + " " + stored(kw.key, kw.item) + " " + REMOVED : l);
+        } catch (...) {
+            // a line that reads as no command writes no secret a key takes
+            out.push_back(l);
+        }
+    }
+    return join(out, "\n");
+}
+
 std::optional<std::string> engine_get(const std::string & key, const std::string & item) {
     std::lock_guard<std::mutex> lock(g_mutex);
     return reader(g_running).get(key, item);

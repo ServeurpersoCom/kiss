@@ -1,5 +1,5 @@
 import type { Outcome } from '../lib/types.js';
-import type { ConfigReader, Context, Group, Module, Role, Scope, Value } from './engine.js';
+import type { ConfigReader, Context, Group, Known, Module, Role, Scope, Value } from './engine.js';
 import { REFUSE } from './engine.js';
 import { COME_PREFIX, ERROR_PREFIX, GONE_PREFIX, REMOVED, comment } from './text.js';
 import { FACTORY_FILE, NEWLINE, SPACE, storeName } from '../lib/config.js';
@@ -84,17 +84,23 @@ function given(scope: Scope): Given {
 }
 
 // the running configuration as the engine holds it now
-let now = { values: {} as Record<string, string>, names: {} as Record<string, string[]> };
+let now = {
+	values: {} as Record<string, string>,
+	names: {} as Record<string, string[]>,
+	resets: {} as Record<string, string>
+};
 
 const stored = (key: string, name?: string) => (name === undefined ? key : `${key} ${name}`);
 
 // the running configuration, read only, for the rest of the page
 export const settings: ConfigReader = {
 	get(key: string, name?: string): Value | undefined {
-		const value = now.values[stored(key, name)];
+		const value = this.reveal(key, name);
 		return value !== undefined && schema.find(key)?.kind === 'secret' ? REMOVED : value;
 	},
-	reveal: (key: string, name?: string): Value | undefined => now.values[stored(key, name)],
+	// an item no layer names yet reads the reset value of the key
+	reveal: (key: string, name?: string): Value | undefined =>
+		now.values[stored(key, name)] ?? now.resets[key],
 	names: (module: string): string[] => now.names[module] ?? []
 };
 
@@ -183,14 +189,17 @@ async function asked(
 	const change = asks.filter((a) => a.yes && !confirmed(a));
 	if (change.length) {
 		if (!scope.grant) return failed('nobody is here to agree to the change');
-		const lines = change.flatMap((a) =>
-			a.question
-				? [COME_PREFIX + a.question]
-				: [
-						`${COME_PREFIX}set ${a.key} ${a.to}`,
-						...a.along.map((s) => comment(`${s} goes with it`))
-					]
-		);
+		// each register as it changes, what goes then what comes, then the
+		// secrets that go with a url
+		const lines = [
+			...change.flatMap((a) => {
+				const before = now.values[a.key];
+				const gone =
+					before === undefined ? [] : [`${GONE_PREFIX}set ${a.key} ${schema.quote(before)}`];
+				return [...gone, COME_PREFIX + (a.question || `set ${a.key} ${schema.quote(a.to)}`)];
+			}),
+			...change.flatMap((a) => a.along.map((k) => comment(`${k} goes with it`)))
+		];
 		if ((await scope.grant({ kind: 'change', lines })) === REFUSE)
 			return failed('the user refused the change');
 		for (const a of change) typed[a.key] = 'true';
@@ -266,8 +275,16 @@ export async function run(text: string, role: Role, scope: Scope = {}): Promise<
 			continue;
 		}
 		const lines = attempt.text ? [attempt.text] : [];
+		const titled =
+			scope.conversation && title.value !== undefined && title.value !== scope.conversation.title;
+		// a batch that changed a title alone changed something
+		if (attempt.ok && titled && attempt.text === comment('no change')) lines.pop();
 		if (attempt.ok) {
-			await kept(attempt, scope);
+			try {
+				await kept(attempt, scope);
+			} catch (e) {
+				return failed((e as Error).message);
+			}
 			apply(attempt.changed);
 			const before = scope.conversation?.title;
 			if (scope.conversation && title.value !== undefined && title.value !== before) {
@@ -284,8 +301,30 @@ export async function run(text: string, role: Role, scope: Scope = {}): Promise<
 	}
 }
 
-// the words that may complete the line, from the items the modules are known
-// to serve
-export function suggest(text: string, known: Record<string, string[]> = {}): string[] {
-	return engine.complete(text, known);
+// the lines of a model as the page keeps them, the value of every secret they
+// write removed
+export const redact = (text: string): string => engine.redact(text);
+
+// the words that may complete the line, for tab completion, from the items the
+// modules are known to serve
+export function suggest(text: string, _role: Role, known: Known = {}): string[] {
+	return engine.complete(
+		text,
+		Object.fromEntries(Object.entries(known).map(([module, names]) => [module, [...names]]))
+	);
+}
+
+// the items every module knows beyond those set, as their sources list them
+// now, a source that fails listing none
+export async function known(role: Role): Promise<Known> {
+	const ctx = context(role, {}, {});
+	const out: Record<string, string[]> = {};
+	await Promise.all(
+		modules.map(async (m) => {
+			if (!m.items) return;
+			const groups = await m.items(ctx).catch(() => []);
+			out[m.name] = groups.flatMap((g) => g.names);
+		})
+	);
+	return out;
 }

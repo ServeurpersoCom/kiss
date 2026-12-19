@@ -31,6 +31,7 @@ interface Core extends WebAssembly.Exports {
 	engine_attempt: Call;
 	engine_values: Call;
 	engine_complete: Call;
+	engine_redact: Call;
 }
 
 // the system the module is built for, which the page gives it none of: no
@@ -57,12 +58,14 @@ system.environ_sizes_get = (count, size) => {
 	return SUCCESS;
 };
 // what the module asks of the page as a call runs: whether the browser takes
-// a value for a CSS property, each a text of its memory
+// a value for a CSS property, each a text of its memory, and its time zone
 const text = (at: number, size: number) =>
 	new TextDecoder().decode(new Uint8Array(core.memory.buffer, at, size));
 const page = {
 	css_supports: (property: number, propertySize: number, value: number, valueSize: number) =>
-		Number(CSS.supports(text(property, propertySize), text(value, valueSize)))
+		Number(CSS.supports(text(property, propertySize), text(value, valueSize))),
+	// the minutes local time is ahead of UTC at a moment
+	zone: (ms: number) => -new Date(ms).getTimezoneOffset()
 };
 const core = (await WebAssembly.instantiate(module, { [SYSTEM]: system, page })).exports as Core;
 core._initialize();
@@ -259,8 +262,18 @@ export const engine = {
 	},
 	// the running configuration as it is now: the value in force of every key,
 	// by stored key, a secret as it is, and the items of each module
-	values(): { values: Record<string, string>; names: Record<string, string[]> } {
+	// and the reset value of each key that has one
+	values(): {
+		values: Record<string, string>;
+		names: Record<string, string[]>;
+		resets: Record<string, string>;
+	} {
 		return JSON.parse(call(core.engine_values, ''));
+	},
+	// the lines of a model as the page keeps them, the value of every secret
+	// they write removed
+	redact(text: string): string {
+		return call(core.engine_redact, text);
 	},
 	// the words that may complete a line being typed, from the items the page
 	// knows its modules serve, by module

@@ -81,12 +81,23 @@ std::string beyond(const words_t & head, const words_t & rest) {
     return "nothing goes after " + join(head, " ") + ": " + join(rest, " ");
 }
 
+#if defined(__wasi__)
+// the minutes the local time of the page is ahead of UTC at a moment, asked of
+// the page: the WASM is built for a system that knows no time zone
+__attribute__((import_module("page"), import_name("zone"))) int page_zone(double ms);
+#endif
+
 std::string local_time(double ms) {
     using namespace std::chrono;
+#if defined(__wasi__)
+    ms += page_zone(ms) * 60000.0;
+#endif
     const std::time_t t = system_clock::to_time_t(system_clock::time_point(milliseconds((int64_t) ms)));
     std::tm           tm{};
 #if defined(_WIN32)
     localtime_s(&tm, &t);
+#elif defined(__wasi__)
+    gmtime_r(&t, &tm);
 #else
     localtime_r(&t, &tm);
 #endif

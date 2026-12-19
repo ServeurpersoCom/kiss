@@ -134,6 +134,27 @@ describe('the engine of the server, hosting the page', () => {
 		expect(JSON.parse(localStorage.getItem(storeName('configs'))!).lab).toBeUndefined();
 	});
 
+	it('removes from the lines of a model the value of a secret, and completes a line from what its modules serve', async () => {
+		const k = await page();
+		expect(k.redact('set mcp key a sk-x\nshow mcp\nset mcp key a\nset mcp key a "sk')).toBe(
+			'set mcp key a <removed>\nshow mcp\nset mcp key a\nset mcp key a <removed>'
+		);
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(
+				async () =>
+					new Response(JSON.stringify({ data: [{ id: 'qwen' }, { id: 'glm' }] }), {
+						headers: { 'content-type': 'application/json' }
+					})
+			)
+		);
+		await k.run('set endpoints url hf http://hf/v1', 'user');
+		const known = await k.known('user');
+		expect(k.suggest('set chat model hf/q', 'user', known)).toEqual(['hf/qwen']);
+		expect(k.suggest('show chat |inc', 'user')).toEqual(['include']);
+		expect(k.settings.get('tools use', 'nowhere')).toBe('consent');
+	});
+
 	it('runs the commands of the page within a batch, a title taken once the batch holds', async () => {
 		const k = await page();
 		const conversation = { id: 'c1', title: 'old' };

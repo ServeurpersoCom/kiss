@@ -208,6 +208,12 @@ engine_result engine_run(const std::string &           text,
                          const std::string &           conversation = "",
                          const std::function<bool()> & alive        = {});
 
+// the lines as written, the value of every secret they write removed, a line
+// that writes none, which asks the user, kept as is; a line that does not
+// read keeps what comes before its first quote, where a value may open: what
+// a host keeps of the lines a model wrote
+std::string engine_redact(const std::string & text);
+
 // the running configuration, read under the lock of the engine
 std::optional<std::string> engine_get(const std::string & key, const std::string & item = "");
 
