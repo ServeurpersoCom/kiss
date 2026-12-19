@@ -254,11 +254,12 @@ or `include`, as IOS does. A secret never prints: `show` writes `! server key is
 
 Two roles send batches. The administrator writes the startup-config and the command line. An MCP
 client runs the config tool, whose lines a model may write, so it writes no value of a secret: `set`
-of a secret alone asks the user to type it. And as the page asks the user before its model copies a
-configuration, a `copy` or a `write` to the startup-config or to a save from an MCP client waits for
-the user's yes, whatever the client lets the tool do. An `erase` asks whoever sends it, as IOS takes
-its `[confirm]`: an MCP client in its form, the administrator on the console, `Erase running-config?
-[confirm]`, Enter erasing and any other key leaving it undone, `% nothing done`.
+of a secret alone asks the user to type it, whoever sends the line; the console, which masks nothing
+typed, answers `% server key misses its value`. And as the page asks the user before its model
+copies a configuration, a `copy` or a `write` to the startup-config or to a save from an MCP client
+waits for the user's yes, whatever the client lets the tool do. An `erase` asks whoever sends it, as
+IOS takes its `[confirm]`: an MCP client in its form, the administrator on the console, `Erase
+running-config? [confirm]`, Enter erasing and any other key leaving it undone, `% nothing done`.
 
 Where commands run is the administrator's alone: `shells command`, which shell exists and what it
 starts, the host or a container, a VM, a machine it reaches, `files shell`, the machine the tools on
@@ -580,18 +581,20 @@ endpoints hf`, `! KiSS`, `! mcp exa`, an item that has a setting by its lines, a
 those set that no source serves under `! unavailable`, a source that fails by why on its header;
 `show models hf/` names one by a prefix, and `show running-config all` lists them the same way. A
 `set` names an item its module holds or its sources serve, as on the page, the sources asked only
-for an item the batch does not hold yet, read from the running configuration: `set tools use nowhere
-on` answers `unknown tools "nowhere"`, a name near one served telling it, a source that fails
-telling why; at the start the engine asks no source, so the startup-config sets any name. The
-sources answer over the network, so the engine never asks them while it holds the configuration: a
-batch that reads the items of a module not asked yet stops, applying nothing, the sources are asked,
-and the batch runs again with their answer, as a batch of the page leaves its queue for the network
-and runs again. An answer belongs to the configuration it was asked of: one replaced meanwhile, and
-the sources are asked again. The engine keeps their answer ten seconds for the same configuration,
-the time a line takes to type. A `show` waits for them; completion never does: it offers what they
-served last and asks them again in the background, so a source slow or down never holds a Tab, and
-its answer completes the words typed next, as the page completes with what its modules listed last.
-A page attached completes and shows from this server as a page alone does from itself.
+for an item the batch does not hold yet: of the draft for the administrator, so one batch gives an
+endpoint its url and sets a model it serves, of the running configuration for an MCP client, whose
+change the user has not let yet. `set tools use nowhere on` answers `unknown tools "nowhere"`, a
+name near one served telling it, a source that fails telling why; at the start the engine asks no
+source, so the startup-config sets any name. The sources answer over the network, so the engine
+never asks them while it holds the configuration: a batch that reads the items of a module not asked
+yet stops, applying nothing, the sources are asked, and the batch runs again with their answer, as a
+batch of the page leaves its queue for the network and runs again. An answer belongs to the
+configuration it was asked of: one replaced meanwhile, and the sources are asked again. The engine
+keeps their answer ten seconds for the same configuration, the time a line takes to type. A `show`
+waits for them; completion never does: it offers what they served last and asks them again in the
+background, so a source slow or down never holds a Tab, and its answer completes the words typed
+next, as the page completes with what its modules listed last. A page attached completes and shows
+from this server as a page alone does from itself.
 
 The line is edited as in a shell, and completes as IOS does, from the words the engine reads:
 

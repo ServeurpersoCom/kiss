@@ -14,7 +14,7 @@ commands
   show <module> <name>
   show running-config [all]
   show startup-config
-  show saves
+  show saves [name]
   show diff <config> <config>
   show css
   show title
@@ -168,9 +168,9 @@ value again, as IOS goes back to the default; a key the session sets nothing for
 or the factory configuration holds is taken back by a line of its own, `no tools use config`, as IOS
 keeps `no ip http server`: its reset value applies, and an item whose every key is taken back goes.
 `client.conf` takes back what the factory configuration holds the same way. A save keeps the session
-layer only, its `no` lines included, and so does the startup-config; `show startup-config`,
-`show saves <name>` and `show running-config` print those lines, not what the layers below give. A
-key is two fixed words, a module then a key; a key of a collection takes the item name next, and the
+layer only, its `no` lines included, and so does the startup-config; shown or exported, each reads
+as it runs, with the lines of `client.conf` as those its user set themselves. A key is two fixed
+words, a module then a key; a key of a collection takes the item name next, and the
 value always comes last. Its kind is `string`, `number`, `enum`, `url`, `secret` or `css`, a value
 of the CSS property it names, which the engine asks the browser to check as the line reads.
 
@@ -271,7 +271,10 @@ command = "set" key [ value ]                a secret left out is asked
         | "show diff" config config
         | "copy" config config               alone; the model writes another config once confirmed
         | "write" [ "memory" ]               alone, IOS's copy running-config startup-config
+        | "write erase"                      alone, IOS's erase startup-config
         | "title" value                      the title of this conversation
+        | "compact"                          the history of this conversation folds now
+        | "attach" | "detach"                the page follows its KiSS server, or leaves it
         | "export" [ "conversations" | config | id ] alone on its line
         | "import"                           alone on its line
         | "erase" ( "conversations" | config | id ) alone, once the user confirms it
@@ -333,9 +336,10 @@ Each one is held by a test in `tests/`, and each guarantee checked by mutation.
 - A batch compiles all its lines, then runs them on a copy of the running configuration that
   replaces it only when every line succeeds, and answers with what changed; it always answers, `! no
   change` when it writes nothing and changes nothing, so a request never ends in silence.
-- Nothing reaches the network before it passes the firewall: a batch writes a draft, and what lists
-  models or tools reads the configuration as it applies, so a show after a set in the same batch
-  reads what was there before.
+- Nothing the model writes reaches the network before it passes the firewall: its batch writes a
+  draft, and what lists models or tools reads the configuration as it applies, so its show after
+  its set in the same batch reads what was there before. The user, whom no firewall guards, reads
+  the draft: one batch gives an endpoint its url and lists its models.
 - A batch never holds the configuration while it waits: an attempt runs whole inside the engine, and
   another batch runs meanwhile. Once a turn is stopped, a batch of the model neither starts, nor
   asks, nor stores anything.
@@ -355,13 +359,13 @@ Each one is held by a test in `tests/`, and each guarantee checked by mutation.
   holds, as a `no` line of its own that a save keeps and the start reads back, a `no` that nothing
   below holds anymore left out; `erase running-config` drops what the session sets, its `no` lines
   too, a copy to `running-config` puts back the configuration it names.
-- A configuration kept shows the lines it keeps, what the session set, a line no key takes anymore
-  left out as it is read: `show startup-config`, `show saves <name>` and `export` alike, so a
-  `client.conf` changed reaches every save without being written in it. `show diff` compares two of
-  them through the layers below, a reset value that goes shown too. `show running-config` lists what
-  the session and the site set over the factory, a line of `client.conf` showing as one the user set
-  themselves, `show running-config all` every key of every module as `show <module>` lists it, the
-  modules in the order of their names.
+- Every configuration shows as it runs, what the session and the site set over the factory, a line
+  of `client.conf` showing as one the user set themselves, a line no key takes anymore left out as
+  it is read: `show running-config`, `show startup-config`, `show saves <name>` and `export` alike,
+  while a save keeps what the session sets only, so a `client.conf` changed reaches every save
+  without being written in it. `show diff` compares two of them through the layers below, a reset
+  value that goes shown too. `show running-config all` lists every key of every module as
+  `show <module>` lists it, the modules in the order of their names.
 - A line kept in the conversation never holds a secret, not even a line that does not read.
 - The keychain of the page is the one reader of the value of a key beside the engine that holds it:
   a module reads a secret `<removed>`, and the key goes out at one place, the header its
@@ -421,9 +425,9 @@ Each one is held by a test in `tests/`, and each guarantee checked by mutation.
   draft for the user and from the configuration as it applies for the model; a source that fails
   refuses the line with its error. `chat model` names an endpoint of the configuration, the model
   left to the endpoint. A model names an endpoint, and holds no parameter its protocol never sends.
-- A save or the startup-config drops what no key takes anymore, a key or an item of a key that takes
-  known items only, `display rendering`, or a value its key no longer takes, at boot, in a copy and
-  wherever it shows, and a copy says so; a line naming one fails.
+- A save or the startup-config drops what no key takes anymore, a key or a value its key no longer
+  takes, at boot, in a copy and wherever it shows, and a copy says so; a line naming one fails. An
+  item its source no longer serves stays, listed under `! unavailable` until a `no` drops it.
 - A model list answers within its timeout, its body included, so no endpoint holds a batch; every
   endpoint lists at once, one that fails beside the others.
 - A copy from `running-config` warns when no model answers the chat: `chat model` empty with more
@@ -821,13 +825,12 @@ left edge of the page to the scrollbar, and a title too long fades out rather th
 an ellipsis. A conversation dates from its last answer: a command, a version shown, a pin or a title
 dates nothing.
 
-The browser keeps the conversations in IndexedDB, as they settled, and in `localStorage` the saves,
-the startup-config, the width of the sidebar, the drafts and whether the page is attached. Every
-store is named after the directory the page is served from, `kiss:/chat/:startup`, the library
+The browser keeps the conversations in IndexedDB, as they settled, and in `localStorage` the
+startup-config and the saves, the width of the sidebar, the drafts and whether the page is attached.
+Every store is named after the directory the page is served from, `kiss:/chat/:configs`, the library
 `kiss:/chat/:library`, since one origin holds every page of a site: two pages of KiSS on one site
 keep their configurations, their keys and their conversations apart. The page reads no store named
-otherwise, so what an earlier page kept under `kiss.startup` or in the library `kiss` stays in the
-browser, unread.
+otherwise, so what an earlier page kept under another name stays in the browser, unread.
 
 ## Rendering
 
