@@ -3,7 +3,7 @@
 	import { NEW_DRAFT, draftOf, keep } from '../../lib/drafts.js';
 	import { known, suggest } from '../../engine/host.js';
 	import type { Known } from '../../engine/engine.js';
-	import { extend } from '../../engine/complete.js';
+	import { engine } from '../../lib/shared.js';
 	import Icon from './Icon.svelte';
 	import { KEY_ENTER, KEY_ESCAPE, KEY_TAB, NEWLINE, SLASH, SPACE } from '../../lib/config.js';
 	import { PAGE_COMMANDS, act, attached } from '../../lib/sync.js';
@@ -65,7 +65,7 @@
 	// the slash command completed as far as the candidates agree; a candidate
 	// in <> names what to type, it only shows
 	function take(found: readonly string[]) {
-		const next = SLASH + extend(text.slice(SLASH.length), found);
+		const next = SLASH + engine.extend(text.slice(SLASH.length), found);
 		if (next === text) return;
 		text = next;
 		keep(key, text);

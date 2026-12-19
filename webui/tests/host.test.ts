@@ -146,6 +146,26 @@ describe('the engine of the server, hosting the page', () => {
 		expect(k.suggest('exp', 'user')).toEqual(['export']);
 	});
 
+	it('completes a line as far as the words that follow agree, on a whole character, and names a word by its start', async () => {
+		await page();
+		const { engine } = await import('../src/lib/shared.js');
+		expect(engine.extend('show ru', ['running-config'])).toBe('show running-config ');
+		expect(engine.extend('show s', ['saves', 'startup-config', 'style'])).toBe('show s');
+		expect(engine.extend('copy st', ['startup-config', 'start-b'])).toBe('copy start');
+		expect(engine.extend('title ', ['<title>'])).toBe('title ');
+		expect(engine.extend('title ', ['Étude', 'Ètre'])).toBe('title ');
+		expect(engine.extend('show x | in', ['include'])).toBe('show x | include ');
+		expect(engine.choose('run', ['running-config', 'startup-config'], 'configuration')).toBe(
+			'running-config'
+		);
+		expect(() => engine.choose('rum', ['running-config'], 'configuration')).toThrow(
+			'unknown configuration "rum"'
+		);
+		expect(() => engine.choose('s', ['saves', 'style'], 'word')).toThrow(
+			'ambiguous word "s": saves style'
+		);
+	});
+
 	it('tells the command a line spells, a start of each word being enough, none when it spells none', async () => {
 		await page();
 		const { engine } = await import('../src/lib/shared.js');

@@ -5,7 +5,9 @@
 // next but the reader of a stream, from the call that opens it to the one
 // that closes it
 
+#include "engine/complete.h"
 #include "engine/engine.h"
+#include "engine/near.h"
 #include "engine/parse.h"
 #include "engine/run.h"
 #include "engine/schema.h"
@@ -561,6 +563,26 @@ __attribute__((export_name("conversations"))) int conversations(const char * tex
     return answering(text, size, [](const std::string & file) {
         conversation_parse(file);
         return std::string();
+    });
+}
+
+// the line completed as far as the words that may follow it agree
+__attribute__((export_name("engine_extend"))) int engine_extend(const char * text, size_t size) {
+    return answering(text, size, [](const std::string & input) {
+        const json_doc doc = json_read(input);
+        yyjson_val *   v   = yyjson_doc_get_root(doc.get());
+        return extend(json_text(yyjson_obj_get(v, "text")), words_of(yyjson_obj_get(v, "found")));
+    });
+}
+
+// the word a typed word names among those given, a start of it being enough,
+// or why it names none
+__attribute__((export_name("engine_choose"))) int engine_choose(const char * text, size_t size) {
+    return answering(text, size, [](const std::string & input) {
+        const json_doc doc = json_read(input);
+        yyjson_val *   v   = yyjson_doc_get_root(doc.get());
+        return choose(json_text(yyjson_obj_get(v, "word")), words_of(yyjson_obj_get(v, "words")),
+                      json_text(yyjson_obj_get(v, "what")));
     });
 }
 

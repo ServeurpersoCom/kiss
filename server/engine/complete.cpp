@@ -64,6 +64,10 @@ std::string extend(const std::string & text, const words_t & found) {
         while (n < common.size() && n < w.size() && common[n] == w[n]) {
             n++;
         }
+        // the start they share ends on a whole character, never inside one
+        while (n > 0 && n < w.size() && (static_cast<unsigned char>(w[n]) & 0xC0) == 0x80) {
+            n--;
+        }
         common.resize(n);
     }
     return common.size() > partial.size() ? head + common : text;

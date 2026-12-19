@@ -37,6 +37,8 @@ interface Core extends WebAssembly.Exports {
 	engine_keys: Call;
 	conversations: Call;
 	engine_path: Call;
+	engine_extend: Call;
+	engine_choose: Call;
 }
 
 // the system the module is built for, which the page gives it none of: no
@@ -355,6 +357,17 @@ export const engine = {
 	// of its own, by its path
 	complete(text: string, known: Offers = {}, hosted: Offers = {}): string[] {
 		return JSON.parse(call(core.engine_complete, JSON.stringify({ text, known, hosted }))).words;
+	},
+	// the line completed as far as the words that may follow it agree: the
+	// whole word and a blank for one, their common start for several, a word in
+	// <> naming what to type and never typed
+	extend(text: string, found: readonly string[]): string {
+		return call(core.engine_extend, JSON.stringify({ text, found }));
+	},
+	// the word a typed word names among those given, a start of it being
+	// enough, throwing why it names none
+	choose(word: string, words: readonly string[], what: string): string {
+		return call(core.engine_choose, JSON.stringify({ word, words, what }));
 	},
 	// the path of the command a line spells, none when it spells none
 	path(text: string): string[] {

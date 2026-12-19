@@ -11,7 +11,7 @@ import {
 	shown
 } from '../lib/config.js';
 import { beyond, comment, hint } from '../engine/text.js';
-import { choose } from '../engine/near.js';
+import { engine } from '../lib/shared.js';
 
 // what export names: the conversation the batch was sent in, or a word, a
 // prefix being enough: every conversation, a configuration, or a conversation
@@ -70,7 +70,7 @@ export default {
 		const minute = localTime(Date.now());
 		const ids = ctx.conversations?.list().map((c) => c.id) ?? [];
 		const names = [CONVERSATIONS, ...ctx.configs(), ...ids];
-		const plan = word === null ? null : choose(word, names, 'configuration or conversation');
+		const plan = word === null ? null : engine.choose(word, names, 'configuration or conversation');
 		const file =
 			plan !== null && ctx.configs().includes(plan)
 				? configFile(ctx, plan, minute)

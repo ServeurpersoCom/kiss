@@ -16,7 +16,6 @@ export const COMMENT_PREFIX = '!';
 // never a value, as its brackets tell
 export const REMOVED = '<removed>';
 export const ERROR_PREFIX = '% ';
-export const PIPE = '|';
 // the configuration the page runs, and the one it starts with, as IOS names
 // them; neither is a save name
 export const RUNNING_CONFIG = 'running-config';
