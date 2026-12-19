@@ -116,7 +116,9 @@ The binary also serves the KiSS page, so one download gives a working harness: s
 
 Front and back are one project and peers, `webui/src/` and `server/`, laid out alike: the same
 `prompts.json`, `engine/`, `commands/`, `modules/`, `tools/` and `lib/` on both sides, a file per
-concept, the engine file for file. A feature adds a file; no file grows with the features.
+concept. The engine, the commands of a configuration and the modules both have are written once,
+here, and the page runs them compiled to WebAssembly. A feature adds a file; no file grows with the
+features.
 
 ```
 webui/                     the page, as FRONTEND.md describes it
@@ -140,7 +142,7 @@ server/lib/console.cpp|h   the console of the interactive mode, opened on a term
 server/lib/term.h          the terminal of the console, per OS: raw mode, a key, the width
 server/lib/log.cpp|h       the log: [Module] Line
 server/lib/job.cpp|h       spawn, pipes, tree kill, per OS
-server/lib/output.cpp|h    UTF-8 repair and head plus tail truncation
+server/lib/output.cpp|h    UTF-8 repair and head plus tail truncation, which the page runs too
 server/lib/json.h          the JSON the server reads and writes, over yyjson
 server/lib/base64.cpp|h    bytes as base64 text and back
 server/lib/file.cpp|h      the files the tools on files reach: a path, a text loaded whole, a write
@@ -148,7 +150,7 @@ server/lib/file.cpp|h      the files the tools on files reach: a path, a text lo
 server/lib/place.cpp|h     the place the tools on files act on: this machine, or the one a shell
                            reaches
 server/lib/conversation.cpp|h
-                           the conversations as a file, read as the page reads it
+                           the conversations as a file, which the page reads its files with
 server/lib/library.cpp|h   the conversations of the server, a file each in conversations/, and
                            what each follower is to apply
 server/lib/sync.cpp|h      the Conversations API: the stream of events and the actions of a page
@@ -170,8 +172,8 @@ server/lib/utf8.h          the UTF-8 boundary of Windows: argv, fopen
 server/lib/quit.cpp|h      the end of the process: the work in flight stopped, its threads joined
 server/tests/laws.h        the laws a test holds: each counted, the first broken ones told
 server/tests/factory.h     the factory configuration a law runs on, on a port free on the machine
-server/tests/engine.cpp    the laws of the engine, built and run with the server, twins of those of
-                           the page
+server/tests/engine.cpp    the laws of the engine, built and run with the server; the page holds
+                           its own on the same engine
 server/tests/seal.cpp      the laws of the seal, built and run with the server, a broken law failing
                            the build
 server/tests/files.cpp     the laws of lib/file.cpp, built and run the same way
@@ -221,14 +223,14 @@ child only and grandchildren outlive a timeout. `job.cpp` owns that layer.
 
 ### The engine
 
-The configuration runs on the engine of the page, rewritten in C++: the same words, the same
-batches, the same laws. A key is two fixed words, a module then a key; a key of a collection takes
-the item name next, and the value comes last. A word that names something already there may be any
-prefix that names it alone, the way Cisco IOS reads a line: a command, a module, a key, a filter,
-the value of an enum (`set server log-level inf` sets `informational`), `all` and `memory`, the item
-of `no` and `show`, and a configuration (`copy run start`); the configuration keeps the whole word.
-A word that may be new is written whole: the item of a `set`, and every value but the one of an
-enum.
+The configuration runs on one engine, written in C++ here, which the page runs too, compiled to
+WebAssembly: the same words, the same batches, the same laws, from the same files. A key is two
+fixed words, a module then a key; a key of a collection takes the item name next, and the value
+comes last. A word that names something already there may be any prefix that names it alone, the way
+Cisco IOS reads a line: a command, a module, a key, a filter, the value of an enum (`set server
+log-level inf` sets `informational`), `all` and `memory`, the item of `no` and `show`, and a
+configuration (`copy run start`); the configuration keeps the whole word. A word that may be new is
+written whole: the item of a `set`, and every value but the one of an enum.
 
 A batch compiles every line before the first one runs, runs them on a draft of the running
 configuration, checks the rules of every module on the draft, then replaces the running
@@ -305,6 +307,9 @@ A value resolves through layers, the first that holds it winning:
 3. the reset value the key declares: the host name of the machine for `server hostname`, the start
    directory for `server working-directory`, `8089` for `server listen-port`.
 
+Whoever hosts the engine gives it the layers below the running configuration, in order: a server
+its factory configuration alone, a page the `client.conf` of its site over its own.
+
 `no` takes back what the running configuration sets, the factory configuration giving its value
 again, as IOS goes back to the default. A key the running configuration sets nothing for that the
 factory configuration holds is taken back by a line of its own, `no shells command powershell`, as
@@ -332,22 +337,22 @@ therefore lists every candidate shell and each machine serves the ones it has.
 
 ### Modules
 
-| key                        | kind   | meaning                                                         |
-| -------------------------- | ------ | --------------------------------------------------------------- |
-| `server listen-address`    | string | address to listen on                                            |
-| `server listen-port`       | number | port to listen on                                               |
-| `server hostname`          | string | the prompt and the prefix of every tool name, as IOS's hostname |
-| `server key`               | secret | bearer key, required off loopback                               |
-| `server working-directory` | string | working directory of every tool, the start directory by default |
-| `server log-level`         | enum   | `errors`, `informational` or `debugging`, what the log tells    |
-| `server log-buffer`        | number | bytes of the last lines of the log `show logging` keeps         |
-| `shells command <item>`    | string | command line that runs a script read on stdin                   |
-| `shells timeout <item>`    | number | seconds a call may run                                          |
-| `files shell`              | string | the shell whose machine the tools on files act on, none here    |
-| `files max-load`           | number | bytes of a file a tool loads whole, an image or a text to edit  |
-| `files max-megapixels`     | number | megapixels an image may declare before it is decoded            |
-| `files max-dimension`      | number | the longest side of an image sent, in pixels                    |
-| `files jpeg-quality`       | number | the JPEG quality of an image made again, 1 to 100               |
+| key                          | kind   | meaning                                                         |
+| ---------------------------- | ------ | --------------------------------------------------------------- |
+| `server listen-address`      | string | address to listen on                                            |
+| `server listen-port`         | number | port to listen on                                               |
+| `server hostname`            | string | the prompt and the prefix of every tool name, as IOS's hostname |
+| `server key`                 | secret | bearer key, required off loopback                               |
+| `server working-directory`   | string | working directory of every tool, the start directory by default |
+| `server log-level`           | enum   | `errors`, `informational` or `debugging`, what the log tells    |
+| `server log-buffer`          | number | bytes of the last lines of the log `show logging` keeps         |
+| `shells command <item>`      | string | command line that runs a script read on stdin                   |
+| `shells timeout <item>`      | number | seconds a call may run                                          |
+| `files shell`                | string | the shell whose machine the tools on files act on, none here    |
+| `files max-load`             | number | bytes of a file a tool loads whole, an image or a text to edit  |
+| `files max-megapixels`       | number | megapixels an image may declare before it is decoded            |
+| `files max-dimension`        | number | the longest side of an image sent, in pixels                    |
+| `files jpeg-quality`         | number | the JPEG quality of an image made again, 1 to 100               |
 | `proxies url <item>`         | url    | URL of a server this server proxies at `proxy/<item>`           |
 | `proxies key <item>`         | secret | key sent to that server                                         |
 | `proxies auth-header <item>` | string | the header of the key, `Header` or `Header: Scheme`             |
@@ -574,9 +579,9 @@ forge# copy run start
 ! copied running-config to startup-config
 ```
 
-Two modules know items beyond those set, as their twins of the page do: `models`, the models every
-endpoint serves, asked in the protocol of each, and `tools`, the tools of this server, the one the
-pages serve, and those of every MCP server. `show models` and `show tools` list them by source, `!
+Two modules know items beyond those set, on the page as here: `models`, the models every endpoint
+serves, asked in the protocol of each, and `tools`, the tools of this server, the one the pages
+serve, and those of every MCP server. `show models` and `show tools` list them by source, `!
 endpoints hf`, `! KiSS`, `! mcp exa`, an item that has a setting by its lines, another by its name,
 those set that no source serves under `! unavailable`, a source that fails by why on its header;
 `show models hf/` names one by a prefix, and `show running-config all` lists them the same way. A
@@ -588,13 +593,13 @@ name near one served telling it, a source that fails telling why; at the start t
 source, so the startup-config sets any name. The sources answer over the network, so the engine
 never asks them while it holds the configuration: a batch that reads the items of a module not asked
 yet stops, applying nothing, the sources are asked, and the batch runs again with their answer, as a
-batch of the page leaves its queue for the network and runs again. An answer belongs to the
-configuration it was asked of: one replaced meanwhile, and the sources are asked again. The engine
-keeps their answer ten seconds for the same configuration, the time a line takes to type. A `show`
-waits for them; completion never does: it offers what they served last and asks them again in the
-background, so a source slow or down never holds a Tab, and its answer completes the words typed
-next, as the page completes with what its modules listed last. A page attached completes and shows
-from this server as a page alone does from itself.
+batch of the page stops for the network and runs again. An answer belongs to the configuration it
+was asked of: one replaced meanwhile, and the sources are asked again. The engine keeps their answer
+ten seconds for the same configuration, the time a line takes to type. A `show` waits for them;
+completion never does: it offers what they served last and asks them again in the background, so a
+source slow or down never holds a Tab, and its answer completes the words typed next, as the page
+completes with what its modules listed last. A page attached completes and shows from this server as
+a page alone does from itself.
 
 The line is edited as in a shell, and completes as IOS does, from the words the engine reads:
 

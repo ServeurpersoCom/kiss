@@ -1,5 +1,5 @@
-// tools.cpp: the tools module: every setting of a tool the agent of this
-// server calls, the twin of the tools module of the page; a tool of this
+// tools.cpp: the tools module, which the page runs too: every setting of a
+// tool the agent of its host calls; a tool of this
 // server is named here by its own name, bash, view, as an interface of a
 // router is, the name <hostname>_server_bash being how a client sees it, and
 // a tool of an MCP server by its item, exa/search; its items, the tools of

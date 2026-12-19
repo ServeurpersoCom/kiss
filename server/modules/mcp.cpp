@@ -1,6 +1,5 @@
-// mcp.cpp: the mcp module: the MCP servers whose tools the agent of this
-// server calls, the twin of the mcp module of the page: the Streamable HTTP
-// url, the key and the header that carries it, more headers, and the seconds
+// mcp.cpp: the mcp module, which the page runs too: the MCP servers whose
+// tools the agent of its host calls: the Streamable HTTP url, the key and the header that carries it, more headers, and the seconds
 // a call may take
 
 #include "engine/engine.h"

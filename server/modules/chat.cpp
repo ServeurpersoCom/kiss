@@ -1,5 +1,5 @@
-// chat.cpp: the chat module: the model the agent of this server answers with
-// and its system prompt, the twin of the chat module of the page
+// chat.cpp: the chat module, which the page runs too: the model the agent of
+// its host answers with and its system prompt
 
 #include "engine/engine.h"
 #include "engine/text.h"

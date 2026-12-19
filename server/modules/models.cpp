@@ -4,8 +4,8 @@
 // sends it, then when its history compacts, the tokens a request holds once
 // answered that fold it before the next, none never, and the last steps a
 // summary keeps, none when unset; its items, the models every endpoint
-// serves, endpoint/model, as sources/models.cpp asks them; the twin of the
-// models module of the page
+// serves, endpoint/model, as sources/models.cpp asks them; the page runs it
+// too
 
 #include "engine/engine.h"
 #include "engine/text.h"

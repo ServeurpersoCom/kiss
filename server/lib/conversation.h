@@ -1,7 +1,7 @@
 #pragma once
-// conversation.h: the conversations as a file, the twin of conversation.ts of
-// the page: a marker naming what it holds, then the conversations, each a tree
-// of entries
+// conversation.h: the conversations as a file, as conversation.ts of the page
+// holds them: a marker naming what it holds, then the conversations, each a
+// tree of entries
 
 #include "engine/text.h"
 #include "yyjson.h"

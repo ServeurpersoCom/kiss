@@ -1,6 +1,5 @@
-// endpoints.cpp: the endpoints module: the LLM servers the agent of this
-// server talks to, the twin of the endpoints module of the page: the URL, the
-// protocol it speaks, the key and the header that carries it, more headers,
+// endpoints.cpp: the endpoints module, which the page runs too: the LLM
+// servers the agent of its host talks to: the URL, the protocol it speaks, the key and the header that carries it, more headers,
 // the seconds it has, and how a reply is asked again
 
 #include "engine/engine.h"

@@ -1,5 +1,6 @@
 #pragma once
-// engine.h: the CLI of the server, the twin of the engine of the page
+// engine.h: the CLI of the server, which the page runs too, compiled to
+// WebAssembly
 //
 // A key is two fixed words, a module then a key; a key of a collection takes
 // the item name next, and the value comes last. Each word may be any prefix
