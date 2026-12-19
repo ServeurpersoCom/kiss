@@ -29,6 +29,8 @@ interface Core extends WebAssembly.Exports {
 	folding: Call;
 	engine_boot: Call;
 	engine_attempt: Call;
+	engine_values: Call;
+	engine_complete: Call;
 }
 
 // the system the module is built for, which the page gives it none of: no
@@ -254,5 +256,15 @@ export const engine = {
 	): Attempt {
 		const input = { lines, role, typed, answers, conversation, hosted, ...given };
 		return JSON.parse(call(core.engine_attempt, JSON.stringify(input)));
+	},
+	// the running configuration as it is now: the value in force of every key,
+	// by stored key, a secret as it is, and the items of each module
+	values(): { values: Record<string, string>; names: Record<string, string[]> } {
+		return JSON.parse(call(core.engine_values, ''));
+	},
+	// the words that may complete a line being typed, from the items the page
+	// knows its modules serve, by module
+	complete(text: string, known: Record<string, string[]> = {}): string[] {
+		return JSON.parse(call(core.engine_complete, JSON.stringify({ text, known }))).words;
 	}
 };

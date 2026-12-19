@@ -373,6 +373,60 @@ __attribute__((export_name("engine_attempt"))) int engine_attempt_call(const cha
     });
 }
 
+// the running configuration as the page reads it between two batches: every
+// key of every module with the value in force, a secret as it is, the page
+// holding its own in clear anyway, a key of a collection by item, and the
+// items of each module; a key no layer gives a value is left out
+__attribute__((export_name("engine_values"))) int engine_values(const char * text, size_t size) {
+    return answering(text, size, [](const std::string &) {
+        const json_mut   out = json_new();
+        yyjson_mut_doc * d   = out.get();
+        yyjson_mut_val * o   = yyjson_mut_obj(d);
+        yyjson_mut_doc_set_root(d, o);
+        yyjson_mut_val * values = yyjson_mut_obj_add_obj(d, o, "values");
+        yyjson_mut_val * names  = yyjson_mut_obj_add_obj(d, o, "names");
+        engine_with([&](const engine_reader & config) {
+            for (const engine_module & m : schema_modules()) {
+                const words_t items = config.names(m.name);
+                words_put(d, names, m.name.c_str(), items);
+                for (const engine_key & k : m.keys) {
+                    const std::string key = m.name + " " + k.name;
+                    for (const std::string & item : k.named ? items : words_t{ "" }) {
+                        const auto value = config.reveal(key, item);
+                        if (value) {
+                            const std::string s = stored(key, item);
+                            yyjson_mut_obj_add(values, yyjson_mut_strncpy(d, s.data(), s.size()),
+                                               yyjson_mut_strncpy(d, value->data(), value->size()));
+                        }
+                    }
+                }
+            }
+        });
+        return json_write(d);
+    });
+}
+
+// the words that may complete a line being typed, from the items the page
+// knows its modules serve, by module
+__attribute__((export_name("engine_complete"))) int engine_complete_call(const char * text, size_t size) {
+    return answering(text, size, [](const std::string & input) {
+        const json_doc doc = json_read(input);
+        yyjson_val *   v   = yyjson_doc_get_root(doc.get());
+        engine_known   known;
+        size_t         i, n;
+        yyjson_val *   key;
+        yyjson_val *   value;
+        yyjson_obj_foreach(yyjson_obj_get(v, "known"), i, n, key, value) {
+            known[json_text(key)] = words_of(value);
+        }
+        const json_mut   out = json_new();
+        yyjson_mut_val * o   = yyjson_mut_obj(out.get());
+        yyjson_mut_doc_set_root(out.get(), o);
+        words_put(out.get(), o, "words", engine_complete(json_text(yyjson_obj_get(v, "text")), known));
+        return json_write(out.get());
+    });
+}
+
 // what the shared code names: every protocol, the first the one an endpoint
 // speaks unless set, and the keys of a model the compaction reads
 __attribute__((export_name("names"))) int names(const char * text, size_t size) {

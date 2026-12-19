@@ -105,6 +105,24 @@ describe('the engine of the server, hosted by the page', () => {
 		expect(run('attach now', 'admin').calls).toEqual([['attach', 'now']]);
 	});
 
+	it('gives the page the configuration that runs, and completes a line as the server does', () => {
+		engine.boot('set chat system-prompt factory', '', 'test', nothing);
+		const run = (lines: string) => engine.attempt(lines, 'admin', nothing).text;
+		run('set mcp url a http://a/mcp\nset mcp key a sk-a');
+		const now = engine.values();
+		expect(now.names.mcp).toEqual(['a']);
+		expect(now.values).toMatchObject({
+			'chat system-prompt': 'factory',
+			'mcp url a': 'http://a/mcp',
+			'mcp key a': 'sk-a',
+			'mcp timeout a': '310'
+		});
+		expect(now.values['chat model']).toBe('');
+		expect(engine.complete('set chat s')).toEqual(['system-prompt']);
+		expect(engine.complete('set tools use ', { tools: ['echo'] })).toContain('echo');
+		expect(engine.complete('sh')).toEqual(['show']);
+	});
+
 	it('waits for the sources of the page, and runs again with what they answered', () => {
 		engine.boot('', '', 'test', nothing);
 		const waiting = engine.attempt('set tools use echo on', 'admin', nothing);
