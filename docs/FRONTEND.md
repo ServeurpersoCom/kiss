@@ -359,8 +359,9 @@ Each one is held by a test in `tests/`, and each guarantee checked by mutation.
   left out as it is read: `show startup-config`, `show saves <name>` and `export` alike, so a
   `client.conf` changed reaches every save without being written in it. `show diff` compares two of
   them through the layers below, a reset value that goes shown too. `show running-config` lists what
-  the session sets, `show running-config all` every key of every module as `show <module>` lists it,
-  the modules in the order of their names.
+  the session and the site set over the factory, a line of `client.conf` showing as one the user set
+  themselves, `show running-config all` every key of every module as `show <module>` lists it, the
+  modules in the order of their names.
 - A line kept in the conversation never holds a secret, not even a line that does not read.
 - The keychain of the page is the one reader of the value of a key beside the engine that holds it:
   a module reads a secret `<removed>`, and the key goes out at one place, the header its

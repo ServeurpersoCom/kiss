@@ -1534,7 +1534,7 @@ describe('no over the layers below', () => {
 		expect(later.settings.get('chat system-prompt')).toBe('red');
 		expect(later.settings.get('tools use', 'config')).toBe('on');
 		expect((await later.run('show running-config', 'user')).text).toBe(
-			'! every key is at its default'
+			'set chat system-prompt red'
 		);
 	});
 
@@ -1557,7 +1557,7 @@ describe('no over the layers below', () => {
 		expect(k.defaults('no tools use config\nno chat model')).toEqual([]);
 		k.start();
 		expect(k.settings.get('tools use', 'config')).toBe('consent');
-		expect((await k.run('show running-config', 'user')).text).toBe('! every key is at its default');
+		expect((await k.run('show running-config', 'user')).text).toBe('no tools use config');
 	});
 
 	it('leaves out at start a no that nothing below holds anymore', async () => {

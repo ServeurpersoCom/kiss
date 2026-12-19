@@ -37,6 +37,11 @@ struct reader : engine_reader {
 // takes back
 bool below_holds(const std::string & s);
 
+// a layer with what the site of the host sets below it, as one layer over the
+// factory configuration: the configuration of a site shows as what its user
+// set themselves
+layer over_factory(const layer & l);
+
 // the lines of a layer, sorted, a key taken back as its no line; secrets in
 // view only when they are to be written
 words_t layer_lines(const layer & l, bool secrets);

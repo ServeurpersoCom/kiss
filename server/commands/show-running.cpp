@@ -6,8 +6,9 @@
 #include "engine/run.h"
 #include "engine/schema.h"
 
-// IOS show running-config: every line the running configuration holds, as the
-// line that sets it, which copy keeps as the startup-config; all, every key of every
+// IOS show running-config: every line the running configuration holds over
+// the factory configuration, those of the site of the host among them, as the
+// line that sets it; all, every key of every
 // module with the value in force, as show <module> lists it, by source
 static step_t compile_show_running(const words_t & args) {
     if (!args.empty() && pick(args[0], { ALL }, "word").empty()) {
@@ -25,7 +26,7 @@ static step_t compile_show_running(const words_t & args) {
             }
             return join(shown, "\n");
         }
-        const words_t lines = layer_lines(ctx.draft, false);
+        const words_t lines = layer_lines(over_factory(ctx.draft), false);
         return lines.empty() ? comment("every key is at its default") : join(lines, "\n");
     };
 }

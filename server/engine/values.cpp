@@ -72,6 +72,14 @@ std::vector<std::string> reader::names(const std::string & module) const {
     return words_t(names.begin(), names.end());
 }
 
+layer over_factory(const layer & l) {
+    layer merged = l;
+    for (size_t i = 0; i + 1 < layers_below().size(); i++) {
+        merged.insert(layers_below()[i].begin(), layers_below()[i].end());
+    }
+    return merged;
+}
+
 words_t layer_lines(const layer & l, bool secrets) {
     words_t out;
     for (const auto & kv : l) {
