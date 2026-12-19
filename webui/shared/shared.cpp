@@ -546,6 +546,15 @@ __attribute__((export_name("engine_complete"))) int engine_complete_call(const c
     });
 }
 
+// a file of conversations read as the server reads one, whole or refused with
+// where it goes wrong: every conversation once, each a tree
+__attribute__((export_name("conversations"))) int conversations(const char * text, size_t size) {
+    return answering(text, size, [](const std::string & file) {
+        conversation_parse(file);
+        return std::string();
+    });
+}
+
 // the path of the command a line spells, each word a start of its own being
 // enough, none when it spells none
 __attribute__((export_name("engine_path"))) int engine_path(const char * text, size_t size) {

@@ -105,8 +105,9 @@ struct conversation {
     std::optional<std::string>      leaf;
 };
 
-// a file as the page writes it, whole or refused with where it goes wrong, as
-// the page refuses it: every conversation once, each a tree
+// a file as the page writes it, whole or refused with where it goes wrong,
+// for the page too, which reads its files with it: every conversation once,
+// each a tree
 std::vector<conversation> conversation_parse(const std::string & text);
 
 // the entries a JSON array holds, each read as it is written, a call that

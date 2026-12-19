@@ -2,13 +2,12 @@ import type { Conversation, Entry, Message, Round } from './types.js';
 import { secrets } from '../engine/keychain.js';
 import { seal } from '../engine/seal.js';
 import { NEWLINE, PARAGRAPH, SPACE } from './config.js';
+import { refused } from './shared.js';
 
 // conversations as a file: a marker naming what it holds, then the
 // conversations as the browser stores them, ids included
 const MARK = 'kiss';
 const KIND = 'conversations';
-// the root of a place named in an error
-const ROOT = 'file';
 
 // the text a message holds as written, for the clipboard: what the user
 // typed, what the model answered without its thinking, calls and summaries,
@@ -173,121 +172,9 @@ export function fresh(
 	return { added: file.filter((c) => !ids.has(c.id)), skipped: file.filter((c) => ids.has(c.id)) };
 }
 
-// a check of one value, throwing where it goes wrong
-type Check = (value: unknown, at: string) => void;
-
-function fail(at: string, what: string): never {
-	throw new Error(`${at}: ${what}`);
-}
-
-const string: Check = (v, at) => typeof v === 'string' || fail(at, 'not a string');
-const boolean: Check = (v, at) => typeof v === 'boolean' || fail(at, 'not a boolean');
-const number: Check = (v, at) => Number.isFinite(v) || fail(at, 'not a number');
-// a whole number, none below zero
-const count: Check = (v, at) =>
-	(Number.isInteger(v) && (v as number) >= 0) || fail(at, 'not a count');
-const parent: Check = (v, at) =>
-	v === null || typeof v === 'string' || fail(at, 'not an id or null');
-const constant =
-	(value: string | true): Check =>
-	(v, at) =>
-		v === value || fail(at, `not ${value}`);
-
-// an object holding exactly its fields, those in optional when it has them
-function object(fields: Record<string, Check>, optional: Record<string, Check> = {}): Check {
-	return (v, at) => {
-		if (!v || typeof v !== 'object' || Array.isArray(v)) fail(at, 'not an object');
-		const record = v as Record<string, unknown>;
-		for (const key of Object.keys(record)) {
-			if (!Object.hasOwn(fields, key) && !Object.hasOwn(optional, key))
-				fail(`${at}.${key}`, 'unknown');
-		}
-		for (const [key, check] of Object.entries(fields)) {
-			if (!Object.hasOwn(record, key)) fail(`${at}.${key}`, 'missing');
-			check(record[key], `${at}.${key}`);
-		}
-		for (const [key, check] of Object.entries(optional)) {
-			if (Object.hasOwn(record, key)) check(record[key], `${at}.${key}`);
-		}
-	};
-}
-
-function array(check: Check): Check {
-	return (v, at) => {
-		if (!Array.isArray(v)) fail(at, 'not an array');
-		v.forEach((item, i) => check(item, `${at}[${i}]`));
-	};
-}
-
-// an entry by its role, each role its own fields beside the link of the entry
-function entry(v: unknown, at: string): void {
-	const role = (v as { role?: unknown } | null)?.role;
-	const variant = Object.hasOwn(MESSAGES, String(role)) ? MESSAGES[String(role)] : undefined;
-	if (!variant) fail(`${at}.role`, `not one of ${Object.keys(MESSAGES).join(SPACE)}`);
-	variant(v, at);
-}
-
-const image = object({ mime: string, data: string });
-// a stored call ran: it holds its outcome
-const call = object(
-	{ id: string, name: string, args: string, result: string, ok: boolean },
-	{ images: array(image) }
-);
-const record: Check = (v, at) =>
-	(!!v && typeof v === 'object' && !Array.isArray(v)) || fail(at, 'not an object');
-const opaque = object({ protocol: string, items: array(record) });
-const round = object(
-	{ reasoning: string, text: string, calls: array(call) },
-	{ opaque, kept: count }
-);
-const link = { id: string, parent, time: number };
-const stats = object({ tokens: number, generation: number, system: number }, { context: number });
-const MESSAGES: Record<string, Check> = {
-	user: object({ ...link, role: constant('user'), text: string }),
-	assistant: object(
-		{ ...link, role: constant('assistant'), rounds: array(round) },
-		{ error: string, stats, compaction: constant(true) }
-	),
-	cli: object({ ...link, role: constant('cli'), input: string, output: string, ok: boolean })
-};
-const conversation = object(
-	{ id: string, title: string, updated: number, leaf: parent, entries: array(entry) },
-	{ pinned: constant(true) }
-);
-const file = object({ [MARK]: constant(KIND), conversations: array(conversation) });
-
-// a tree: every id once, every parent an entry before its child, so no cycle,
-// and a leaf that ends a branch, none only when there is no entry
-function tree({ entries, leaf }: Conversation, at: string): void {
-	const seen = new Set<string>();
-	entries.forEach((e, i) => {
-		const where = `${at}.entries[${i}]`;
-		if (seen.has(e.id)) fail(`${where}.id`, 'used twice');
-		if (e.parent !== null && !seen.has(e.parent))
-			fail(`${where}.parent`, 'names no entry before it');
-		seen.add(e.id);
-	});
-	if (leaf === null ? entries.length : !seen.has(leaf)) fail(`${at}.leaf`, 'names no entry');
-	if (leaf !== null && entries.some((e) => e.parent === leaf)) fail(`${at}.leaf`, 'ends no branch');
-}
-
-// a file as written by serialize, whole or refused with where it goes wrong:
-// every conversation once, each a tree
+// a file as written by serialize, whole or refused with where it goes wrong,
+// as the server reads one: every conversation once, each a tree
 export function parse(text: string): Conversation[] {
-	let json: unknown;
-	try {
-		json = JSON.parse(text);
-	} catch {
-		throw new Error('not JSON');
-	}
-	file(json, ROOT);
-	const { conversations } = json as { conversations: Conversation[] };
-	const seen = new Set<string>();
-	conversations.forEach((c, i) => {
-		const at = `${ROOT}.conversations[${i}]`;
-		if (seen.has(c.id)) fail(`${at}.id`, 'used twice');
-		seen.add(c.id);
-		tree(c, at);
-	});
-	return conversations;
+	refused(text);
+	return (JSON.parse(text) as { conversations: Conversation[] }).conversations;
 }

@@ -34,6 +34,7 @@ interface Core extends WebAssembly.Exports {
 	engine_redact: Call;
 	engine_lines: Call;
 	engine_keys: Call;
+	conversations: Call;
 	engine_path: Call;
 }
 
@@ -144,6 +145,12 @@ export function folding(
 	preserve: number
 ): { messages: Message[]; kept: number } | null {
 	return JSON.parse(call(core.folding, JSON.stringify({ messages, preserve })));
+}
+
+// a file of conversations read as the server reads one, throwing where it
+// goes wrong
+export function refused(file: string): void {
+	call(core.conversations, file);
 }
 
 // a configuration the page keeps for the engine: its lines and when it was
