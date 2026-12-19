@@ -3,7 +3,13 @@
 #include "lib/remote.h"
 
 #include "engine/keychain.h"
+#include "engine/schema.h"
 #include "engine/text.h"
+
+// the module of the MCP servers, one of which a proxy names, and the key that
+// names it
+static const char * const SERVERS   = "mcp";
+static const char * const PROXY_KEY = "proxy";
 
 // the headers a client writes itself, which an item never sets
 static const char * const OWN_HEADERS[] = { "host", "content-length", "transfer-encoding", "connection" };
@@ -20,8 +26,12 @@ static std::string header_problem(const std::string & headers,
         if (h.empty()) {
             continue;
         }
-        if (colon == std::string::npos || trim(h.substr(0, colon)).empty()) {
+        std::string token, none;
+        if (colon == std::string::npos || !placement(trim(h.substr(0, colon)), token, none)) {
             return "\"" + h + "\" is not Name: value";
+        }
+        if (trim(h.substr(colon + 1)).empty()) {
+            return "\"" + token + "\" is not Name: value";
         }
         const std::string name = lower(trim(h.substr(0, colon)));
         for (const char * own : OWN_HEADERS) {
@@ -39,11 +49,47 @@ static std::string header_problem(const std::string & headers,
 std::string remote_rules(const engine_reader &                                   config,
                          const std::string &                                     module,
                          const std::function<std::string(const std::string &)> & fallback) {
-    for (const std::string & name : config.names(module)) {
-        const auto url = config.get(module + " url", name);
-        if (!url) {
-            return module + " url " + name + " is not set";
+    // a host whose items may go through a KiSS server gives them a proxy key:
+    // an item then has a url or a proxy, and its proxy names such a server,
+    // another item of the MCP servers that has a url and no proxy itself
+    const bool proxied = find_key(module + " " + PROXY_KEY) != nullptr;
+    const auto proxy   = [&](const std::string & of, const std::string & name) {
+        return proxied ? config.get(of + " " + PROXY_KEY, name) : std::nullopt;
+    };
+    words_t       unset;
+    const words_t names = config.names(module);
+    for (const std::string & name : names) {
+        if (!config.get(module + " url", name) && !(proxied && proxy(module, name))) {
+            unset.push_back(name);
         }
+    }
+    if (!unset.empty()) {
+        return module + " url " + join(unset, " ") + " is not set";
+    }
+    for (const std::string & name : proxied ? names : words_t{}) {
+        const auto through = proxy(module, name);
+        if (!through) {
+            continue;
+        }
+        if (module == SERVERS && *through == name) {
+            return module + " proxy " + name + " names the server itself";
+        }
+        if (!config.get(std::string(SERVERS) + " url", *through)) {
+            words_t servers;
+            for (const std::string & s : config.names(SERVERS)) {
+                if (config.get(std::string(SERVERS) + " url", s) && !proxy(SERVERS, s)) {
+                    servers.push_back(s);
+                }
+            }
+            return module + " proxy " + name + ": no " + SERVERS + " " + *through +
+                   " -> a proxy names the KiSS server holding route " + name + ", one of " + SERVERS + " " +
+                   join(servers, " ");
+        }
+        if (proxy(SERVERS, *through)) {
+            return module + " proxy " + name + ": " + SERVERS + " " + *through + " has a proxy itself";
+        }
+    }
+    for (const std::string & name : names) {
         const std::string auth = config.get(module + " auth-header", name).value_or(fallback(name));
         std::string       keyed, scheme;
         if (!placement(auth, keyed, scheme)) {

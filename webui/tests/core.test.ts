@@ -88,7 +88,7 @@ describe('the engine of the server, hosted by the page', () => {
 			changed: ['style']
 		});
 		expect(run('set style accent 12px').text).toBe('% style accent: "12px" is not a color');
-		expect(run('set mcp url k http://k/mcp\nset mcp proxy k x').changed).toEqual(['mcp']);
+		expect(run('set mcp url k http://k/mcp').changed).toEqual(['mcp']);
 		expect(run('show style').changed).toEqual([]);
 		engine.boot('', '', 'test', nothing);
 		expect(run('set style accent blue').text).toBe('% unknown key "style"');
@@ -137,6 +137,26 @@ describe('the engine of the server, hosted by the page', () => {
 		expect(engine.complete('set chat s')).toEqual(['system-prompt']);
 		expect(engine.complete('set tools use ', { tools: ['echo'] })).toContain('echo');
 		expect(engine.complete('sh')).toEqual(['show']);
+	});
+
+	it('lets an item go through a proxy, a key the page declares, in place of a url', () => {
+		const proxy = { name: 'proxy', kind: 'string' as const, named: true, guard: true };
+		const modules = [
+			{ name: 'mcp', keys: [proxy] },
+			{ name: 'endpoints', keys: [proxy] }
+		];
+		engine.boot('', '', 'test', nothing, modules);
+		const run = (lines: string) => engine.attempt(lines, 'admin', nothing).text;
+		expect(run('set endpoints proxy hf k')).toBe(
+			'% endpoints: endpoints proxy hf: no mcp k -> a proxy names the KiSS server holding route hf, one of mcp '
+		);
+		expect(run('set mcp url k http://k/mcp\nset endpoints proxy hf k')).toBe(
+			'+ set endpoints proxy hf k\n+ set mcp url k http://k/mcp'
+		);
+		expect(run('set mcp url z http://z/mcp\nset mcp proxy z z')).toBe(
+			'% mcp: mcp proxy z names the server itself\n% nothing applied'
+		);
+		expect(run('set endpoints timeout x 5')).toBe('% endpoints: endpoints url x is not set');
 	});
 
 	it('waits for the sources of the page, and runs again with what they answered', () => {

@@ -259,6 +259,17 @@ int main() {
         "a url is kept without the slashes it ends on");
     admin("no proxies far");
 
+    // the headers of a server are Name: value pairs, a name a token of HTTP,
+    // as on the page
+    law(admin("set proxies url far https://far.example/mcp\nset proxies headers far \"a name: 1\"") ==
+                "% proxies: proxies headers far: \"a name: 1\" is not Name: value\n% nothing applied" &&
+            admin("set proxies url far https://far.example/mcp\nset proxies headers far \"X-One:\"") ==
+                "% proxies: proxies headers far: \"X-One\" is not Name: value\n% nothing applied" &&
+            admin("set proxies url far https://far.example/mcp\nset proxies headers far \"X-One: 1; X-Two: 2\"")
+                    .find("+ set proxies headers far") == 0,
+        "a header takes a name that is a token and a value");
+    admin("no proxies far");
+
     // the configurations kept: each under its name, a file of the folder, the
     // startup-config one of them, as the page keeps its own in the browser
     const auto saves = [&] {

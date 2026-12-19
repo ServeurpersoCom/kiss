@@ -27,7 +27,9 @@ remote remote_of(const engine_reader & config,
                  const std::string &   name,
                  const std::string &   fallback);
 
-// why the items of a module break its rules: a url not set, an auth-header
+// why the items of a module break its rules: a url not set, unless a host
+// that gives the module a proxy key set that one, a proxy that names no KiSS
+// server among the MCP servers, an auth-header
 // that is neither Header nor Header: Scheme, headers that are no Name: value
 // pairs, or that name one the client writes itself or the header of the key;
 // empty when they hold
