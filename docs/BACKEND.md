@@ -452,11 +452,11 @@ conversation whole, with its turn and its question after it.
 
 The pulse is the line a page shows under the answer, its moments on the clock of the server:
 `{"round","phase","name","status","attempt","attempts","since","first","last","tokens"}`, the phase
-one of `preparing`, `waiting`, `retrying`, `thinking`, `writing`, `calling` and `running`, since
-when it began, the endpoint or the tool it names, the status, attempt and attempts of an endpoint
-asked again, and the first and last chunk of the round with its tokens, `null` before them. It
-changes as the turn does; a page reads its moments on its own clock from `now`, and runs the line
-itself.
+one of `preparing`, `waiting`, `retrying`, `thinking`, `writing`, `calling`, `running` and
+`compacting`, since when it began, the endpoint or the tool it names, the status, attempt and
+attempts of an endpoint asked again, and the first and last chunk of the round with its tokens,
+`null` before them. It changes as the turn does; a page reads its moments on its own clock from
+`now`, and runs the line itself.
 
 The question is `{"kind":"call","tool":...,"args":...}` for a call in `consent`,
 `{"kind":"form","server":...,"input":...}` for a form a tool asks the user to fill, `input` the MCP
@@ -516,7 +516,7 @@ conversation, never its body.
 
 ## Running
 
-`server` takes three options, each a file it starts on, a relative path read from the directory it
+`server` takes three options, each a place it starts on, a relative path read from the directory it
 starts in, an absolute one as it is:
 
 ```
@@ -764,10 +764,10 @@ timeout of its own to set.
 
 ### The view tool
 
-`<name>_view` takes `description`, `path`, relative to `server working-directory` or absolute, and
-`view_range`, the lines `[start, end]` of a text file, from 1, `end` -1 for the last. It gives the
-model what a shell gives badly, an image it sees and a text it can cite by line. With `view` on and
-every other tool off in KiSS, a machine is open to the model for reading only.
+`<hostname>_server_view` takes `description`, `path`, relative to `server working-directory` or
+absolute, and `view_range`, the lines `[start, end]` of a text file, from 1, `end` -1 for the last.
+It gives the model what a shell gives badly, an image it sees and a text it can cite by line. With
+`view` on and every other tool off in KiSS, a machine is open to the model for reading only.
 
 - A directory lists every entry two levels deep, sorted by path, each with the size of all it holds,
   as `find` and `du -sh` would: hidden entries and the content of `node_modules` stay out. The last
@@ -800,11 +800,11 @@ cut it to another path. They write in place: the mode, the owner and the links o
 an error of the disk on the way, a full one, can leave the file partial, the call failing with
 `Cannot write the file: <reason>`.
 
-`<name>_str_replace` takes `description`, `path`, `old_str` and `new_str`, all four required, so a
-model that forgets `new_str` is told so and a deletion is a `new_str` written empty. The file loads
-whole, up to `files max-load` bytes, and `old_str` must occur in it exactly once, byte for byte: a
-CRLF file takes an `old_str` in CRLF. The result says where the change went, so the model can view
-the lines around it:
+`<hostname>_server_str_replace` takes `description`, `path`, `old_str` and `new_str`, all four
+required, so a model that forgets `new_str` is told so and a deletion is a `new_str` written empty.
+The file loads whole, up to `files max-load` bytes, and `old_str` must occur in it exactly once,
+byte for byte: a CRLF file takes an `old_str` in CRLF. The result says where the change went, so the
+model can view the lines around it:
 
 ```
 Replaced at line 42 of src/main.cpp, 18 -> 25 bytes
@@ -813,15 +813,15 @@ Replaced at line 42 of src/main.cpp, 18 -> 25 bytes
 `Not found in <path>` and `Found 3 times in <path>, old_str must be unique` change nothing, nor do
 `Binary file` and `File larger than <limit> bytes`.
 
-`<name>_create_file` takes `description`, `path` and `file_text`, makes the directories the path
-needs and writes the file whole, over the one already there: `Created src/new.cpp, 12 lines, 345
-bytes`, or `Overwrote` when it existed. `file_text` may be empty: `Created .gitkeep, 0 lines, 0
-bytes`.
+`<hostname>_server_create_file` takes `description`, `path` and `file_text`, makes the directories
+the path needs and writes the file whole, over the one already there: `Created src/new.cpp, 12
+lines, 345 bytes`, or `Overwrote` when it existed. `file_text` may be empty: `Created .gitkeep, 0
+lines, 0 bytes`.
 
 ### The config tool
 
-`<name>_config` takes `description` and `lines`, runs the lines as a batch of CLI on the engine and
-answers with its output and its change, as the `config` tool of the page does. Its
+`<hostname>_server_config` takes `description` and `lines`, runs the lines as a batch of CLI on the
+engine and answers with its output and its change, as the `config` tool of the page does. Its
 description lists every module with its keys and what it sets, from the modules themselves and
 `prompts.json`, so the model knows the server before it reads a line of it. KiSS configures every
 backend from the page through it, under the consent firewall when the model calls it, and any other
