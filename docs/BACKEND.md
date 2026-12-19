@@ -7,11 +7,11 @@ files on the machine it runs on, for KiSS or any other MCP client.
 
 ```
 commands
-  set <module> <key> [item] <value>
-  no <module> <key> [item]
-  no <module> <item>
-  show <module> [key] [item]
-  show <module> <item>
+  set <module> <key> [name] <value>
+  no <module> <key> [name]
+  no <module> <name>
+  show <module> [key] [name]
+  show <module> <name>
   show running-config [all]
   show startup-config
   show saves [name]
@@ -41,31 +41,31 @@ modules
                                     debugging
     log-buffer <bytes>              65536, the log show logging keeps
   shells
-    command <item> <line>           bash, zsh, powershell, pwsh, where found
-    timeout <item> <seconds>        290
+    command <name> <line>           bash, zsh, powershell, pwsh, where found
+    timeout <name> <seconds>        290
   files
-    shell <item>                    none, the tools on files on this machine
+    shell <name>                    none, the tools on files on this machine
     max-load <bytes>                52428800, a file loaded whole
     max-megapixels <count>          100, decoded at most
     max-dimension <pixels>          1920, the longest side sent
     jpeg-quality <1..100>           85, of a JPEG made again
   proxies
-    url <item> <url>                a server proxied at proxy/<item>
-    key <item> <secret>
-    auth-header <item> <Header[: Scheme]>
+    url <name> <url>                a server proxied at proxy/<name>
+    key <name> <secret>
+    auth-header <name> <Header[: Scheme]>
                                     Authorization: Bearer
-    headers <item> <Name: value; ...>
-    timeout <item> <seconds>        300
+    headers <name> <Name: value; ...>
+    timeout <name> <seconds>        300
   endpoints
-    url <item> <url>                an LLM the agent talks to
-    protocol <item> chat            chat
-    key <item> <secret>
-    auth-header <item> <Header[: Scheme]>
+    url <name> <url>                an LLM the agent talks to
+    protocol <name> chat            chat
+    key <name> <secret>
+    auth-header <name> <Header[: Scheme]>
                                     the one of the protocol
-    headers <item> <Name: value; ...>
-    timeout <item> <seconds>        120, the endpoint stays silent at most
-    max-retries <item> <count>      1800, on a status that passes
-    retry-pause <item> <seconds>    2
+    headers <name> <Name: value; ...>
+    timeout <name> <seconds>        120, the endpoint stays silent at most
+    max-retries <name> <count>      1800, on a status that passes
+    retry-pause <name> <seconds>    2
   chat
     model <endpoint/model>          the one model of the one endpoint
     system-prompt <text>            none
@@ -78,12 +78,12 @@ modules
     compaction-preserve-steps <endpoint/model> <steps>
                                     none, keeps no step
   mcp
-    url <item> <url>                an MCP server the agent calls
-    key <item> <secret>
-    auth-header <item> <Header[: Scheme]>
+    url <name> <url>                an MCP server the agent calls
+    key <name> <secret>
+    auth-header <name> <Header[: Scheme]>
                                     Authorization: Bearer
-    headers <item> <Name: value; ...>
-    timeout <item> <seconds>        310, a call takes at most
+    headers <name> <Name: value; ...>
+    timeout <name> <seconds>        310, a call takes at most
   tools
     max-rounds <count>              1000
     max-output <bytes>              65536, the text of a call the model reads
@@ -346,18 +346,18 @@ therefore lists every candidate shell and each machine serves the ones it has.
 | `server working-directory`   | string | working directory of every tool, the start directory by default |
 | `server log-level`           | enum   | `errors`, `informational` or `debugging`, what the log tells    |
 | `server log-buffer`          | number | bytes of the last lines of the log `show logging` keeps         |
-| `shells command <item>`      | string | command line that runs a script read on stdin                   |
-| `shells timeout <item>`      | number | seconds a call may run                                          |
+| `shells command <name>`      | string | command line that runs a script read on stdin                   |
+| `shells timeout <name>`      | number | seconds a call may run                                          |
 | `files shell`                | string | the shell whose machine the tools on files act on, none here    |
 | `files max-load`             | number | bytes of a file a tool loads whole, an image or a text to edit  |
 | `files max-megapixels`       | number | megapixels an image may declare before it is decoded            |
 | `files max-dimension`        | number | the longest side of an image sent, in pixels                    |
 | `files jpeg-quality`         | number | the JPEG quality of an image made again, 1 to 100               |
-| `proxies url <item>`         | url    | URL of a server this server proxies at `proxy/<item>`           |
-| `proxies key <item>`         | secret | key sent to that server                                         |
-| `proxies auth-header <item>` | string | the header of the key, `Header` or `Header: Scheme`             |
-| `proxies headers <item>`     | string | more headers sent to it, `Name: value; Name: value`             |
-| `proxies timeout <item>`     | number | seconds it may stay silent                                      |
+| `proxies url <name>`         | url    | URL of a server this server proxies at `proxy/<name>`           |
+| `proxies key <name>`         | secret | key sent to that server                                         |
+| `proxies auth-header <name>` | string | the header of the key, `Header` or `Header: Scheme`             |
+| `proxies headers <name>`     | string | more headers sent to it, `Name: value; Name: value`             |
+| `proxies timeout <name>`     | number | seconds it may stay silent                                      |
 
 A command line splits into arguments on spaces, double quotes grouping. On Windows it reaches
 `CreateProcessW` unchanged, which is the command line Windows expects.
@@ -622,7 +622,7 @@ started is joined before its statics go.
 
 ## Tools
 
-A tool name is `<hostname>_server_<item>`: `forge_server_bash`, `studio_server_powershell`,
+A tool name is `<hostname>_server_<tool>`: `forge_server_bash`, `studio_server_powershell`,
 `nomad_server_zsh`, the machine, then its role, then the tool, so a model never takes a tool of a
 server for one of a page. The hostname is by default the one of the machine, lowercased with every
 character outside `[a-z0-9]` made `_`, which keeps the name valid for every model API. Two machines

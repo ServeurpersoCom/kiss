@@ -1,4 +1,4 @@
-// show.cpp: show <module> [key|item] [item]
+// show.cpp: show <module> [key|name] [name]
 
 #include "commands/show.h"
 

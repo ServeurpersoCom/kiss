@@ -1,4 +1,4 @@
-// no.cpp: no <module> <key> [item], no <module> <item>
+// no.cpp: no <module> <key> [name], no <module> <name>
 
 #include "engine/near.h"
 #include "engine/registry.h"

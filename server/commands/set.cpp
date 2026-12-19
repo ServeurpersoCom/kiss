@@ -1,4 +1,4 @@
-// set.cpp: set <module> <key> [item] <value>, a set line
+// set.cpp: set <module> <key> [name] <value>, a set line
 
 #include "engine/near.h"
 #include "engine/registry.h"

@@ -10,7 +10,7 @@
 
 // a batch that writes a secret without its value asks the user to type it,
 // telling where each one goes, one that gives an item a new url asks the user
-// to let it, the item reached at <module>/<item> of this server, and one that
+// to let it, the item reached at <module>/<name> of this server, and one that
 // writes or erases a configuration asks their yes, the form saying it all
 // under one question, each thing asked on a line of its own as the lines of
 // the batch; it runs again with what they answered
