@@ -95,60 +95,6 @@ export function remotes(
 		});
 }
 
-// the rules of such a module: every item has a url of its own or a proxy, a
-// proxy names a KiSS server, another item of mcp that has a url and no proxy
-// itself, and no server is reached twice, a relative url resolved against the
-// page, since the same server reached twice serves the same names twice; its
-// auth-header is Header or Header: Scheme, its headers are Name: value pairs,
-// none of them the header that carries its key, placed by its auth-header or
-// else as fallback says
-export function rules(
-	config: ConfigReader,
-	module: string,
-	fallback: (name: string) => string = () => BEARER
-): string | null {
-	const names = config
-		.names(module)
-		.filter((n) => !config.get(`${module} url`, n) && !config.get(`${module} proxy`, n));
-	if (names.length) return `${module} url ${names.join(SPACE)} is not set`;
-	for (const name of config.names(module)) {
-		const proxy = config.get(`${module} proxy`, name);
-		if (proxy === undefined) continue;
-		if (module === SERVERS && proxy === name)
-			return `${module} proxy ${name} names the server itself`;
-		if (!config.get(`${SERVERS} url`, proxy)) {
-			const servers = config
-				.names(SERVERS)
-				.filter(
-					(s) => config.get(`${SERVERS} url`, s) && config.get(`${SERVERS} proxy`, s) === undefined
-				);
-			return `${module} proxy ${name}: no ${SERVERS} ${proxy} -> a proxy names the KiSS server holding route ${name}, one of ${SERVERS} ${servers.join(SPACE)}`;
-		}
-		if (config.get(`${SERVERS} proxy`, proxy) !== undefined)
-			return `${module} proxy ${name}: ${SERVERS} ${proxy} has a proxy itself`;
-	}
-	const owner = new Map<string, string>();
-	for (const remote of remotes(config, module)) {
-		const url = new URL(remote.url, location.href).href;
-		const first = owner.get(url);
-		if (first) return `${module} ${remote.name} has the url of ${module} ${first}`;
-		owner.set(url, remote.name);
-	}
-	for (const name of config.names(module)) {
-		const text = String(config.get(`${module} headers`, name) ?? '');
-		const bad = pairs(text).find(([n, v]) => !n || !v);
-		if (bad) return `${module} headers ${name}: "${bad[1] || bad[0]}" is not Name: value`;
-		const auth = String(config.get(`${module} auth-header`, name) ?? '');
-		if (auth && !placement(auth))
-			return `${module} auth-header ${name}: "${auth}" is not Header or Header: Scheme`;
-		const [header] = placement(auth || fallback(name))!;
-		const both = pairs(text).find(([n]) => n.toLowerCase() === header.toLowerCase());
-		if (both)
-			return `${module} headers ${name}: ${both[0]} is the header ${module} auth-header ${name} writes`;
-	}
-	return null;
-}
-
 // what a request to an MCP server carries: its key placed by its auth-header, then
 // its headers
 export function headers(remote: Remote): Record<string, string> {

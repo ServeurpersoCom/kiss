@@ -17,18 +17,10 @@ export const COMMENT_PREFIX = '!';
 export const REMOVED = '<removed>';
 export const ERROR_PREFIX = '% ';
 export const PIPE = '|';
-// the two commands a configuration is written in
-export const SET = 'set';
-export const NO = 'no';
-// what a filter that keeps no line says, and what a batch that fails says last
-export const NO_MATCH = 'no line matches';
-export const NOTHING_APPLIED = 'nothing applied';
 // the configuration the page runs, and the one it starts with, as IOS names
 // them; neither is a save name
 export const RUNNING_CONFIG = 'running-config';
 export const STARTUP_CONFIG = 'startup-config';
-// the word show running-config takes to list every key
-export const ALL = 'all';
 
 // a command that misses words: the line lists what may follow instead of failing
 export class Incomplete extends Error {}

@@ -57,26 +57,24 @@ export default {
 	path: ['export'],
 	roles: ['user', 'llm'],
 	alone: true,
-	parse(_schema, args) {
+	parse(args) {
 		if (args.length > 1) throw beyond(['export', args[0]], args.slice(1));
 		return args.length ? args[0] : null;
 	},
 	// a file offered to the user, its content going to their disk alone, named
 	// after what it holds: a configuration with its secrets, the running-config,
 	// the startup-config or a save, then the minute, the conversations then the
-	// minute, one conversation then its title, figured once so the file saved
-	// is the one offered; nothing changes
+	// minute, one conversation then its title; nothing changes
 	async run(ctx, word) {
 		if (!ctx.offer) throw new Error('nobody is here to save the file');
-		const file = ctx.once(() => {
-			const minute = localTime(Date.now());
-			const ids = ctx.conversations?.list().map((c) => c.id) ?? [];
-			const names = [CONVERSATIONS, ...ctx.configs(), ...ids];
-			const plan = word === null ? null : choose(word, names, 'configuration or conversation');
-			return plan !== null && ctx.configs().includes(plan)
+		const minute = localTime(Date.now());
+		const ids = ctx.conversations?.list().map((c) => c.id) ?? [];
+		const names = [CONVERSATIONS, ...ctx.configs(), ...ids];
+		const plan = word === null ? null : choose(word, names, 'configuration or conversation');
+		const file =
+			plan !== null && ctx.configs().includes(plan)
 				? configFile(ctx, plan, minute)
 				: packed(ctx, plan, minute);
-		});
 		const saved = await ctx.offer(file.name, file.text);
 		ctx.signal?.throwIfAborted();
 		if (!saved) throw new Error('the user saved no file');

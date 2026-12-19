@@ -1,26 +1,5 @@
-import type { Context } from './engine.js';
-import { walk } from './registry.js';
 import { SPACE } from '../lib/config.js';
 import { PIPE, hinted } from './text.js';
-
-// what may follow the words, the partial word filtering the candidates: path
-// words while the path goes on, then the arguments the command proposes; a
-// candidate in <> names what to type and shows only before a word is started
-export function complete(ctx: Context, words: string[], partial: string): string[] {
-	const w = walk(words, ctx.commands);
-	if (w.ambiguous) return [];
-	const found = new Set<string>();
-	if (w.consumed === words.length) {
-		for (const c of w.pool) if (c.path.length > w.consumed) found.add(c.path[w.consumed]);
-	}
-	if (w.command && (w.consumed === words.length || w.depth === w.consumed)) {
-		for (const arg of w.command.complete?.(ctx, words.slice(w.depth)) ?? []) found.add(arg);
-	}
-	const typed = partial.toLowerCase();
-	return [...found]
-		.filter((n) => (hinted(n) ? !partial : n.toLowerCase().startsWith(typed)))
-		.sort((a, b) => Number(hinted(a)) - Number(hinted(b)) || a.localeCompare(b));
-}
 
 // the word a line ends on, after its last blank or pipe, as the console of
 // the server reads it

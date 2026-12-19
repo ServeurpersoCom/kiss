@@ -1,7 +1,6 @@
 import type { Command } from '../engine/engine.js';
 import { NEWLINE, shown, titled } from '../lib/config.js';
-import { COME_PREFIX, comment } from '../engine/text.js';
-import { splitLines } from '../engine/parse.js';
+import { COME_PREFIX, COMMENT_PREFIX, comment } from '../engine/text.js';
 
 // whether a text reads as JSON
 function json(text: string): boolean {
@@ -27,7 +26,10 @@ export default {
 		ctx.signal?.throwIfAborted();
 		if (text === null) throw new Error('the user picked no file');
 		if (!json(text)) {
-			const n = splitLines(text).length;
+			const n = text
+				.split(NEWLINE)
+				.map((line) => line.trim())
+				.filter((line) => line && !line.startsWith(COMMENT_PREFIX)).length;
 			if (!n) throw new Error('the file holds no line');
 			const out = await ctx.lines!(text);
 			return [comment(`ran ${n} ${n === 1 ? 'line' : 'lines'} of the file`), out]

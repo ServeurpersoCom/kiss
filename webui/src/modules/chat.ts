@@ -11,16 +11,6 @@ export default {
 		// sent first in every request, none when empty
 		'system-prompt': { kind: 'string', default: '' }
 	},
-	// a model set names an endpoint of the configuration, the model itself
-	// left to the endpoint
-	validate(config) {
-		const value = String(config.get('chat model') ?? '');
-		if (!value) return null;
-		const named = endpoints(config).some((e) => value.startsWith(e.name + MODEL_SEPARATOR));
-		return named
-			? null
-			: `chat model ${value} names no endpoint -> ${SLASH}show models lists every endpoint/model`;
-	},
 	// the model a turn would talk to is served; a page without an endpoint has
 	// no chat to check, and an endpoint that fails is the warning of endpoints
 	async check(config) {

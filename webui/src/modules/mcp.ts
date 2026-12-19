@@ -1,5 +1,4 @@
 import type { Module } from '../engine/engine.js';
-import { rules } from '../lib/remote.js';
 import { aggregate, forget, routed } from '../lib/mcp.js';
 import { display } from '../rendering/display.svelte.js';
 import { tools } from '../lib/tools.js';
@@ -22,9 +21,6 @@ export default {
 		// goes through, reached at proxy/<name> beside its url, with its key and
 		// headers, the url and key of this one waiting until it goes direct
 		proxy: { kind: 'string', named: true, guard: true, of: 'mcp' }
-	},
-	validate(config) {
-		return rules(config, 'mcp');
 	},
 	verify(config, before, source) {
 		return routed('mcp', config, before, source);

@@ -6,7 +6,7 @@ import { cut } from '../lib/conversation.js';
 export default {
 	path: ['title'],
 	roles: ['user', 'llm'],
-	parse(_schema, args) {
+	parse(args) {
 		if (!args.length) throw new Incomplete();
 		const title = args.join(SPACE);
 		if (!title.trim()) throw new Error('a title holds a word at least');

@@ -29,20 +29,6 @@ export default {
 		[TRIGGER]: { kind: 'number', min: 1, integer: true, named: true },
 		[PRESERVE]: { kind: 'number', min: 0, integer: true, named: true }
 	},
-	// every model is one of an endpoint, and none holds a parameter the
-	// protocol of its endpoint never sends
-	validate(config) {
-		const all = endpoints(config);
-		for (const item of config.names('models')) {
-			const endpoint = all.find((e) => item.startsWith(e.name + MODEL_SEPARATOR));
-			if (!endpoint) return `models ${item} names no endpoint -> ${SLASH}no models ${item}`;
-			const { name, drops } = endpoint.protocol;
-			const key = drops.find((k) => config.get(`models ${k}`, item) !== undefined);
-			if (key)
-				return `models ${key} ${item}: ${name} never sends it -> ${SLASH}no models ${key} ${item}`;
-		}
-		return null;
-	},
 	// the models of every endpoint at once, by endpoint
 	async items(ctx) {
 		return Promise.all(

@@ -1,5 +1,15 @@
 import type { Outcome } from '../lib/types.js';
-import type { ConfigReader, Context, Group, Known, Module, Role, Scope, Value } from './engine.js';
+import type {
+	ConfigReader,
+	Context,
+	Group,
+	Known,
+	Module,
+	Role,
+	Schema,
+	Scope,
+	Value
+} from './engine.js';
 import { REFUSE } from './engine.js';
 import {
 	COME_PREFIX,
@@ -13,7 +23,6 @@ import {
 import { FACTORY_FILE, NEWLINE, SITE_CONFIG_URL, SPACE, storeName } from '../lib/config.js';
 import factoryText from '../../client.conf?raw';
 import { commands, modules } from './registry.js';
-import { KeySchema } from './schema.js';
 import { hold } from './keychain.js';
 import {
 	engine,
@@ -59,7 +68,22 @@ const FILE = 'file ';
 // opens, the others being a change the model asks the user to let
 const CONFIRMED = ['copy ', 'erase '];
 
-const schema = new KeySchema(modules);
+// a value that reads back as one word without quotes, a pipe opening a filter
+const BARE_VALUE = /^[^\s"'|][^\s|]*$/;
+
+// how a value writes on a line that reads back
+const schema: Schema = {
+	quote: (value) => (BARE_VALUE.test(value) ? value : JSON.stringify(value))
+};
+
+// the keys that hold a secret, as the modules of the page declare them
+const secret = new Set(
+	modules.flatMap((m) =>
+		Object.entries(m.keys)
+			.filter(([, k]) => k.kind === 'secret')
+			.map(([name]) => `${m.name} ${name}`)
+	)
+);
 const own = commands.filter((c) => OWN.includes(c.path.join(SPACE)));
 
 // what the page declares of its own: every key of its modules, the engine
@@ -126,7 +150,7 @@ function reading(of: () => Snapshot): ConfigReader {
 	return {
 		get(key: string, name?: string): Value | undefined {
 			const value = this.reveal(key, name);
-			return value !== undefined && schema.find(key)?.kind === 'secret' ? REMOVED : value;
+			return value !== undefined && secret.has(key) ? REMOVED : value;
 		},
 		reveal: (key: string, name?: string): Value | undefined =>
 			of().values[stored(key, name)] ?? of().resets[key],
@@ -141,7 +165,7 @@ export const settings: ConfigReader = reading(() => now);
 // keychain filters from every answer of the network
 hold(() =>
 	Object.entries(now.values)
-		.filter(([k]) => schema.find(k.split(SPACE).slice(0, 2).join(SPACE))?.kind === 'secret')
+		.filter(([k]) => secret.has(k.split(SPACE).slice(0, 2).join(SPACE)))
 		.map(([, value]) => value)
 );
 
@@ -206,17 +230,13 @@ function context(role: Role, scope: Scope, title: { value?: string }): Context {
 			title.value = value;
 		}
 	};
-	// the part of a context the modules and the commands of the page read:
-	// the draft, the archive and the commands are the engine's own
-	const reached: Partial<Context> = {
+	return {
 		...scope,
 		conversation,
 		role,
 		running: settings,
 		schema,
 		modules,
-		once: (make) => make(),
-		outside: (_what, ask) => ask(),
 		configs: () => [RUNNING_CONFIG, STARTUP_CONFIG, ...saves()],
 		written: (config) => engine.lines(config),
 		// the lines of a file run as a batch of their own, whole or not at all
@@ -230,7 +250,6 @@ function context(role: Role, scope: Scope, title: { value?: string }): Context {
 			return ran.text === comment('no change') ? '' : ran.text;
 		}
 	};
-	return reached as Context;
 }
 
 // the items a module of the page serves now, a source that fails saying why
@@ -248,7 +267,7 @@ async function said(words: string[], ctx: Context): Promise<Said> {
 		.sort((a, b) => b.path.length - a.path.length)[0];
 	try {
 		const args = words.slice(command.path.length);
-		const text = await command.run(ctx, command.parse?.(schema, args));
+		const text = await command.run(ctx, command.parse?.(args));
 		return { words, ok: true, text };
 	} catch (e) {
 		return { words, ok: false, text: (e as Error).message };

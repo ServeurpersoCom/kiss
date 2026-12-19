@@ -1,6 +1,5 @@
 import type { Module } from '../engine/engine.js';
 import { DEFAULT_PROTOCOL, PROTOCOLS, endpoints, fallback, listModels } from '../lib/api.js';
-import { rules } from '../lib/remote.js';
 import { routed } from '../lib/mcp.js';
 
 export default {
@@ -27,9 +26,6 @@ export default {
 		// goes through, reached at proxy/<name> beside its MCP, with its key and
 		// headers, the url and key of this one waiting until it goes direct
 		proxy: { kind: 'string', named: true, guard: true, of: 'mcp' }
-	},
-	validate(config) {
-		return rules(config, 'endpoints', (name) => fallback(config, name));
 	},
 	verify(config, before, source) {
 		return routed('endpoints', config, before, source);

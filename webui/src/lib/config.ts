@@ -13,11 +13,6 @@ export const storeName = (name: string): string =>
 	`kiss:${location.pathname.replace(/[^/]*$/, '')}:${name}`;
 
 // engine
-export const ARCHIVE_STORAGE_KEY = 'saves';
-export const STARTUP_STORAGE_KEY = 'startup';
-// a name of an item or of a save: a word of its own, typed by the user, as a
-// server writes the name of a tool or of a model among them
-export const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.:/-]*$/;
 // between the endpoint and the model id in the name of a model: prod/qwen3:8b
 export const MODEL_SEPARATOR = '/';
 // a tool name as every model API takes it
@@ -33,10 +28,9 @@ export const SERVED_SEPARATOR = '_';
 const URL_START = /^[a-z][a-z0-9+.-]*:\/\//;
 export const capital = (text: string): string =>
 	URL_START.test(text) ? text : text.charAt(0).toUpperCase() + text.slice(1);
-// what ends a line, what parts two words, and the other blank of a line
+// what ends a line, and what parts two words
 export const NEWLINE = '\n';
 export const SPACE = ' ';
-export const TAB = '\t';
 // what parts two facts on one line of the status
 export const PART_SEPARATOR = ' - ';
 // the CSS layers of the page: what its libraries bring, then its own, which
