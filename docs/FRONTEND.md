@@ -881,10 +881,10 @@ set style sheet input 'form.svelte-composer { max-width: 64rem }'
 ## Site defaults
 
 An optional `client.conf` next to `index.html` gives a site its defaults, for instance the LLM a
-fresh page talks to. It holds `set` lines only, read at every page load, over the factory
-configuration and below every save of the user. The KiSS server serves the one of the directory it
-runs in, else `server/client.conf` it embeds: its backend at the relative URL `mcp`. Anyone who can
-load the page can read it, so a key set there is public.
+fresh page talks to. It holds `set` and `no` lines, read at every page load, over the factory
+configuration and below every save of the user, and shows as what the user set. The KiSS server
+serves the one of the directory it runs in, else `server/client.conf` it embeds: its backend at the
+relative URL `mcp`. Anyone who can load the page can read it, so a key set there is public.
 
 ```
 set endpoints url prod https://example.com/v1
