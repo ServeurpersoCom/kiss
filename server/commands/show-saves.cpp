@@ -1,5 +1,6 @@
 // show-saves.cpp: show saves, every save, oldest first, each by its name and
-// its date; show saves <name>, one save as its file reads now
+// its date; show saves <name>, one save as its file reads now, over what the
+// site of the host sets
 
 #include "engine/archive.h"
 #include "engine/near.h"
@@ -20,7 +21,7 @@ static step_t compile_show_saves(const words_t & args) {
             for (const archive_save & s : saves) {
                 names.push_back(s.name);
             }
-            const words_t lines = layer_lines(saved_layer(choose(words[0], names, "save")), false);
+            const words_t lines = layer_lines(over_factory(saved_layer(choose(words[0], names, "save"))), false);
             return lines.empty() ? comment("every key is at its default") : join(lines, "\n");
         }
         words_t out;

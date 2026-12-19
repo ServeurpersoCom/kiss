@@ -504,7 +504,8 @@ __attribute__((export_name("engine_keys"))) int engine_keys(const char * text, s
     });
 }
 
-// the lines that set a configuration, its secrets as they are: the
+// the lines that set a configuration as it runs, over the factory
+// configuration, those of the site among them, its secrets as they are: the
 // running-config, the startup-config or a save by its name, what the page
 // offers as a file
 __attribute__((export_name("engine_lines"))) int engine_lines(const char * text, size_t size) {
@@ -512,7 +513,7 @@ __attribute__((export_name("engine_lines"))) int engine_lines(const char * text,
         const layer l = name == RUNNING_CONFIG ? engine_running() :
                         name == STARTUP_CONFIG ? startup_layer() :
                                                  saved_layer(name);
-        return join(layer_lines(l, true), "\n");
+        return join(layer_lines(over_factory(l), true), "\n");
     });
 }
 

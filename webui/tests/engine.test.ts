@@ -1605,8 +1605,13 @@ describe('a page', () => {
 		expect(next.settings.get('chat system-prompt')).toBe('blue');
 		expect(next.settings.get('display tool-calls')).toBe('open');
 		expect((await next.run('show startup-config', 'user')).text).toBe(
-			'set chat system-prompt blue'
+			'set chat system-prompt blue\nset display tool-calls open'
 		);
+		const { engine } = await import('../src/lib/shared.js');
+		expect(engine.lines('startup-config')).toEqual([
+			'set chat system-prompt blue',
+			'set display tool-calls open'
+		]);
 		expect((await next.run('show diff start run', 'user')).text).toBe('! no difference');
 		await next.run('copy b startup-config', 'user');
 		expect((await page()).settings.get('chat system-prompt')).toBe('green');
@@ -1616,7 +1621,7 @@ describe('a page', () => {
 		const bare = await page('set display tool-calls open');
 		expect(bare.settings.get('chat system-prompt')).toBe('');
 		expect((await bare.run('show startup-config', 'user')).text).toBe(
-			'! every key is at its default'
+			'set display tool-calls open'
 		);
 		expect((await (await page()).run('show startup-config', 'user')).text).toBe(
 			'! every key is at its default'
