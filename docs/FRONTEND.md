@@ -104,17 +104,19 @@ endpoint and to MCP servers straight from the browser; the KiSS server of `serve
 webui/client.conf       the factory configuration the page bundles
 webui/src/main.ts       the start: site configuration, startup-config, conversations, page
 webui/src/prompts.json  what a model reads of the page: its tools, its notes
-webui/src/engine/       the CLI: text, parse, filter, near, schema, values, registry, archive, run,
-                        complete, and the keychain with its seal
-webui/src/commands/     one file per command, registered by existing
-webui/src/modules/      one file per module: its keys, rules, checks, how it applies to the page
+webui/src/engine/       host.ts, the page as it hosts the engine of the server; the registry of
+                        what the page declares, its words, and the keychain with its seal
+webui/src/commands/     one file per command the page runs itself, registered by existing
+webui/src/modules/      one file per module: its keys, its checks, how it applies to the page
 webui/src/tools/        one file per tool, registered by existing: config, the CLI as the model
                         calls it
 webui/src/lib/          the page side: agent, api, mcp, form, state, sync, conversation, db, and
                         shared.ts, the calls of the C++ the page shares with the server
-webui/shared/           shared.cpp, that C++ as the page calls it: the protocols an endpoint
-                        speaks and the compaction of a history, the very sources of server/
-                        compiled to WebAssembly into shared.wasm, which the page inlines
+webui/shared/           shared.cpp, that C++ as the page calls it: the engine of the CLI, the
+                        protocols an endpoint speaks and the compaction of a history, the very
+                        sources of server/ compiled to WebAssembly into shared.wasm, which the
+                        page inlines; host.cpp, what the engine reaches of a server through
+                        files, given by the page instead
 webui/src/rendering/    how the page shows what it holds: App.svelte, components/, thread,
                         message, round, ask, dialog, composer, sidebar, fit.ts, a field as tall
                         as its lines, markdown/, the remark and rehype stack and its incremental
@@ -125,12 +127,36 @@ webui/tests/            the laws, under vitest and happy-dom
 ```
 
 A file in `commands/`, `modules/` or `tools/` registers itself by existing, as one in
-`rendering/commands/` or `rendering/modules/` does, in the same configuration. A command imports the
-engine, `lib/types.ts` and `lib/config.ts` only and reaches everything else through its `Context`; a
-module or a tool is where the configuration meets the page, it imports what it drives in `lib/`. A
-plugin declared wrong or twice stops the page at load, never later.
+`rendering/commands/` or `rendering/modules/` does, in the same configuration. A command of the page
+imports `lib/types.ts`, `lib/config.ts` and the words of the engine only and reaches everything else
+through its `Context`; a module or a tool is where the configuration meets the page, it imports what
+it drives in `lib/`. A plugin declared wrong or twice stops the page at load, never later.
 
 ## The engine
+
+The page runs the engine of the server: the grammar, the batch, the layers, the rules, the commands
+of a configuration and the modules both have, `chat`, `endpoints`, `mcp`, `models` and `tools`, are
+the files of `server/`, compiled into the WebAssembly the page loads, as `BACKEND.md` describes
+them. Nothing of it is written twice.
+
+`engine/host.ts` hosts it. As the page loads, it declares to the engine what the page alone has, as
+data: the keys of its modules, `display`, `style`, and those it adds to the modules it shares, the
+`proxy` of an endpoint or of an MCP server, the `preview-argument` of a tool; and the commands it
+runs itself, `title`, `show title`, `show css`, `show version`, `attach`, `detach`, `export`,
+`import`. The engine reads them as its own.
+
+A batch is a loop of attempts. Each runs whole inside the engine, which never waits: when it needs
+something of the page it stops, applies nothing, and names it; the page answers, and the batch runs
+again from its first line. The page answers four things: the items a module serves, the models of
+an endpoint, the tools of a server, asked of the network for the configuration the engine names;
+what one of its own commands says; what it finds of a module it verifies before a change applies,
+the routes of a proxy; and what the user answers, every change the model opens on one card, a
+secret in its masked field, an erase or a copy by its own yes. Once a batch holds, the page stores
+the configurations it wrote, applies the modules whose keys changed, and gives the conversation its
+title. No batch holds the configuration while it waits, so another runs meanwhile.
+
+The configurations are kept in the browser as the engine writes them, their lines, under one key,
+`configs`: the startup-config and every save, by name.
 
 ### Values
 
@@ -142,29 +168,27 @@ value again, as IOS goes back to the default; a key the session sets nothing for
 or the factory configuration holds is taken back by a line of its own, `no tools use config`, as IOS
 keeps `no ip http server`: its reset value applies, and an item whose every key is taken back goes.
 `client.conf` takes back what the factory configuration holds the same way. A save keeps the session
-layer only, its `no` lines included, and so does the startup-config. A
+layer only, its `no` lines included, and so does the startup-config; `show startup-config`,
+`show saves <name>` and `show running-config` print those lines, not what the layers below give. A
 key is two fixed words, a module then a key; a key of a collection takes the item name next, and the
 value always comes last. Its kind is `string`, `number`, `enum`, `url`, `secret` or `css`, a value
-of the CSS property it names, checked by the schema before anything runs.
+of the CSS property it names, which the engine asks the browser to check as the line reads.
 
 ### A batch
 
-One batch runs at a time, whoever sends it: the user or the model.
+1. Every line compiles before the first one runs: the command resolves, whether it runs alone is
+   checked, its arguments parse, its filter compiles.
+2. The lines run in order on a draft, a copy of the running configuration; a command of the page
+   runs there too, a title it takes waiting for the batch to hold.
+3. What the user is to answer stops the batch once every line ran, before the rules.
+4. The rules of every module hold on the draft, then the page verifies the modules it verifies.
+5. The draft replaces the running configuration, the modules whose keys changed apply to the page,
+   and the batch answers with its output, then its change, `-` then `+`: every register the session
+   layer moves, read through the layers before and after, a register of an item existing while a
+   layer names the item.
 
-1. Every line compiles before the first one runs: the command resolves, its rights and whether it
-   runs alone are checked, its arguments parse against the schema, its filter compiles.
-2. The lines run in order on a draft: a copy of the running configuration and of the title of the
-   conversation the batch was sent in.
-3. The rules of every module hold on the draft.
-4. For the model, the firewall reads the resolved change and asks the user when it must.
-5. The draft replaces the running configuration and the title, the modules whose keys changed
-   apply to the page, and the batch answers with its output, then its change, `-` then `+`: every
-   register the session layer moves, read through the layers before and after, a register of an
-   item existing while a layer names the item or its module lists it, so a line shown holds before
-   or after the batch.
-
-A failure at any step applies nothing. A batch of a stopped turn neither starts, nor runs another
-line, nor replaces anything.
+A failure at any step applies nothing. A batch of a stopped turn neither starts, nor asks, nor
+stores anything.
 
 ### Words
 
@@ -181,8 +205,8 @@ command could never be told from it, so the registry refuses it.
 
 Every word completes, on Tab or by a click on the words under the composer: the words above, the
 items set and those the modules know (the models of every endpoint, the tools of every server),
-listed again each time a line opens on the CLI, the filters after a pipe, the title of the
-conversation, and for a value its current one, a secret aside, and the items of the module it
+listed again each time a line opens on the CLI, the filters after a pipe, and for a value its
+current one, a secret aside, and the items of the module it
 names: `set chat model hf/` offers every model of `hf`.
 
 ### The firewall
@@ -191,11 +215,11 @@ The model changes the page itself, so the engine guards the effect of its batche
 words. Between the rules and the commit, the resolved change of a batch of the model is read key by
 key:
 
-- a guarded url, of an endpoint or an MCP server, asks when it takes a value: the page would
-  send there the conversation, or the arguments of a call; one the startup-config holds for that
-  item does not ask, the user having let it already, as the server does;
-- a guarded enum asks when it moves toward its more open values: `tools use` goes `off`,
-  `consent`, `on`, so closing never asks.
+- a url, of an endpoint or an MCP server, asks when it takes a value: the page would send there
+  the conversation, or the arguments of a call; one the running configuration or the startup-config
+  already holds for that item does not ask, the user having let it already;
+- a guarded register asks when it opens: `tools use` moved toward its more open values, `off`,
+  `consent`, `on`, so closing never asks, and a `proxy` given a value.
 
 The question shows the lines and takes once or refuse: nothing turns it off, and an answer covers
 its batch only, so none given once leaves a way out open. Since `set`, `no`, `erase` and `copy` all
@@ -208,16 +232,16 @@ The secrets of an item go with it to a url the user lets the model give it: the 
 a url born in one batch go together, in either order, the url asking the user, who refuses both at
 once.
 
-What loses data asks too, once the user confirms it, whoever asks for an erase and the model for a
-copy to the startup-config or a save: nothing is left that the user alone may do.
+What loses data asks too: an erase asks whoever sends it, the user too, and a copy to the
+startup-config or a save asks when the model sends it. Nothing is left that the user alone may do.
 
 The page loads its images, fonts, media and styles from itself only, a Content-Security-Policy in
 `index.html` saying so, which lets it compile the WebAssembly it carries; requests go anywhere, to
 the endpoints and the MCP servers the configuration names. So neither an image in a reply nor a
 `url()` in a style sheet ever carries anything out of the page.
 
-A `set` line that leaves out the value of a secret asks the user for it in a masked field; the value
-goes to the draft and never enters the conversation, and the output says
+A `set` line that leaves out the value of a secret asks the user for it in a masked field, whoever
+wrote the line; the value goes to the draft and never enters the conversation, and the output says
 `! the user typed mcp key sandbox`. The model writes no value of a secret: its line is refused, the
 value having crossed its context already, and the answer names the line that asks, as the server
 does. A line that writes the value of a secret is kept with it removed,
@@ -312,8 +336,9 @@ Each one is held by a test in `tests/`, and each guarantee checked by mutation.
 - Nothing reaches the network before it passes the firewall: a batch writes a draft, and what lists
   models or tools reads the configuration as it applies, so a show after a set in the same batch
   reads what was there before.
-- One batch runs at a time, whoever sends it. Once a turn is stopped, a batch of the model neither
-  starts, nor runs another line, nor replaces anything.
+- A batch never holds the configuration while it waits: an attempt runs whole inside the engine, and
+  another batch runs meanwhile. Once a turn is stopped, a batch of the model neither starts, nor
+  asks, nor stores anything.
 - A request holds at most one system message, first, as every template takes it: the system prompt
   alone, the same from round to round.
 - The line under a turn and what the turn spent measure the system alone: the time the user takes on
@@ -330,11 +355,12 @@ Each one is held by a test in `tests/`, and each guarantee checked by mutation.
   holds, as a `no` line of its own that a save keeps and the start reads back, a `no` that nothing
   below holds anymore left out; `erase running-config` drops what the session sets, its `no` lines
   too, a copy to `running-config` puts back the configuration it names.
-- Every configuration shows as it runs, over `client.conf`, the keys no module declares anymore left
-  out: `show`, `show diff` and `export` alike, while a save keeps what the session sets only, so a
-  `client.conf` changed reaches every save. `show running-config` lists what the session and the
-  site set over the factory, `show running-config all` every key of every module as `show <module>`
-  lists it.
+- A configuration kept shows the lines it keeps, what the session set, a line no key takes anymore
+  left out as it is read: `show startup-config`, `show saves <name>` and `export` alike, so a
+  `client.conf` changed reaches every save without being written in it. `show diff` compares two of
+  them through the layers below, a reset value that goes shown too. `show running-config` lists what
+  the session sets, `show running-config all` every key of every module as `show <module>` lists it,
+  the modules in the order of their names.
 - A line kept in the conversation never holds a secret, not even a line that does not read.
 - The keychain of the page is the one reader of the value of a key beside the engine that holds it:
   a module reads a secret `<removed>`, and the key goes out at one place, the header its
@@ -380,7 +406,7 @@ Each one is held by a test in `tests/`, and each guarantee checked by mutation.
 - `client.conf`, then the startup-config, enter as IOS boots: a line the parser refuses stays out,
   then the rest goes block by block, an item with all its keys, a block a rule refuses staying out
   and tried again once others entered; the console tells each one, `startup-config: endpoints u:
-  endpoints: endpoints u has the url of endpoints s`, and the page starts on the rest, so the
+  endpoints: endpoints url u is not set`, and the page starts on the rest, so the
   running configuration always holds the rules. The factory configuration holds them too, or the
   page does not start.
 - The page starts with the startup-config over `client.conf`: a copy to `startup-config` writes it
@@ -397,7 +423,7 @@ Each one is held by a test in `tests/`, and each guarantee checked by mutation.
 - A save or the startup-config drops what no key takes anymore, a key or an item of a key that takes
   known items only, `display rendering`, or a value its key no longer takes, at boot, in a copy and
   wherever it shows, and a copy says so; a line naming one fails.
-- A model list answers within its timeout, its body included, so no endpoint holds the queue; every
+- A model list answers within its timeout, its body included, so no endpoint holds a batch; every
   endpoint lists at once, one that fails beside the others.
 - A copy from `running-config` warns when no model answers the chat: `chat model` empty with more
   than one endpoint, or naming a model its endpoint does not serve; an endpoint that fails warns
@@ -451,7 +477,8 @@ period. What was typed stands in double quotes, what KiSS names stands bare. An 
 ! no line matches
 ```
 
-A fix follows an arrow: `no endpoint yet -> /set endpoints url <name> <url>`.
+A fix follows an arrow: `no endpoint yet -> /set endpoints url <name> <url>`; a fix the engine
+writes comes as the server writes it, a line of the CLI without the slash of the composer.
 
 ## Consent
 
@@ -461,19 +488,18 @@ what Always gives, `Always turns echo on`. A secret takes a masked field with OK
 export Save or Cancel, an import Choose file or Cancel, an erase or a copy OK or Cancel; Enter and
 Escape answer too, never alone. A question shows in the conversation that asks it, one at a time in
 the order they come there, and the dot of that conversation in the sidebar blinks while it waits. A
-batch that asks leaves the queue of the CLI while the user thinks, nothing applied, so the other
-conversations and the commands of the user run meanwhile; it then runs again from its first line
-with the answer, on the configuration as it stands then. A batch that needs the network, the models
-an endpoint lists, the tools or the routes of a server, the checks of a save, leaves the queue the
-same way while the network answers, so no batch holds the configuration meanwhile; what the network
-answered of a configuration another batch replaced since is asked again. What a question is about is
-figured once: an export saves the very file it offered, an erase removes the conversations its
-question named and none that came since. The Stop of a conversation answers no to its own questions.
-While a question stands the style tokens and sheets hold off, so nothing restyles, hides or covers
-the card. Monospace is for what a machine wrote: the calls of tools and their outputs, the commands
-of the CLI and their outputs, the lines and the arguments a card shows, code, and a block rendered
-plain, so a `-` and a `+` line up; the heads of the cards and of the commands, the answers and the
-error of a turn read in the font of the page.
+batch that asks stops while the user thinks, nothing applied, so the other conversations and the
+commands of the user run meanwhile; it then runs again from its first line with the answer, on the
+configuration as it stands then. A batch that needs the network, the models an endpoint lists, the
+tools or the routes of a server, stops the same way while the network answers, so no batch holds the
+configuration meanwhile; the network is asked of the configuration the batch names, the draft of the
+user or the one that runs for the model, and each batch asks it again. An erase removes the
+conversations its question named and none that came since. The Stop of a conversation answers no to
+its own questions. While a question stands the style tokens and sheets hold off, so nothing
+restyles, hides or covers the card. Monospace is for what a machine wrote: the calls of tools and
+their outputs, the commands of the CLI and their outputs, the lines and the arguments a card shows,
+code, and a block rendered plain, so a `-` and a `+` line up; the heads of the cards and of the
+commands, the answers and the error of a turn read in the font of the page.
 
 ```
 ! each call asks, until always
