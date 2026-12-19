@@ -68,7 +68,9 @@ describe('the engine of the server, hosted by the page', () => {
 			},
 			{ name: 'mcp', keys: [{ name: 'proxy', kind: 'string' as const, named: true, guard: true }] }
 		];
-		vi.stubGlobal('CSS', { supports: (property: string, value: string) => property === 'color' && value !== '12px' });
+		vi.stubGlobal('CSS', {
+			supports: (property: string, value: string) => property === 'color' && value !== '12px'
+		});
 		engine.boot('', '', 'test', nothing, modules);
 		const run = (lines: string) => engine.attempt(lines, 'admin', nothing);
 		expect(run('set style accent blue')).toMatchObject({
@@ -84,20 +86,24 @@ describe('the engine of the server, hosted by the page', () => {
 	});
 
 	it('waits for the commands the page runs itself, then prints what they said or fails on it', () => {
-		const commands = [{ path: ['show', 'title'] }, { path: ['attach'], alone: true, reserved: 'user' }];
+		const commands = [
+			{ path: ['show', 'title'] },
+			{ path: ['attach'], alone: true, reserved: 'user' }
+		];
 		engine.boot('', '', 'test', nothing, [], commands);
 		const run = (lines: string, role: 'admin' | 'mcp', said: Said[] = []) =>
 			engine.attempt(lines, role, nothing, {}, {}, '', said);
 		const lines = 'set chat system-prompt blue\nshow title | include one';
 		const waiting = run(lines, 'admin');
 		expect(waiting).toMatchObject({ calls: [['show', 'title']], changed: [] });
-		expect(run(lines, 'admin', [{ words: ['show', 'title'], ok: true, text: 'title one\n! two' }]).text).toBe(
-			'title one\n- set chat system-prompt ""\n+ set chat system-prompt blue'
-		);
+		expect(
+			run(lines, 'admin', [{ words: ['show', 'title'], ok: true, text: 'title one\n! two' }]).text
+		).toBe('title one\n- set chat system-prompt ""\n+ set chat system-prompt blue');
 		engine.attempt('no chat system-prompt', 'admin', nothing);
-		expect(run(lines, 'admin', [{ words: ['show', 'title'], ok: false, text: 'no conversation here' }]).text).toBe(
-			'% line 2: no conversation here\n% nothing applied'
-		);
+		expect(
+			run(lines, 'admin', [{ words: ['show', 'title'], ok: false, text: 'no conversation here' }])
+				.text
+		).toBe('% line 2: no conversation here\n% nothing applied');
 		expect(run('attach', 'mcp').text).toBe('% attach is reserved to the user');
 		expect(run('set chat system-prompt x\nattach', 'admin').text).toBe(
 			'% line 2: attach runs alone, on a line of its own\n% nothing applied'
