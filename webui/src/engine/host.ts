@@ -1,7 +1,14 @@
 import type { Outcome } from '../lib/types.js';
 import type { ConfigReader, Context, Group, Known, Module, Role, Scope, Value } from './engine.js';
 import { REFUSE } from './engine.js';
-import { COME_PREFIX, ERROR_PREFIX, GONE_PREFIX, REMOVED, comment } from './text.js';
+import {
+	COME_PREFIX,
+	ERROR_PREFIX,
+	GONE_PREFIX,
+	REMOVED,
+	RUNNING_CONFIG,
+	comment
+} from './text.js';
 import { FACTORY_FILE, NEWLINE, SPACE, storeName } from '../lib/config.js';
 import factoryText from '../../client.conf?raw';
 import { commands, modules } from './registry.js';
@@ -174,6 +181,14 @@ async function said(words: string[], ctx: Context): Promise<Said> {
 	}
 }
 
+// what the checks of the modules find in the running configuration
+async function checks(): Promise<string[]> {
+	const found = await Promise.all(
+		modules.map((m) => (m.check ? m.check(settings).catch((e: Error) => e.message) : null))
+	);
+	return found.filter((f) => f !== null);
+}
+
 const failed = (why: string): Outcome => ({ ok: false, text: ERROR_PREFIX + why });
 
 // what the user answers the questions of a batch, typed by their key: every
@@ -280,6 +295,13 @@ export async function run(text: string, role: Role, scope: Scope = {}): Promise<
 		// a batch that changed a title alone changed something
 		if (attempt.ok && titled && attempt.text === comment('no change')) lines.pop();
 		if (attempt.ok) {
+			// a copy of the running configuration tells what the checks of the
+			// modules find in it, as a copy of a save keeps what was checked when
+			// it was made; a batch stopped meanwhile keeps nothing
+			if (attempt.text.startsWith(comment(`copied ${RUNNING_CONFIG} `))) {
+				lines.push(...(await checks()).map(comment));
+				scope.signal?.throwIfAborted();
+			}
 			try {
 				await kept(attempt, scope);
 			} catch (e) {
