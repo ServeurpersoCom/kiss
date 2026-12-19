@@ -318,8 +318,8 @@ __attribute__((export_name("engine_boot"))) int engine_boot(const char * text, s
     });
 }
 
-// one attempt of a batch, as engine_attempt takes it: its lines, who sends
-// them, admin or mcp, what the user typed, the conversation it runs in, what
+// one attempt of a batch, as engine_attempt takes it: whether it is the first
+// of its batch, its lines, who sends them, admin or mcp, what the user typed, the conversation it runs in, what
 // the sources of the modules it waited for answered, and what the page keeps;
 // what the commands the page runs itself said of their words; answers what
 // the batch says, the questions it asks the user, the modules whose sources
@@ -331,6 +331,11 @@ __attribute__((export_name("engine_attempt"))) int engine_attempt_call(const cha
         const json_doc doc = json_read(input);
         yyjson_val *   v   = yyjson_doc_get_root(doc.get());
         given(v);
+        // a batch starts on no answer of the sources: what they answered another
+        // batch may no longer hold
+        if (yyjson_is_true(yyjson_obj_get(v, "first"))) {
+            g_answers.groups.clear();
+        }
         engine_typed typed;
         size_t       i, n, j, m;
         yyjson_val * key;

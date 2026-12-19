@@ -276,9 +276,20 @@ export const engine = {
 		answers: Record<string, Group[]> = {},
 		conversation = '',
 		hosted: Said[] = [],
-		verified: { module: string; text: string }[] = []
+		verified: { module: string; text: string }[] = [],
+		first = true
 	): Attempt {
-		const input = { lines, role, typed, answers, conversation, hosted, verified, ...given };
+		const input = {
+			lines,
+			role,
+			typed,
+			answers,
+			conversation,
+			hosted,
+			verified,
+			first,
+			...given
+		};
 		return JSON.parse(call(core.engine_attempt, JSON.stringify(input)));
 	},
 	// the running configuration as it is now: the value in force of every key,

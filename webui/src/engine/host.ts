@@ -303,6 +303,7 @@ export async function run(text: string, role: Role, scope: Scope = {}): Promise<
 	const ctx = context(role, scope, title);
 	let answers: Record<string, Served[]> = {};
 	let found: { module: string; text: string }[] = [];
+	let first = true;
 	// the conversations as the batch found them: what a question named is what
 	// its yes acts on, whatever came since
 	const { conversations } = given(scope);
@@ -316,8 +317,10 @@ export async function run(text: string, role: Role, scope: Scope = {}): Promise<
 			answers,
 			scope.conversation?.id ?? '',
 			says,
-			found
+			found,
+			first
 		);
+		first = false;
 		answers = {};
 		found = [];
 		if (attempt.verifies.length) {

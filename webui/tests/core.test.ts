@@ -183,7 +183,7 @@ describe('the engine of the server, hosted by the page', () => {
 			{ key: 'tools use echo', to: '', yes: true, along: [], question: 'set tools use echo on' }
 		]);
 		const typed = { 'tools use echo': 'true' };
-		expect(engine.attempt('set tools use echo on', 'mcp', nothing, typed).text).toBe(
+		expect(engine.attempt('set tools use echo on', 'mcp', nothing, typed, tools).text).toBe(
 			'+ set tools use echo on'
 		);
 	});
