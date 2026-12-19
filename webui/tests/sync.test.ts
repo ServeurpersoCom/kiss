@@ -347,6 +347,20 @@ describe('the conversations of a KiSS server', () => {
 		await vi.waitFor(() => expect(app.asks).toEqual([]));
 	});
 
+	it('send every line of the CLI to the server but attach and detach, which the page runs itself, typed short too', async () => {
+		const s = server();
+		app.conversations = [];
+		follow(config(true));
+		expect(attached()).toBe(true);
+		const { send } = await import('../src/lib/state.svelte.js');
+		const commands = () => s.sent.filter((r) => r.url.endsWith('/conversations/command'));
+		await send('/show version');
+		expect(commands()).toHaveLength(1);
+		await send('/det');
+		expect(attached()).toBe(false);
+		expect(commands()).toHaveLength(1);
+	});
+
 	it('stay detached once detach ran, the backend there or not, until attach runs', async () => {
 		const s = server();
 		app.conversations = [];
