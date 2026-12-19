@@ -119,8 +119,8 @@ bool engine_register(engine_module (*make)());
 
 // what a host declares of its own once it runs, a page its display and its
 // style: a module the engine did not have, or more keys for one it has, a key
-// of the same name giving way; engine_undeclare takes back all a host
-// declared, so it declares again from the start
+// the engine has itself staying as it is; engine_undeclare takes back all a
+// host declared, so it declares again from the start
 void engine_declare(const engine_module & m);
 void engine_undeclare();
 

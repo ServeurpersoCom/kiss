@@ -1,0 +1,291 @@
+import type { Outcome } from '../lib/types.js';
+import type { ConfigReader, Context, Group, Module, Role, Scope, Value } from './engine.js';
+import { REFUSE } from './engine.js';
+import { COME_PREFIX, ERROR_PREFIX, GONE_PREFIX, REMOVED, comment } from './text.js';
+import { FACTORY_FILE, NEWLINE, SPACE, storeName } from '../lib/config.js';
+import factoryText from '../../client.conf?raw';
+import { commands, modules } from './registry.js';
+import { KeySchema } from './schema.js';
+import {
+	engine,
+	type Ask,
+	type Attempt,
+	type Declaration,
+	type Group as Served,
+	type Given,
+	type Hosted,
+	type Kept,
+	type Said
+} from '../lib/shared.js';
+
+// the engine of the server as the page hosts it: the page declares what it
+// alone has, its modules and the commands it runs itself, keeps the
+// configurations in the browser, and drives a batch one attempt at a time,
+// answering between two of them what the batch waits for: the items its
+// modules serve, what its own commands say, what the user answers
+
+// how the engine names who sends a batch: the user as its administrator, the
+// model as an MCP client, whose lines a model may write
+const SENDER = { user: 'admin', llm: 'mcp' } as const;
+// where the browser keeps the configurations, the startup-config and the saves
+const FOLDER_STORAGE_KEY = 'configs';
+// the commands the page runs itself, the others being those of the engine
+const OWN = ['title', 'show title', 'show css', 'attach', 'detach'];
+// the questions a command asks before it writes or erases, by how their key
+// opens, the others being a change the model asks the user to let
+const CONFIRMED = ['copy ', 'erase '];
+
+const schema = new KeySchema(modules);
+const own = commands.filter((c) => OWN.includes(c.path.join(SPACE)));
+
+// what the page declares of its own: every key of its modules, the engine
+// keeping its own for those it has, and whether the page serves their items
+const declared: Declaration[] = modules.map((m) => ({
+	name: m.name,
+	sourced: Boolean(m.items),
+	keys: Object.entries(m.keys).map(([name, k]) => ({
+		name,
+		kind: k.kind,
+		values: k.values,
+		default: k.default,
+		named: k.named,
+		guard: k.guard,
+		integer: k.integer,
+		of: k.of,
+		min: k.min,
+		max: k.max,
+		property: k.property
+	}))
+}));
+const hosted: Hosted[] = own.map((c) => ({
+	path: [...c.path],
+	alone: c.alone,
+	reserved: c.roles.includes('llm') ? undefined : c.roles.join(' and ')
+}));
+
+// the configurations the browser keeps, by name
+function folder(): Record<string, Kept> {
+	try {
+		return JSON.parse(localStorage.getItem(storeName(FOLDER_STORAGE_KEY)) ?? '{}');
+	} catch {
+		return {};
+	}
+}
+
+// what the page gives the engine with a call
+function given(scope: Scope): Given {
+	const conversations = (scope.conversations?.list() ?? []).map((c) => ({
+		id: c.id,
+		title: c.title,
+		updated: c.updated,
+		pinned: Boolean(c.pinned)
+	}));
+	return { kept: folder(), conversations };
+}
+
+// the running configuration as the engine holds it now
+let now = { values: {} as Record<string, string>, names: {} as Record<string, string[]> };
+
+const stored = (key: string, name?: string) => (name === undefined ? key : `${key} ${name}`);
+
+// the running configuration, read only, for the rest of the page
+export const settings: ConfigReader = {
+	get(key: string, name?: string): Value | undefined {
+		const value = now.values[stored(key, name)];
+		return value !== undefined && schema.find(key)?.kind === 'secret' ? REMOVED : value;
+	},
+	reveal: (key: string, name?: string): Value | undefined => now.values[stored(key, name)],
+	names: (module: string): string[] => now.names[module] ?? []
+};
+
+// the modules of the page mirror the running configuration, those named, into
+// the page
+function apply(names: readonly string[]): void {
+	now = engine.values();
+	for (const m of modules) if (names.includes(m.name)) m.apply?.(settings);
+}
+
+// the engine starts on what the page declares, its factory configuration,
+// the configuration of its site and the startup-config the browser keeps; a
+// line the factory configuration refuses stops the page at once; returns each
+// line and block of the two others that stays out and why
+export function start(site: string): string[] {
+	let skipped: string[];
+	try {
+		skipped = engine.boot(factoryText, site, __KISS_VERSION__, given({}), declared, hosted);
+	} catch (e) {
+		throw new Error([FACTORY_FILE, (e as Error).message].join(NEWLINE));
+	}
+	apply(modules.map((m) => m.name));
+	return skipped;
+}
+
+// what a batch reaches of the page beyond the engine, for the modules and the
+// commands of the page
+function context(role: Role, scope: Scope, title: { value?: string }): Context {
+	const conversation = scope.conversation && {
+		id: scope.conversation.id,
+		get title() {
+			return title.value ?? scope.conversation!.title;
+		},
+		set title(value: string) {
+			title.value = value;
+		}
+	};
+	// the part of a context the modules and the commands of the page read:
+	// the draft, the archive and the commands are the engine's own
+	const reached: Partial<Context> = {
+		...scope,
+		conversation,
+		role,
+		running: settings,
+		schema,
+		modules,
+		once: (make) => make()
+	};
+	return reached as Context;
+}
+
+// the items a module of the page serves now, a source that fails saying why
+async function items(module: Module, ctx: Context): Promise<Served[]> {
+	const groups = await module.items!(ctx).catch((e: Error): Group[] => [
+		{ group: module.name, names: [], error: e.message }
+	]);
+	return groups.map((g) => ({ group: g.group, names: g.names, error: g.error ?? '' }));
+}
+
+// what a command of the page says of its words, or why it refuses them
+async function said(words: string[], ctx: Context): Promise<Said> {
+	const command = own
+		.filter((c) => c.path.every((w, i) => words[i] === w))
+		.sort((a, b) => b.path.length - a.path.length)[0];
+	try {
+		const args = words.slice(command.path.length);
+		const text = await command.run(ctx, command.parse?.(schema, args));
+		return { words, ok: true, text };
+	} catch (e) {
+		return { words, ok: false, text: (e as Error).message };
+	}
+}
+
+const failed = (why: string): Outcome => ({ ok: false, text: ERROR_PREFIX + why });
+
+// what the user answers the questions of a batch, typed by their key: every
+// change the model asks goes on one card, once or refuse, a command that
+// writes or erases asks its own yes, a secret is typed in its masked field;
+// returns why the batch stops, when it does
+async function asked(
+	asks: Ask[],
+	typed: Record<string, string>,
+	scope: Scope
+): Promise<Outcome | null> {
+	const confirmed = (a: Ask) => CONFIRMED.some((head) => a.key.startsWith(head));
+	const change = asks.filter((a) => a.yes && !confirmed(a));
+	if (change.length) {
+		if (!scope.grant) return failed('nobody is here to agree to the change');
+		const lines = change.flatMap((a) =>
+			a.question
+				? [COME_PREFIX + a.question]
+				: [
+						`${COME_PREFIX}set ${a.key} ${a.to}`,
+						...a.along.map((s) => comment(`${s} goes with it`))
+					]
+		);
+		if ((await scope.grant({ kind: 'change', lines })) === REFUSE)
+			return failed('the user refused the change');
+		for (const a of change) typed[a.key] = 'true';
+	}
+	for (const a of asks.filter((x) => x.yes && confirmed(x))) {
+		if (!scope.confirm) return failed(`nobody is here to confirm the ${a.key.split(SPACE)[0]}`);
+		const question = a.question[0].toUpperCase() + a.question.slice(1) + '?';
+		if (!(await scope.confirm(question)))
+			return failed(`the user ${a.key.startsWith('copy') ? 'copied' : 'erased'} nothing`);
+		typed[a.key] = 'true';
+	}
+	for (const a of asks.filter((x) => !x.yes)) {
+		if (!scope.secret) return failed(`nobody is here to give ${a.key}`);
+		const value = await scope.secret(a.key);
+		if (value === null) return failed(`${a.key} misses its value`);
+		typed[a.key] = value;
+	}
+	return null;
+}
+
+// the browser keeps what a batch wrote and drops what it erased, and the
+// conversations it forgot go
+async function kept(attempt: Attempt, scope: Scope): Promise<void> {
+	const all = folder();
+	for (const [name, text] of Object.entries(attempt.written))
+		all[name] = { text, date: Date.now() };
+	for (const name of attempt.erased) delete all[name];
+	if (Object.keys(attempt.written).length || attempt.erased.length) {
+		try {
+			localStorage.setItem(storeName(FOLDER_STORAGE_KEY), JSON.stringify(all));
+		} catch {
+			throw new Error('the browser refuses to store the configurations');
+		}
+	}
+	if (attempt.forgotten.length) await scope.conversations?.remove(attempt.forgotten);
+}
+
+// one batch: every attempt runs whole inside the engine, and between two of
+// them the page answers what the batch waits for, the items of a module, a
+// command of the page, the user; once nothing is left to answer, the batch
+// held or failed, and the page stores and applies what it left
+export async function run(text: string, role: Role, scope: Scope = {}): Promise<Outcome> {
+	const typed: Record<string, string> = {};
+	const says: Said[] = [];
+	const title: { value?: string } = {};
+	const ctx = context(role, scope, title);
+	let answers: Record<string, Served[]> = {};
+	for (;;) {
+		scope.signal?.throwIfAborted();
+		const attempt = engine.attempt(
+			text,
+			SENDER[role],
+			given(scope),
+			typed,
+			answers,
+			scope.conversation?.id ?? '',
+			says
+		);
+		answers = {};
+		if (attempt.wants.length || attempt.calls.length) {
+			for (const name of attempt.wants) {
+				answers[name] = await items(
+					modules.find((m) => m.name === name)!,
+					ctx
+				);
+			}
+			for (const words of attempt.calls) says.push(await said(words, ctx));
+			continue;
+		}
+		if (attempt.asks.length) {
+			const stopped = await asked(attempt.asks, typed, scope);
+			if (stopped) return stopped;
+			continue;
+		}
+		const lines = attempt.text ? [attempt.text] : [];
+		if (attempt.ok) {
+			await kept(attempt, scope);
+			apply(attempt.changed);
+			const before = scope.conversation?.title;
+			if (scope.conversation && title.value !== undefined && title.value !== before) {
+				if (before) lines.push(`${GONE_PREFIX}title ${schema.quote(before)}`);
+				lines.push(`${COME_PREFIX}title ${schema.quote(title.value)}`);
+				scope.conversation.title = title.value;
+			}
+		}
+		return {
+			ok: attempt.ok,
+			text: lines.join(NEWLINE),
+			...(attempt.compact ? { compact: true } : {})
+		};
+	}
+}
+
+// the words that may complete the line, from the items the modules are known
+// to serve
+export function suggest(text: string, known: Record<string, string[]> = {}): string[] {
+	return engine.complete(text, known);
+}

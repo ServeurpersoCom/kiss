@@ -81,9 +81,15 @@ void engine_declare(const engine_module & m) {
             continue;
         }
         for (const engine_key & k : m.keys) {
-            drop_key(had, k.name);
-            had.keys.push_back(k);
-            declared_keys().push_back({ m.name, k.name });
+            const bool own =
+                std::any_of(had.keys.begin(), had.keys.end(), [&](const engine_key & x) { return x.name == k.name; });
+            if (!own) {
+                had.keys.push_back(k);
+                declared_keys().push_back({ m.name, k.name });
+            }
+        }
+        if (m.items && !had.items) {
+            had.items = m.items;
         }
         return;
     }

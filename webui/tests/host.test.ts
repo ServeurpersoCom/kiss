@@ -1,0 +1,141 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Grant, Verdict } from '../src/engine/engine.js';
+import { ONCE, REFUSE } from '../src/engine/engine.js';
+import { storeName } from '../src/lib/config.js';
+
+type Host = typeof import('../src/engine/host.js');
+
+// a page load: the hosted engine starts over what the browser keeps, below a
+// site configuration
+async function page(site = ''): Promise<Host & { skipped: string[] }> {
+	vi.resetModules();
+	const host = await import('../src/engine/host.js');
+	return { ...host, skipped: host.start(site) };
+}
+
+// a user answering every change the model asks for with one verdict, the
+// questions kept
+function user(verdict: Verdict) {
+	const asked: Grant[] = [];
+	return { asked, grant: async (request: Grant) => (asked.push(request), verdict) };
+}
+
+beforeEach(() => {
+	localStorage.clear();
+	vi.unstubAllGlobals();
+});
+
+describe('the engine of the server, hosting the page', () => {
+	it('starts on the factory configuration and the one of the site, telling what stays out', async () => {
+		const k = await page('set chat system-prompt site\nset nothing x');
+		expect(k.skipped).toEqual(['client.conf skips line 2: unknown key "nothing"']);
+		expect((await k.run('show chat', 'user')).text).toBe(
+			'set chat model ""\nset chat system-prompt site'
+		);
+		expect(k.settings.get('chat system-prompt')).toBe('site');
+	});
+
+	it('runs a batch of the user and mirrors what it changed into the page', async () => {
+		const k = await page();
+		const { display } = await import('../src/rendering/display.svelte.js');
+		expect((await k.run('set display thinking open', 'user')).text).toBe(
+			'- set display thinking inference\n+ set display thinking open'
+		);
+		expect(display.thinking).toBe('open');
+		expect(k.settings.get('display thinking')).toBe('open');
+		expect(await k.run('set display thinking nowhere', 'user')).toMatchObject({ ok: false });
+		expect(display.thinking).toBe('open');
+	});
+
+	it('asks the user on one card what the model opens, once or refuse', async () => {
+		const k = await page();
+		const lines =
+			'set endpoints url f http://f/v1\nset tools use config off\nset mcp url a http://a/mcp';
+		const refuse = user(REFUSE);
+		expect((await k.run(lines, 'llm', refuse)).text).toBe('% the user refused the change');
+		expect(refuse.asked).toEqual([
+			{
+				kind: 'change',
+				lines: ['+ set endpoints url f http://f/v1', '+ set mcp url a http://a/mcp']
+			}
+		]);
+		expect(k.settings.get('endpoints url', 'f')).toBeUndefined();
+		expect((await k.run(lines, 'llm')).text).toBe('% nobody is here to agree to the change');
+		const once = user(ONCE);
+		expect((await k.run(lines, 'llm', once)).ok).toBe(true);
+		expect(once.asked).toHaveLength(1);
+		expect(k.settings.get('endpoints url', 'f')).toBe('http://f/v1');
+		expect(k.settings.get('tools use', 'config')).toBe('off');
+	});
+
+	it('asks the value of a secret in its field, which never shows', async () => {
+		const k = await page();
+		await k.run('set mcp url a http://a/mcp', 'user');
+		const asked: string[] = [];
+		const secret = async (key: string) => (asked.push(key), 'sk-typed');
+		expect((await k.run('set mcp key a', 'llm', { secret })).text).toBe(
+			'! the user typed mcp key a\n+ ! mcp key a is set'
+		);
+		expect(asked).toEqual(['mcp key a']);
+		expect(k.settings.get('mcp key', 'a')).toBe('<removed>');
+		expect(k.settings.reveal('mcp key', 'a')).toBe('sk-typed');
+		expect((await k.run('set mcp key a', 'llm', { secret: async () => null })).text).toBe(
+			'% mcp key a misses its value'
+		);
+		expect((await k.run('set mcp key a', 'llm')).text).toBe('% nobody is here to give mcp key a');
+		expect((await k.run('set mcp key a sk-model', 'llm')).ok).toBe(false);
+	});
+
+	it('lists the items its modules serve, asked of the network between two attempts', async () => {
+		const k = await page();
+		const fetch = vi.fn(
+			async () =>
+				new Response(JSON.stringify({ data: [{ id: 'm1' }] }), {
+					headers: { 'content-type': 'application/json' }
+				})
+		);
+		vi.stubGlobal('fetch', fetch);
+		await k.run('set endpoints url e http://e/v1', 'user');
+		expect((await k.run('show models', 'user')).text).toBe('! endpoints e\n! e/m1');
+		expect((await k.run('set models top_p e/m1 0.5', 'user')).text).toBe(
+			'+ set models top_p e/m1 0.5'
+		);
+		expect((await k.run('set models top_p e/m2 0.5', 'user')).text).toBe(
+			'% unknown models "e/m2", did you mean e/m1'
+		);
+	});
+
+	it('keeps a save in the browser, the next load reading it back', async () => {
+		const k = await page();
+		await k.run('set chat system-prompt blue', 'user');
+		expect((await k.run('copy running-config lab', 'user')).text).toBe(
+			'! copied running-config to lab'
+		);
+		expect(JSON.parse(localStorage.getItem(storeName('configs'))!).lab.text).toBe(
+			'set chat system-prompt blue\n'
+		);
+		await k.run('write', 'user');
+		const next = await page();
+		expect(next.settings.get('chat system-prompt')).toBe('blue');
+		await next.run('no chat system-prompt', 'user');
+		expect((await next.run('copy lab running-config', 'user')).text).toBe(
+			'- set chat system-prompt ""\n+ set chat system-prompt blue'
+		);
+		expect((await next.run('erase lab', 'user')).text).toBe('! erased lab');
+		expect(JSON.parse(localStorage.getItem(storeName('configs'))!).lab).toBeUndefined();
+	});
+
+	it('runs the commands of the page within a batch, a title taken once the batch holds', async () => {
+		const k = await page();
+		const conversation = { id: 'c1', title: 'old' };
+		const failing = 'title new one\nset chat nothing x';
+		expect((await k.run(failing, 'user', { conversation })).ok).toBe(false);
+		expect(conversation.title).toBe('old');
+		expect((await k.run('title new one\nshow title', 'user', { conversation })).text).toBe(
+			'title "new one"\n- title old\n+ title "new one"'
+		);
+		expect(conversation.title).toBe('new one');
+		expect((await k.run('show title', 'user')).text).toBe('% no conversation here');
+		expect((await k.run('attach', 'llm')).text).toBe('% attach is reserved to the user');
+	});
+});
