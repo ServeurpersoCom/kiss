@@ -105,7 +105,7 @@ describe('the engine of the server, hosting the page', () => {
 		);
 	});
 
-	it('keeps a save in the browser, the next load reading it back', async () => {
+	it('keeps a save in the browser, the next load reading it back, an erase asking whoever sends it', async () => {
 		const k = await page();
 		await k.run('set chat system-prompt blue', 'user');
 		expect((await k.run('copy running-config lab', 'user')).text).toBe(
@@ -121,7 +121,16 @@ describe('the engine of the server, hosting the page', () => {
 		expect((await next.run('copy lab running-config', 'user')).text).toBe(
 			'- set chat system-prompt ""\n+ set chat system-prompt blue'
 		);
-		expect((await next.run('erase lab', 'user')).text).toBe('! erased lab');
+		expect((await next.run('erase lab', 'user')).text).toBe(
+			'% nobody is here to confirm the erase'
+		);
+		const asked: string[] = [];
+		const confirm = async (question: string) => (asked.push(question), asked.length > 1);
+		expect((await next.run('erase lab', 'user', { confirm })).text).toBe(
+			'% the user erased nothing'
+		);
+		expect((await next.run('erase lab', 'user', { confirm })).text).toBe('! erased lab');
+		expect(asked).toEqual(['Erase lab?', 'Erase lab?']);
 		expect(JSON.parse(localStorage.getItem(storeName('configs'))!).lab).toBeUndefined();
 	});
 

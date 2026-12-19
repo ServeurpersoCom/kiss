@@ -63,10 +63,11 @@ struct context {
     bool                       compact      = false;
 };
 
-// whether the user lets a step do what question says: always on the console;
-// for an MCP client once the user answered yes under key, the question asked
-// as the batch ends until then
-bool engine_confirmed(context & ctx, const std::string & key, const std::string & question);
+// whether the user lets a step do what question says, answered yes under
+// key, the question asked as the batch ends until then: an MCP client always
+// asks; the administrator asks too when whoever sends the step must, an erase,
+// as IOS takes its [confirm], and else goes at once
+bool engine_confirmed(context & ctx, const std::string & key, const std::string & question, bool whoever);
 
 // the groups the sources of a module serve, none for a module without sources
 // or one not asked yet, which the batch then waits for

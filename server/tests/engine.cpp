@@ -38,6 +38,15 @@ static std::string admin(const std::string & lines) {
     return engine_run(lines, ENGINE_ADMIN).text;
 }
 
+// what an erase the administrator confirmed answers
+static std::string erased(const std::string & what) {
+    return engine_run("erase " + what, ENGINE_ADMIN,
+                      engine_typed{
+                          { "erase " + what, ENGINE_YES }
+    })
+        .text;
+}
+
 // whether the running configuration holds an item of shells
 static bool shell(const std::string & name) {
     bool found = false;
@@ -92,7 +101,9 @@ int main() {
     law(admin("show running-config") == "no shells command powershell\nset shells command zsh \"zsh -s\"",
         "a set replaces the no line");
 
-    law(admin("erase running-config").find("+ set shells command powershell") != std::string::npos,
+    law(engine_run("erase running-config", ENGINE_ADMIN).asks.size() == 1 && !shell("powershell"),
+        "an erase asks whoever sends it, the administrator too, nothing erased until they say yes");
+    law(erased("running-config").find("+ set shells command powershell") != std::string::npos,
         "an erase of the running configuration brings the factory configuration back");
     law(shell("zsh") && shell("powershell"), "every item of the factory configuration is back");
     law(admin("show running-config") == "! every key is at its default", "nothing is taken back after an erase");
@@ -104,7 +115,7 @@ int main() {
 
     // the guard: what an MCP client asks before it applies, by stored key, on
     // the factory configuration
-    admin("erase running-config");
+    erased("running-config");
     const engine_typed erase_yes = {
         { "erase running-config", "true" }
     };
@@ -285,9 +296,9 @@ int main() {
         "an MCP client that replaces a save asks the user");
     law(asks(engine_run("erase lab", ENGINE_MCP)) == "erase lab yes: erase lab",
         "an MCP client that erases a save asks the user");
-    law(admin("erase lab") == "! erased lab" && !fs::exists(lab) && saves() == "! startup-config",
+    law(erased("lab") == "! erased lab" && !fs::exists(lab) && saves() == "! startup-config",
         "an erase of a save removes its file");
-    law(admin("erase startup-config").find("! erased startup-config") == 0 && !fs::exists(conf) &&
+    law(erased("startup-config").find("! erased startup-config") == 0 && !fs::exists(conf) &&
             admin("show saves") == "! nothing saved yet",
         "the startup-config goes as a save does, nothing kept then");
 

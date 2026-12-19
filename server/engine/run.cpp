@@ -183,9 +183,9 @@ static std::vector<engine_ask> asked(const layer & draft, const words_t & keys) 
     return out;
 }
 
-bool engine_confirmed(context & ctx, const std::string & key, const std::string & question) {
+bool engine_confirmed(context & ctx, const std::string & key, const std::string & question, bool whoever) {
     const auto yes = ctx.typed.find(key);
-    if (ctx.role != ENGINE_MCP || (yes != ctx.typed.end() && yes->second == ENGINE_YES)) {
+    if ((ctx.role != ENGINE_MCP && !whoever) || (yes != ctx.typed.end() && yes->second == ENGINE_YES)) {
         return true;
     }
     ctx.questions.push_back({ key, "", true, {}, question });
@@ -227,7 +227,7 @@ bool engine_copy(context & ctx, const std::string & from, const std::string & to
         replaced = replaced || s.name == to;
     }
     const std::string question = "copy " + from + " to " + to + (replaced ? ", replacing it" : "");
-    if (!engine_confirmed(ctx, "copy " + from + " " + to, question)) {
+    if (!engine_confirmed(ctx, "copy " + from + " " + to, question, false)) {
         return false;
     }
     ctx.copies.push_back({ from, to, values });

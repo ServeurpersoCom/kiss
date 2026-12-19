@@ -43,7 +43,17 @@ describe('the engine of the server, hosted by the page', () => {
 			'- set chat system-prompt site\n+ set chat system-prompt ""'
 		);
 		expect(run('show running-config')).toBe('no chat system-prompt');
-		expect(run('erase running-config')).toBe(
+		expect(engine.attempt('erase running-config', 'admin', nothing).asks).toEqual([
+			{
+				key: 'erase running-config',
+				to: '',
+				yes: true,
+				along: [],
+				question: 'erase running-config'
+			}
+		]);
+		const yes = { 'erase running-config': 'true' };
+		expect(engine.attempt('erase running-config', 'admin', nothing, yes).text).toBe(
 			'- set chat system-prompt ""\n+ set chat system-prompt site'
 		);
 	});
@@ -169,6 +179,8 @@ describe('the engine of the server, hosted by the page', () => {
 		expect(engine.attempt('copy lab running-config', 'admin', given).text).toBe(
 			'- set chat system-prompt ""\n+ set chat system-prompt blue'
 		);
-		expect(engine.attempt('erase lab', 'admin', given).erased).toEqual(['lab']);
+		expect(engine.attempt('erase lab', 'admin', given, { 'erase lab': 'true' }).erased).toEqual([
+			'lab'
+		]);
 	});
 });

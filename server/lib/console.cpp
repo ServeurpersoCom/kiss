@@ -279,6 +279,27 @@ static void help() {
     below(next.empty() ? std::string(ERROR_PREFIX) + "nothing may follow" : join(next, " "));
 }
 
+// a line of the console as a batch: what it asks, an erase, the administrator
+// confirms by Enter, as IOS takes [confirm], any other key leaving it undone
+static std::string ran(const std::string & line) {
+    engine_typed typed;
+    for (;;) {
+        const engine_result r = engine_run(line, ENGINE_ADMIN, typed);
+        if (r.asks.empty()) {
+            return r.text;
+        }
+        for (const engine_ask & a : r.asks) {
+            log_console(capital(a.question) + "? [confirm]\n");
+            std::string bytes;
+            const int   c = key(bytes);
+            if (c != ENTER && c != '\n') {
+                return std::string(ERROR_PREFIX) + "nothing done";
+            }
+            typed[a.key] = ENGINE_YES;
+        }
+    }
+}
+
 // the lines typed until a line or a key stops the server, or stdin or the
 // process ends, which clears the line typed
 static void edited() {
@@ -304,7 +325,7 @@ static void edited() {
                 if (history.empty() || history.back() != line) {
                     history.push_back(line);
                 }
-                log_console(engine_run(line, ENGINE_ADMIN).text + "\n");
+                log_console(ran(line) + "\n");
             }
             at = history.size();
             show("");

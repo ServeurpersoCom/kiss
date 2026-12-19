@@ -254,9 +254,11 @@ or `include`, as IOS does. A secret never prints: `show` writes `! server key is
 
 Two roles send batches. The administrator writes the startup-config and the command line. An MCP
 client runs the config tool, whose lines a model may write, so it writes no value of a secret: `set`
-of a secret alone asks the user to type it. And as the page asks the user before its model copies or
-erases a configuration, a `copy` or a `write` to the startup-config or to a save, and an `erase`,
-from an MCP client wait for the user's yes, whatever the client lets the tool do.
+of a secret alone asks the user to type it. And as the page asks the user before its model copies a
+configuration, a `copy` or a `write` to the startup-config or to a save from an MCP client waits for
+the user's yes, whatever the client lets the tool do. An `erase` asks whoever sends it, as IOS takes
+its `[confirm]`: an MCP client in its form, the administrator on the console, `Erase running-config?
+[confirm]`, Enter erasing and any other key leaving it undone, `% nothing done`.
 
 Where commands run is the administrator's alone: `shells command`, which shell exists and what it
 starts, the host or a container, a VM, a machine it reaches, `files shell`, the machine the tools on

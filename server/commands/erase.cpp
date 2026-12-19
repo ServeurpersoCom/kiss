@@ -7,8 +7,8 @@
 
 #include <algorithm>
 
-// IOS erase: a whole thing gone at once, once the user says yes when an MCP
-// client asks: the running-config back to the factory configuration, the
+// IOS erase: a whole thing gone at once, once whoever sends it says yes, as
+// IOS takes its [confirm]: the running-config back to the factory configuration, the
 // startup-config gone so the server starts on it, a save gone, or
 // conversations, every one but the pinned ones, or one by its id, a prefix
 // being enough, pinned or not
@@ -32,7 +32,7 @@ static step_t compile_erase(const words_t & args) {
         });
         const std::string name = choose(word, names, "configuration or conversation");
         if (std::find(configs.begin(), configs.end(), name) != configs.end()) {
-            if (!engine_confirmed(ctx, "erase " + name, "erase " + name)) {
+            if (!engine_confirmed(ctx, "erase " + name, "erase " + name, true)) {
                 return std::string();
             }
             if (name == RUNNING_CONFIG) {
@@ -55,7 +55,7 @@ static step_t compile_erase(const words_t & args) {
         const std::string titled   = gone.size() == 1 ? conversation_titled(gone[0].title) : "";
         const std::string question = gone.size() == 1 ? "erase" + (titled.empty() ? " this conversation" : titled) :
                                                         "erase " + std::to_string(gone.size()) + " conversations";
-        if (!engine_confirmed(ctx, "erase " + name, question)) {
+        if (!engine_confirmed(ctx, "erase " + name, question, true)) {
             return std::string();
         }
         words_t out;
