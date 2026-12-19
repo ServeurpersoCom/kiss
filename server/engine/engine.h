@@ -3,7 +3,7 @@
 //
 // A key is two fixed words, a module then a key; a key of a collection takes
 // the item name next, and the value comes last. Each word may be any prefix
-// that names one word only, the way Cisco IOS reads a line. One server.conf
+// that names one word only, the way Cisco IOS reads a line. One startup-config
 // serves every machine: what differs is found on each, a shell its program
 // lacks staying out.
 //
@@ -30,7 +30,7 @@ enum engine_kind {
 };
 
 // who sends a batch: the administrator, through the command line or
-// server.conf, or an MCP client, whose lines a model may write, so it never
+// the startup-config, or an MCP client, whose lines a model may write, so it never
 // writes a secret
 enum engine_role {
     ENGINE_ADMIN,
@@ -58,7 +58,7 @@ struct engine_key {
     // enum moved toward its more open values, which go from the most closed to
     // the most open, another key given a value
     bool                       guard = false;
-    // a key of the administrator alone, server.conf or the console: no batch
+    // a key of the administrator alone, the startup-config or the console: no batch
     // of an MCP client changes its value, whatever line would
     bool                       admin = false;
     // the module whose items its value names, chat model one of models
@@ -175,10 +175,11 @@ std::string engine_component(const std::string & name, const std::string & versi
 // included, empty when it takes them all
 std::string engine_factory(const std::string & text);
 
-// the startup-config: the file server.conf runs over the factory
-// configuration block by block, as IOS boots, a block it refuses logged and
-// left out; copy running-config startup-config writes it back
-void engine_start(const std::string & path, const std::string & version);
+// the engine starts on the folder its configurations are kept in: the
+// startup-config of it runs over the factory configuration block by block,
+// as IOS boots, a block it refuses logged and left out; copy running-config
+// startup-config writes it back
+void engine_start(const std::string & folder, const std::string & version);
 
 // one batch at a time, whoever sends it; typed fills the set lines of secrets
 // written without their value; conversation names the one it runs in, the

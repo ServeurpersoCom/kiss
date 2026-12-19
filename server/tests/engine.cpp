@@ -60,10 +60,12 @@ int main() {
     laws_of("engine_test");
     const fs::path root = fs::temp_directory_path() / ("engine_test." + std::to_string(std::random_device{}()));
     fs::create_directories(root);
-    const fs::path conf = root / "server.conf";
+    const fs::path configs = root / "configs";
+    fs::create_directories(configs);
+    const fs::path conf = configs / "startup-config.conf";
     std::ofstream(conf) << "set shells command zsh \"bash -s\"\n";
     laws_factory();
-    engine_start(conf.u8string(), "test");
+    engine_start(configs.u8string(), "test");
 
     law(admin("no shells command zsh") == "- set shells command zsh \"bash -s\"\n+ set shells command zsh \"zsh -s\"",
         "no takes back what the running configuration sets, the factory value applying again");
@@ -78,8 +80,9 @@ int main() {
         "show running-config writes what it takes back as no lines");
 
     law(admin("write").find("copied") != std::string::npos, "write saves the no lines");
-    law(read(conf) == "no shells command powershell\nno shells command zsh\n", "server.conf holds the no lines");
-    engine_start(conf.u8string(), "test");
+    law(read(conf) == "no shells command powershell\nno shells command zsh\n",
+        "the startup-config kept holds the no lines");
+    engine_start(configs.u8string(), "test");
     law(!shell("zsh") && !shell("powershell") && shell("bash"), "the boot reads the no lines back");
     law(admin("show diff running-config startup-config") == "! no difference",
         "the running configuration booted is the startup-config");
@@ -95,8 +98,8 @@ int main() {
     law(admin("show running-config") == "! every key is at its default", "nothing is taken back after an erase");
 
     std::ofstream(conf) << "no shells command nowhere\nno shells command pwsh\n";
-    engine_start(conf.u8string(), "test");
-    law(!shell("pwsh") && shell("zsh"), "the boot takes back what server.conf names");
+    engine_start(configs.u8string(), "test");
+    law(!shell("pwsh") && shell("zsh"), "the boot takes back what the startup-config names");
     law(admin("show running-config") == "no shells command pwsh", "a no line that takes back nothing stays out");
 
     // the guard: what an MCP client asks before it applies, by stored key, on
@@ -149,7 +152,7 @@ int main() {
 
     // the keys of the administrator: where a shell runs, the directory of the
     // server
-    const std::string refused = "% shells command bash is the administrator's -> server.conf or the console";
+    const std::string refused = "% shells command bash is the administrator's -> the startup-config or the console";
     const auto        mcp     = [](const std::string & lines, const engine_typed & typed = {}) {
         return engine_run(lines, ENGINE_MCP, typed).text;
     };
@@ -160,12 +163,12 @@ int main() {
     law(mcp("no shells command bash") == refused, "an MCP client takes back no shell");
     law(mcp("no shells bash") == refused, "an MCP client drops no shell");
     law(mcp("set shells command fresh \"sh -s\"") ==
-            "% shells command fresh is the administrator's -> server.conf or the console",
+            "% shells command fresh is the administrator's -> the startup-config or the console",
         "an MCP client adds no shell");
     law(mcp("set server working-directory /") ==
-            "% server working-directory is the administrator's -> server.conf or the console",
+            "% server working-directory is the administrator's -> the startup-config or the console",
         "an MCP client moves not the directory of the server");
-    law(mcp("set files shell bash") == "% files shell is the administrator's -> server.conf or the console",
+    law(mcp("set files shell bash") == "% files shell is the administrator's -> the startup-config or the console",
         "an MCP client moves not where the tools on files act");
     law(mcp("set shells timeout bash 9") == "- set shells timeout bash 290\n+ set shells timeout bash 9",
         "an MCP client sets what is not the administrator's");
@@ -191,7 +194,8 @@ int main() {
         "a save by an MCP client that keeps the administrator's keys writes");
     admin("set shells command bash \"bash -s\"");
     law(mcp("write", save_yes) == refused, "a save by an MCP client moves no shell of the next start");
-    law(read(conf).find("no shells command bash") != std::string::npos, "server.conf keeps the administrator's keys");
+    law(read(conf).find("no shells command bash") != std::string::npos,
+        "the startup-config keeps the administrator's keys");
 
     // the mask of a secret is no value, as on the page: a line pasted back from
     // show running-config keeps the secret it masks
@@ -244,17 +248,25 @@ int main() {
         "a url is kept without the slashes it ends on");
     admin("no proxies far");
 
-    // the saves: a configuration kept under its name, a file of the folder
-    // saves beside server.conf, as the page keeps its own in the browser
-    law(admin("show saves") == "! nothing saved yet", "show saves tells when nothing is saved");
+    // the configurations kept: each under its name, a file of the folder, the
+    // startup-config one of them, as the page keeps its own in the browser
+    const auto saves = [&] {
+        words_t names;
+        for (const std::string & l : split(admin("show saves"), '\n')) {
+            names.push_back(l.substr(0, l.find(' ', 2)));
+        }
+        return join(names, " ");
+    };
+    law(saves() == "! startup-config", "show saves lists the startup-config, a configuration kept as another");
     admin("set shells timeout bash 9");
     law(admin("copy running-config lab") == "! copied running-config to lab", "a copy to a name makes a save");
-    const fs::path lab = root / "saves" / "lab.conf";
+    const fs::path lab = configs / "lab.conf";
     std::ofstream(root / "other.conf") << "set shells timeout bash 7\n";
+    std::ofstream(configs / "notes.txt") << "nothing of a configuration\n";
     law(read(lab).find("set shells timeout bash 9\n") != std::string::npos,
-        "a save is a file of the folder saves beside server.conf, by its name");
-    law(admin("show saves").find("! lab 2") == 0 && admin("show saves").find('\n') == std::string::npos,
-        "show saves lists a save by its name and its date, a file beside server.conf being none");
+        "a save is a file of the folder, by its name");
+    law(saves() == "! startup-config ! lab" && admin("show saves").find("! lab 2") != std::string::npos,
+        "show saves lists each by its name and its date, oldest first, a file of another kind or place being none");
     law(admin("show saves lab").find("set shells timeout bash 9") != std::string::npos,
         "show saves reads one save by its name");
     admin("no shells timeout bash");
@@ -266,15 +278,18 @@ int main() {
         "a save copies to the startup-config, a prefix naming its source");
     law(admin("copy running-config ../out") == "% \"../out\" is not a save name" &&
             admin("copy running-config sub/out") == "% \"sub/out\" is not a save name" &&
-            !fs::exists(root / "out.conf") && !fs::exists(root / "saves" / "sub"),
-        "a save names a file of the folder of the saves and no other");
+            !fs::exists(root / "out.conf") && !fs::exists(configs / "sub"),
+        "a save names a file of the folder and no other");
     law(asks(engine_run("copy running-config lab", ENGINE_MCP)) ==
             "copy running-config lab yes: copy running-config to lab, replacing it",
         "an MCP client that replaces a save asks the user");
     law(asks(engine_run("erase lab", ENGINE_MCP)) == "erase lab yes: erase lab",
         "an MCP client that erases a save asks the user");
-    law(admin("erase lab") == "! erased lab" && !fs::exists(lab) && admin("show saves") == "! nothing saved yet",
+    law(admin("erase lab") == "! erased lab" && !fs::exists(lab) && saves() == "! startup-config",
         "an erase of a save removes its file");
+    law(admin("erase startup-config").find("! erased startup-config") == 0 && !fs::exists(conf) &&
+            admin("show saves") == "! nothing saved yet",
+        "the startup-config goes as a save does, nothing kept then");
 
     fs::remove_all(root);
     const int code = laws_told();

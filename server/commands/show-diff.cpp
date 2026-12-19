@@ -5,7 +5,7 @@
 #include "engine/run.h"
 
 // from one configuration to another: the running-config as the batch leaves
-// it, the startup-config, server.conf as it reads now, or a save
+// it, the startup-config as it is kept now, or a save
 static step_t compile_show_diff(const words_t & args) {
     if (args.size() < 2) {
         throw incomplete();

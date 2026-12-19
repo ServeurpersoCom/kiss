@@ -260,16 +260,16 @@ int main() {
     server.wait_until_ready();
 
     const fs::path root = fs::temp_directory_path() / ("agent_test." + std::to_string(std::random_device{}()));
-    fs::create_directories(root);
-    std::ofstream(root / "server.conf") << "set endpoints url e " << at << "/v1\n"
-                                        << "set chat model e/m\n"
-                                        << "set chat system-prompt 'be brief'\n"
-                                        << "set models compaction-trigger-tokens e/m 100\n"
-                                        << "set models compaction-preserve-steps e/m 2\n"
-                                        << "set mcp url down " << at << "/down\n"
-                                        << "set mcp url twin " << at << "/twin\n";
+    fs::create_directories(root / "configs");
+    std::ofstream(root / "configs" / "startup-config.conf") << "set endpoints url e " << at << "/v1\n"
+                                                            << "set chat model e/m\n"
+                                                            << "set chat system-prompt 'be brief'\n"
+                                                            << "set models compaction-trigger-tokens e/m 100\n"
+                                                            << "set models compaction-preserve-steps e/m 2\n"
+                                                            << "set mcp url down " << at << "/down\n"
+                                                            << "set mcp url twin " << at << "/twin\n";
     laws_factory();
-    engine_start((root / "server.conf").u8string(), "test");
+    engine_start((root / "configs").u8string(), "test");
     library_open((root / "conversations").u8string());
 
     conversation c;

@@ -309,9 +309,11 @@ void method_tools_call(const httplib::Request &            req,
             }
             const tool_outcome r = t.run(args, typed, tick, partial);
             if (!r.asks.empty() && !forms) {
-                return { false,
-                         "This client shows the user no form: a secret or a url it asks goes in server.conf or on "
-                             "the console of the server" };
+                return {
+                    false,
+                    "This client shows the user no form: a secret or a url it asks goes in the startup-config or on "
+                        "the console of the server"
+                };
             }
             return r;
         };

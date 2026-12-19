@@ -1,5 +1,5 @@
 // write.cpp: write memory, IOS's way to save, write alone the same: the
-// running-config as the batch leaves it written to server.conf once the batch
+// running-config as the batch leaves it kept as the startup-config once the batch
 // holds, as copy running-config startup-config writes it and asks it; write
 // erase, IOS's erase startup-config, as erase does it
 

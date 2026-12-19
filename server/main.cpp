@@ -4,8 +4,9 @@
 // The server starts on its startup configuration over the defaults it embeds,
 // reads its conversations, serves its site configuration to the page, then
 // listens; a terminal it runs in the foreground of opens the console, anything
-// else runs it as a daemon. Each file is server.conf, client.conf and
-// conversations of the directory it starts in, or the path an option gives.
+// else runs it as a daemon. Its files are configs, the folder of its
+// configurations, client.conf and conversations of the directory it starts
+// in, or the path an option gives.
 
 #include "engine/engine.h"
 #include "lib/console.h"
@@ -21,7 +22,11 @@
 
 #include <csignal>
 #include <cstdio>
+#include <filesystem>
 #include <string>
+
+// where a server kept its startup-config before it kept a folder
+static const char * const FORMER_STARTUP = "server.conf";
 
 static void print_usage(const char * prog) {
     fprintf(stderr, "KiSS %s\n\n", KISS_VERSION);
@@ -29,8 +34,9 @@ static void print_usage(const char * prog) {
             "Usage: %s [options]\n"
             "\n"
             "Files:\n"
-            "  --server-conf <file>   Startup configuration the server runs and write saves\n"
-            "                         (default: ./server.conf)\n"
+            "  --configs <dir>        Folder of the configurations the server keeps, a\n"
+            "                         <name>.conf each, startup-config.conf the one it starts on\n"
+            "                         (default: ./configs)\n"
             "  --client-conf <file>   Site configuration the page reads at /client.conf\n"
             "                         (default: ./client.conf, else the one it embeds)\n"
             "  --conversations <dir>  Directory holding the conversations, an <id>.json each\n"
@@ -48,7 +54,7 @@ static void on_signal(int) {
 int main(int argc, char ** argv) {
     utf8_init(&argc, &argv);
 
-    std::string startup       = "server.conf";
+    std::string configs       = "configs";
     std::string site          = "client.conf";
     std::string conversations = "conversations";
 
@@ -56,8 +62,8 @@ int main(int argc, char ** argv) {
         const std::string arg       = argv[i];
         const bool        has_value = i + 1 < argc;
 
-        if (arg == "--server-conf" && has_value) {
-            startup = argv[++i];
+        if (arg == "--configs" && has_value) {
+            configs = argv[++i];
         } else if (arg == "--client-conf" && has_value) {
             site = argv[++i];
         } else if (arg == "--conversations" && has_value) {
@@ -82,8 +88,13 @@ int main(int argc, char ** argv) {
         log_error("Server", "The factory configuration refuses:\n%s", refused.c_str());
         return 1;
     }
+    // the startup-config of a server before it kept a folder of configurations
+    if (!std::filesystem::exists(std::filesystem::u8path(configs)) && std::filesystem::exists(FORMER_STARTUP)) {
+        log_error("Server", "%s is now %s/startup-config.conf: move it there", FORMER_STARTUP, configs.c_str());
+        return 1;
+    }
     http_open(site);
-    engine_start(startup, KISS_VERSION);
+    engine_start(configs, KISS_VERSION);
     library_open(conversations);
 
     signal(SIGINT, on_signal);

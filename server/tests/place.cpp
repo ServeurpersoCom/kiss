@@ -287,9 +287,11 @@ int main() {
     law(base64_decode(base64_encode(binary), decoded) && decoded == binary, "base64 gives back every byte");
     law(!base64_decode("QUJD\nWARN: late", decoded), "base64 refuses a byte outside its alphabet");
 
-    std::ofstream(root / "server.conf") << "set shells command box \"sh -s\"\nset shells timeout box 7\n";
+    fs::create_directories(root / "configs");
+    std::ofstream(root / "configs" / "startup-config.conf")
+        << "set shells command box \"sh -s\"\nset shells timeout box 7\n";
     laws_factory();
-    engine_start((root / "server.conf").u8string(), "test");
+    engine_start((root / "configs").u8string(), "test");
     const auto given = [] {
         place p;
         engine_with([&](const engine_reader & config) { p = place_of(config); });

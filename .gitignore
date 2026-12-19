@@ -1,7 +1,7 @@
 /build
 /client.conf
 /conversations
-/server.conf
+/configs/
 webui/dist
 webui/shared/shared.wasm
 webui/node_modules

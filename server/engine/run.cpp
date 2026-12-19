@@ -5,6 +5,7 @@
 #include "engine/archive.h"
 #include "engine/complete.h"
 #include "engine/filter.h"
+#include "engine/folder.h"
 #include "engine/parse.h"
 #include "engine/registry.h"
 #include "engine/schema.h"
@@ -219,7 +220,9 @@ bool engine_copy(context & ctx, const std::string & from, const std::string & to
 words_t engine_configs() {
     words_t out = { RUNNING_CONFIG, STARTUP_CONFIG };
     for (const archive_save & s : archive_saves()) {
-        out.push_back(s.name);
+        if (s.name != STARTUP_CONFIG) {
+            out.push_back(s.name);
+        }
     }
     return out;
 }
@@ -329,7 +332,7 @@ static engine_result batch(layer &                                              
             }
         }
         if (held) {
-            return failed(std::nullopt, alone, *held + " is the administrator's -> server.conf or the console");
+            return failed(std::nullopt, alone, *held + " is the administrator's -> the startup-config or the console");
         }
     }
     std::vector<engine_ask> wanted = role == ENGINE_MCP ? unlet(target, draft, typed) : std::vector<engine_ask>{};
@@ -360,8 +363,7 @@ static engine_result batch(layer &                                              
         }
         for (const std::string & name : ctx.erases) {
             archive_erase(name);
-            out.push_back(comment("erased " + name +
-                                  (name == STARTUP_CONFIG ? ", the server starts on its factory configuration" : "")));
+            out.push_back(comment("erased " + name));
         }
         library_remove(ctx.forget);
     } catch (const std::runtime_error & e) {
@@ -536,14 +538,14 @@ std::string engine_factory(const std::string & text) {
     return join(problems, "\n");
 }
 
-void engine_start(const std::string & path, const std::string & version) {
+void engine_start(const std::string & folder, const std::string & version) {
     std::lock_guard<std::mutex> lock(g_mutex);
-    archive_open(path);
+    folder_open(folder);
     g_version = version;
     words_t skipped;
     g_running = startup_layer(&skipped);
     for (const std::string & s : skipped) {
-        log_error("Engine", "%s skips %s", archive_path().c_str(), s.c_str());
+        log_error("Engine", "%s skips %s", STARTUP_CONFIG, s.c_str());
     }
     for (const engine_module & m : schema_modules()) {
         if (m.apply) {

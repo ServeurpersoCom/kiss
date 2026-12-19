@@ -105,9 +105,9 @@ works for the model: a GPU server, a Windows box, a laptop. A KiSS page drives a
 `client.conf` names, each under its own name, so the page never changes when a machine joins.
 
 The C++ holds mechanisms only: HTTP, MCP, the process layer of each OS, decoding and truncation of
-output, the security checks. Every behavior is data in `server.conf`: which shells exist, how each
-one starts, its limits, the working directory. A new shell, a remote host or a container is a line
-of configuration, never a rebuild.
+output, the security checks. Every behavior is data in the startup-config: which shells exist, how
+each one starts, its limits, the working directory. A new shell, a remote host or a container is a
+line of configuration, never a rebuild.
 
 The binary also serves the KiSS page, so one download gives a working harness: start `server`, open
 `http://127.0.0.1:8089/`.
@@ -237,22 +237,23 @@ The commands are those of the page that fit a server, with the same words and th
 `set`, `no`, `show <module>`, `show running-config [all]`, `show startup-config`, `show saves`,
 `show diff` between two configurations, `show version`, `copy` from one to another, `write memory`,
 or `write` alone, IOS's way to save, and `erase running-config`, back to the factory configuration,
-`erase startup-config`, `server.conf` gone so the server starts on the factory configuration, or
-`erase <name>`, a save gone; `show conversations`, and `erase conversations`, every one but the
-pinned ones, or `erase <id>`, one by its id, a prefix being enough; and one of its own, `show
-logging`. A configuration is the running-config, the startup-config, or a save by its name, as on
-the page: `copy running-config lab` keeps the running configuration as the save `lab`, `copy lab
-running-config` goes back to it, `show saves` lists them, oldest first. A save is the file
-`saves/<name>.conf` beside `server.conf`, written as `server.conf` is; its name holds letters,
-digits, and `-`, `_`, `.` past the first, so it names a file of that folder and no other. `copy`,
-`write` and `erase` run alone, on a line of their own, as on the page, so a batch never both writes
-and erases a file. A copy or an erase of a file happens once the batch holds, so a batch that fails
-or waits for the user writes nothing. A line takes a filter after a pipe, `begin`, `count`,
-`exclude` or `include`, as IOS does. A secret never prints: `show` writes `! server key is set`.
+`erase startup-config`, gone so the server starts on the factory configuration, or `erase <name>`, a
+save gone; `show conversations`, and `erase conversations`, every one but the pinned ones, or `erase
+<id>`, one by its id, a prefix being enough; and one of its own, `show logging`. A configuration is
+the running-config, the startup-config, or a save by its name, as on the page: `copy running-config
+lab` keeps the running configuration as the save `lab`, `copy lab running-config` goes back to it,
+`show saves` lists them, oldest first. Every configuration kept is a file of one folder,
+`configs/<name>.conf`, the startup-config one of them, `configs/startup-config.conf`, read, written,
+erased and listed as a save is: `show saves` lists it with the others. A name holds letters, digits,
+and `-`, `_`, `.` past the first, so it names a file of that folder and no other. `copy`, `write`
+and `erase` run alone, on a line of their own, as on the page, so a batch never both writes and
+erases a file. A copy or an erase of a file happens once the batch holds, so a batch that fails or
+waits for the user writes nothing. A line takes a filter after a pipe, `begin`, `count`, `exclude`
+or `include`, as IOS does. A secret never prints: `show` writes `! server key is set`.
 
-Two roles send batches. The administrator writes `server.conf` and the command line. An MCP client
-runs the config tool, whose lines a model may write, so it writes no value of a secret: `set` of a
-secret alone asks the user to type it. And as the page asks the user before its model copies or
+Two roles send batches. The administrator writes the startup-config and the command line. An MCP
+client runs the config tool, whose lines a model may write, so it writes no value of a secret: `set`
+of a secret alone asks the user to type it. And as the page asks the user before its model copies or
 erases a configuration, a `copy` or a `write` to the startup-config or to a save, and an `erase`,
 from an MCP client wait for the user's yes, whatever the client lets the tool do.
 
@@ -261,34 +262,36 @@ starts, the host or a container, a VM, a machine it reaches, `files shell`, the 
 files act on, and `server working-directory`, which a relative path of such a command line reads on
 the host, a volume it mounts, a key it names. A batch of an MCP client that changes one of them,
 whatever line changes it, a `set`, a `no`, a `copy` or an `erase`, is refused whole: `shells command
-bash is the administrator's -> server.conf or the console`. The configuration the next start runs is
-held the same way: a `write`, a `copy` to the startup-config or an `erase startup-config` that would
-change one of them there is refused. So neither a model nor anyone holding the key of the server
-brings a shell back to the host; a page attached to the server types its lines as an MCP client
-does.
+bash is the administrator's -> the startup-config or the console`. The configuration the next start
+runs is held the same way: a `write`, a `copy` to the startup-config or an `erase startup-config`
+that would change one of them there is refused. So neither a model nor anyone holding the key of the
+server brings a shell back to the host; a page attached to the server types its lines as an MCP
+client does.
 
 A module registers itself by existing, with its keys, its rules, what it readies and what it
 applies: `server` binds its socket before a batch applies, the last step that may refuse it,
 `shells` rebuilds the tool list, `files` bounds what its tools return. The engine knows no module by
 name, so a module joins without a change to the engine.
 
-### server.conf
+### The startup-config
 
-`server.conf` holds set lines in the grammar of `client.conf`: a module, a key, the item name for a
-collection, then the value. `!` starts a comment, and a `no` line takes back what the factory
+The startup-config holds set lines in the grammar of `client.conf`: a module, a key, the item name
+for a collection, then the value. `!` starts a comment, and a `no` line takes back what the factory
 configuration holds.
 
-The startup-config is `server.conf` of the directory the server starts in, or the file
-`--server-conf` names: the root of the repository during development, where git ignores it, the
-working directory of a systemd unit, `/etc/kiss.conf`. Several servers run on one machine from
-several directories, or on several machines from one shared file, each with a directory of
-conversations of its own. At start the file runs as IOS boots: a line the parser refuses stays out,
-then the rest goes block by block, an item with all its lines, a block a rule refuses staying out
-and tried again once others entered, as one item may name another. The log tells each one,
-`server.conf skips shells z: shells: shells command z is not set`, and the server starts on the
-rest, never stopped by a bad line. The factory configuration holds the rules of every module, or the
-binary does not start. The result is the running configuration, in memory;
-`copy running-config startup-config` writes it back to the file whole.
+The startup-config is `configs/startup-config.conf` of the directory the server starts in, `configs`
+the folder of every configuration it keeps, or the folder `--configs` names: beside the binary
+wherever it is unpacked, relative, so a server moves with its directory; git ignores it at the root
+of the repository during development. Several servers run on one machine from several directories,
+or on several machines from one shared folder, each with a directory of conversations of its own. At
+start the file runs as IOS boots: a line the parser refuses stays out, then the rest goes block by
+block, an item with all its lines, a block a rule refuses staying out and tried again once others
+entered, as one item may name another. The log tells each one, `startup-config skips shells z:
+shells: shells command z is not set`, and the server starts on the rest, never stopped by a bad
+line. The factory configuration holds the rules of every module, or the binary does not start. The
+result is the running configuration, in memory; `copy running-config startup-config` writes it back
+to the file whole. A server that finds no folder but a `server.conf`, where the startup-config lived
+before, says where to move it and stops.
 
 A value resolves through layers, the first that holds it winning:
 
@@ -302,9 +305,9 @@ A value resolves through layers, the first that holds it winning:
 again, as IOS goes back to the default. A key the running configuration sets nothing for that the
 factory configuration holds is taken back by a line of its own, `no shells command powershell`, as
 IOS keeps `no ip http server`: its reset value applies, and an item whose every key is taken back
-goes. `show running-config` writes that line, `write` saves it to `server.conf`, the boot reads it
-back, a `set` of the key replaces it, and `erase running-config` drops it with the rest, the factory
-configuration whole again. A `no` line that takes back nothing stays out at boot, logged.
+goes. `show running-config` writes that line, `write` saves it to the startup-config, the boot reads
+it back, a `set` of the key replaces it, and `erase running-config` drops it with the rest, the
+factory configuration whole again. A `no` line that takes back nothing stays out at boot, logged.
 
 A batch answers with its change, every register the running layer moves, read through the layers
 before and after, a register of an item existing while one of its keys has a value through them, as
@@ -317,7 +320,7 @@ on, `"ftp://far.example" is not http or https`, `"far.example/mcp" is not a URL`
 
 ### One file for every machine
 
-One `server.conf` serves every machine: it is copied unchanged to `forge`, `studio` and `nomad`.
+One startup-config serves every machine: it is copied unchanged to `forge`, `studio` and `nomad`.
 What differs from one machine to another is found on each, never written per OS: a shell whose
 program is not found on the PATH stays out, the log and `show shells` saying which, `! shell zsh
 left out, zsh is found nowhere`, `! shell bash runs /usr/bin/bash`. The factory configuration
@@ -508,7 +511,7 @@ conversation, never its body.
 starts in, an absolute one as it is:
 
 ```
---server-conf <file>   the startup-config, server.conf by default
+--configs <dir>        the folder of the configurations kept, configs by default
 --client-conf <file>   the site configuration served at /client.conf, client.conf by default,
                        else the one the binary embeds
 --conversations <dir>  the conversations, conversations by default
@@ -576,13 +579,13 @@ those set that no source serves under `! unavailable`, a source that fails by wh
 `set` names an item its module holds or its sources serve, as on the page, the sources asked only
 for an item the batch does not hold yet, read from the running configuration: `set tools use nowhere
 on` answers `unknown tools "nowhere"`, a name near one served telling it, a source that fails
-telling why; at the start the engine asks no source, so `server.conf` sets any name. The sources
-answer over the network, so the engine never asks them while it holds the configuration: a batch
-that reads the items of a module not asked yet stops, applying nothing, the sources are asked, and
-the batch runs again with their answer, as a batch of the page leaves its queue for the network and
-runs again. An answer belongs to the configuration it was asked of: one replaced meanwhile, and the
-sources are asked again. The engine keeps their answer ten seconds for the same configuration, the
-time a line takes to type. A `show` waits for them; completion never does: it offers what they
+telling why; at the start the engine asks no source, so the startup-config sets any name. The
+sources answer over the network, so the engine never asks them while it holds the configuration: a
+batch that reads the items of a module not asked yet stops, applying nothing, the sources are asked,
+and the batch runs again with their answer, as a batch of the page leaves its queue for the network
+and runs again. An answer belongs to the configuration it was asked of: one replaced meanwhile, and
+the sources are asked again. The engine keeps their answer ten seconds for the same configuration,
+the time a line takes to type. A `show` waits for them; completion never does: it offers what they
 served last and asks them again in the background, so a source slow or down never holds a Tab, and
 its answer completes the words typed next, as the page completes with what its modules listed last.
 A page attached completes and shows from this server as a page alone does from itself.
@@ -817,33 +820,32 @@ wildcard on either side, once the one served let the port go. An address that do
 process holding it, refuses the batch whole, the server listening where it did, its configuration
 unchanged; the configuration never names an address the server does not listen on.
 
-A secret never crosses the context of the model. The administrator writes it in `server.conf` or on
-the console. An MCP client writes `set server key` alone: the batch applies nothing, and the call
-answers `input_required` with a form of one text field per secret, MCP elicitation of the 2026-07-28
-era, its message naming the url each secret goes to. The client asks the user and calls again with
-the values in `inputResponses`, out of the context of the model; the batch runs again with them and
-answers `! the user typed server key`. The server keeps nothing between the two calls. A batch that
-asks for more than a secret asks it all in that form, under one question,
-`Allow this change of the KiSS server forge?`, then one line per thing asked, as the lines of the
-batch. A url an MCP client gives a route asks the user to let it,
-`let proxy/exa proxy https://mcp.exa.ai/mcp`, unless the running-config before the batch or the
-startup-config already holds it; the secrets of the route go with it once the user lets it, and its
-line names them, `let proxy/b proxy https://b.example/mcp, proxies key b with it`, so a key is never
-typed again for a url that changes. A `copy`, a `write` or an `erase` asks its line the same way,
-`copy running-config to startup-config`, and a batch that opens a tool, its `tools use` moved toward
-`on` by whatever line, a `set`, a `no`, a `copy` or an `erase`, asks one for each,
-`set tools use exa/web_search_exa on`, as the page asks before its model opens a way out; the page
-confirms them all by one answer, the batch running again once the user says yes, and the
-administrator opens one at once. A line that writes the value of a secret is refused, and a client
-that takes no form, every client of the 2025 era, is told the secret goes in `server.conf` or on the
-console. The text every tool answers goes through the keychain of the server and reads `<removed>`
-where the value of a secret of the server stood, so a shell, `view` or `show logging` never hands a
-key on; a value the server never read, a line it refused, is no secret it knows. `<removed>` is
-never a value: a line that sets a secret to it is refused, as on the page, so a line pasted back
-from `show running-config` keeps the secret it masks. A module reads a secret `<removed>`: the
-keychain alone reads its value beside the engine, as a route sends its key and as the key of a
-client is checked. A line `server.conf` refuses is logged by its number, never by its text:
-`server.conf skips line 4: unterminated "`.
+A secret never crosses the context of the model. The administrator writes it in the startup-config
+or on the console. An MCP client writes `set server key` alone: the batch applies nothing, and the
+call answers `input_required` with a form of one text field per secret, MCP elicitation of the
+2026-07-28 era, its message naming the url each secret goes to. The client asks the user and calls
+again with the values in `inputResponses`, out of the context of the model; the batch runs again
+with them and answers `! the user typed server key`. The server keeps nothing between the two calls.
+A batch that asks for more than a secret asks it all in that form, under one question, `Allow this
+change of the KiSS server forge?`, then one line per thing asked, as the lines of the batch. A url
+an MCP client gives a route asks the user to let it, `let proxy/exa proxy https://mcp.exa.ai/mcp`,
+unless the running-config before the batch or the startup-config already holds it; the secrets of
+the route go with it once the user lets it, and its line names them, `let proxy/b proxy
+https://b.example/mcp, proxies key b with it`, so a key is never typed again for a url that changes.
+A `copy`, a `write` or an `erase` asks its line the same way, `copy running-config to
+startup-config`, and a batch that opens a tool, its `tools use` moved toward `on` by whatever line,
+a `set`, a `no`, a `copy` or an `erase`, asks one for each, `set tools use exa/web_search_exa on`,
+as the page asks before its model opens a way out; the page confirms them all by one answer, the
+batch running again once the user says yes, and the administrator opens one at once. A line that
+writes the value of a secret is refused, and a client that takes no form, every client of the 2025
+era, is told the secret goes in the startup-config or on the console. The text every tool answers
+goes through the keychain of the server and reads `<removed>` where the value of a secret of the
+server stood, so a shell, `view` or `show logging` never hands a key on; a value the server never
+read, a line it refused, is no secret it knows. `<removed>` is never a value: a line that sets a
+secret to it is refused, as on the page, so a line pasted back from `show running-config` keeps the
+secret it masks. A module reads a secret `<removed>`: the keychain alone reads its value beside the
+engine, as a route sends its key and as the key of a client is checked. A line the startup-config
+refuses is logged by its number, never by its text: `startup-config skips line 4: unterminated "`.
 
 ## The shell contract
 
@@ -948,10 +950,10 @@ listing where `find` or `wc` is missing fails saying so rather than shows an emp
 PowerShell item is no `files shell`. A path is read on the far side, relative to the directory its
 shell starts in, and a message names it as given.
 
-A `files shell` that names no shell, a VM taken out of `server.conf` or a line refused at the start,
-stays as it is written, and the three tools answer `files shell vm names no shell`: a destination
-asked and missing never becomes the machine of the server. A far side down answers as its client
-does, `ssh: connect to host vm port 22: Connection refused`.
+A `files shell` that names no shell, a VM taken out of the startup-config or a line refused at the
+start, stays as it is written, and the three tools answer `files shell vm names no shell`: a
+destination asked and missing never becomes the machine of the server. A far side down answers as
+its client does, `ssh: connect to host vm port 22: Connection refused`.
 
 The far side confines, not KiSS: the directory a shell starts in is no prison, and an absolute path,
 `..` or a link reaches whatever its account may there. KiSS holds that no model changes where the

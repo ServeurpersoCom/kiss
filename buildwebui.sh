@@ -7,7 +7,7 @@
     -Iserver -Ivendor/yyjson -Iwebui/shared \
     webui/shared/*.cpp server/protocols/*.cpp server/lib/protocol.cpp server/lib/compaction.cpp \
     server/lib/conversation.cpp server/lib/remote.cpp \
-    $(ls server/engine/*.cpp | grep -v -e /archive.cpp -e /ask.cpp) \
+    $(ls server/engine/*.cpp | grep -v -e /folder.cpp -e /ask.cpp) \
     $(ls server/commands/*.cpp | grep -v /show-logging.cpp) \
     server/modules/chat.cpp server/modules/endpoints.cpp server/modules/mcp.cpp server/modules/models.cpp \
     server/modules/tools.cpp vendor/yyjson/yyjson.c \

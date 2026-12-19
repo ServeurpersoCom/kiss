@@ -4,7 +4,7 @@
 #include "engine/run.h"
 #include "engine/schema.h"
 
-// what the server starts with: server.conf as it reads now
+// what the server starts with, as it is kept now
 static step_t compile_show_startup(const words_t & args) {
     if (!args.empty()) {
         fail(beyond({ "show", STARTUP_CONFIG }, args));

@@ -1,10 +1,11 @@
-// host.cpp: the archive and the library of the engine as the page hosts them:
-// nothing reaches a file, the page stores what a batch leaves here
+// host.cpp: the folder of the configurations and the library of the engine as
+// the page hosts them: nothing reaches a file, the page stores what a batch
+// leaves here
 
 #include "host.h"
 
-#include "engine/archive.h"
 #include "engine/engine.h"
+#include "engine/folder.h"
 #include "engine/text.h"
 #include "lib/library.h"
 #include "lib/log.h"
@@ -31,56 +32,34 @@ void log_info(const char *, const char *, ...) {}
 
 void log_error(const char *, const char *, ...) {}
 
-// the page keeps its configurations under no path
-void archive_open(const std::string &) {}
+// the folder of the configurations is what the page keeps, under no path
+void folder_open(const std::string &) {}
 
-const std::string & archive_path() {
-    static const std::string none;
-    return none;
-}
-
-// the name of a save as the page takes it: letters, digits, and _ . : / -
-// past the first, a key of its storage and no file
-bool archive_names(const std::string & name) {
-    if (name.empty() || !isalnum((unsigned char) name[0])) {
-        return false;
-    }
-    return std::all_of(name.begin(), name.end(), [](char c) {
-        return isalnum((unsigned char) c) || c == '_' || c == '.' || c == ':' || c == '/' || c == '-';
-    });
-}
-
-std::vector<archive_save> archive_saves() {
-    std::vector<archive_save> out;
-    for (const auto & kv : g_kept) {
-        if (kv.first != STARTUP_CONFIG) {
-            out.push_back({ kv.first, kv.second.date });
-        }
-    }
-    std::sort(out.begin(), out.end(), [](const archive_save & a, const archive_save & b) {
-        return a.date != b.date ? a.date < b.date : a.name < b.name;
-    });
-    return out;
-}
-
-std::string archive_read(const std::string & config, bool & found) {
-    const auto it = g_kept.find(config);
+std::string folder_read(const std::string & name, bool & found) {
+    const auto it = g_kept.find(name);
     found         = it != g_kept.end();
     return found ? it->second.text : "";
 }
 
-// a configuration written keeps the date the page gives it once stored
-void archive_write(const std::string & config, const layer & l) {
-    const std::string text  = join(layer_lines(l, true), "\n") + "\n";
-    g_kept[config].text     = text;
-    g_taken.written[config] = text;
-    g_taken.erased.erase(std::remove(g_taken.erased.begin(), g_taken.erased.end(), config), g_taken.erased.end());
+// what a batch writes keeps the date the page gives it once stored
+void folder_write(const std::string & name, const std::string & text) {
+    g_kept[name].text     = text;
+    g_taken.written[name] = text;
+    g_taken.erased.erase(std::remove(g_taken.erased.begin(), g_taken.erased.end(), name), g_taken.erased.end());
 }
 
-void archive_erase(const std::string & config) {
-    g_kept.erase(config);
-    g_taken.written.erase(config);
-    g_taken.erased.push_back(config);
+void folder_erase(const std::string & name) {
+    g_kept.erase(name);
+    g_taken.written.erase(name);
+    g_taken.erased.push_back(name);
+}
+
+std::vector<folder_entry> folder_list() {
+    std::vector<folder_entry> out;
+    for (const auto & kv : g_kept) {
+        out.push_back({ kv.first, kv.second.date });
+    }
+    return out;
 }
 
 void library_each(const std::function<void(const conversation &)> & read) {

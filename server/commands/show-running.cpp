@@ -7,7 +7,7 @@
 #include "engine/schema.h"
 
 // IOS show running-config: every line the running configuration holds, as the
-// line that sets it, which copy writes to server.conf; all, every key of every
+// line that sets it, which copy keeps as the startup-config; all, every key of every
 // module with the value in force, as show <module> lists it, by source
 static step_t compile_show_running(const words_t & args) {
     if (!args.empty() && pick(args[0], { ALL }, "word").empty()) {

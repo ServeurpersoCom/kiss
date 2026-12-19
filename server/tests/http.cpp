@@ -228,9 +228,9 @@ int main() {
     signal(SIGPIPE, SIG_IGN);
 #endif
     const fs::path root = fs::temp_directory_path() / ("http_test." + std::to_string(std::random_device{}()));
-    fs::create_directories(root);
+    fs::create_directories(root / "configs");
     const int port = laws_factory();
-    engine_start((root / "server.conf").u8string(), "test");
+    engine_start((root / "configs").u8string(), "test");
     if (engine_get("server listen-port") != std::to_string(port)) {
         fs::remove_all(root);
         printf("[Laws] %s broken: the server takes the free port %d\n", g_test, port);
@@ -347,8 +347,9 @@ int main() {
 
     // the startup-config reads whole while the server listens on its port,
     // another address on that port being the server's own
-    std::ofstream(root / "server.conf") << "set endpoints url e http://127.0.0.1:9/v1\nset server key sesame\n"
-                                        << "set server listen-address 0.0.0.0\n";
+    std::ofstream(root / "configs" / "startup-config.conf")
+        << "set endpoints url e http://127.0.0.1:9/v1\nset server key sesame\n"
+        << "set server listen-address 0.0.0.0\n";
     law(engine_run("show startup-config", ENGINE_ADMIN).text ==
             "set endpoints url e http://127.0.0.1:9/v1\n! server key is set\nset server listen-address 0.0.0.0",
         "the startup-config reads whole while the server listens on its port");
