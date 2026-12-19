@@ -4,6 +4,7 @@
 
 #include "engine/near.h"
 #include "engine/parse.h"
+#include "engine/values.h"
 
 #include <algorithm>
 #include <cmath>
@@ -155,12 +156,17 @@ static std::string number(double n) {
 static const char * const URL_SCHEMES[] = { "http://", "https://" };
 
 // a url as a key keeps it: http or https in small letters, as a request
-// reads it, a host after it, the slashes it ends on left out
+// reads it, a host after it, the slashes it ends on left out; one that names
+// no scheme is relative to the site of the host, for a host that has one, and
+// kept as typed, so it follows the site wherever it is served
 static std::string url(const std::string & raw) {
     const size_t colon = raw.find(':');
     const size_t slash = raw.find('/');
     if (colon == std::string::npos || colon == 0 || slash < colon) {
-        fail("\"" + raw + "\" is not a URL");
+        if (!site_given() || raw.empty()) {
+            fail("\"" + raw + "\" is not a URL");
+        }
+        return raw.substr(0, raw.find_last_not_of('/') + 1);
     }
     for (const char * scheme : URL_SCHEMES) {
         const std::string s = scheme;

@@ -18,6 +18,10 @@ std::optional<std::string> reader::get(const std::string & key, const std::strin
     return value && def && def->kind == ENGINE_SECRET ? std::optional<std::string>(REMOVED) : value;
 }
 
+bool site_given() {
+    return layers_below().size() > 1;
+}
+
 // the value the layers below give a stored key, from the first of them that
 // holds it, none where that one takes the key back
 static std::optional<std::string> below(const std::string & s) {

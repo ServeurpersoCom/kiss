@@ -17,6 +17,10 @@ using layer = std::map<std::string, std::optional<std::string>>;
 // host that has one, the configuration of its site
 std::vector<layer> & layers_below();
 
+// whether the host gave the configuration of a site: it then has an address
+// of its own, which a url may be relative to
+bool site_given();
+
 // a configuration as a module reads it: a layer over those below, then the
 // reset value of the key, which a layer that takes a key back gives at once
 struct reader : engine_reader {

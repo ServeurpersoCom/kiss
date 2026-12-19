@@ -48,6 +48,15 @@ describe('the engine of the server, hosted by the page', () => {
 		);
 	});
 
+	it('takes a url relative to its site, which the engine of a server refuses', () => {
+		engine.boot('', '', 'test', nothing);
+		const run = (lines: string) => engine.attempt(lines, 'admin', nothing).text;
+		expect(run('set mcp url backend mcp/')).toBe('+ set mcp url backend mcp');
+		expect(run('set mcp url far ftp://far.example')).toBe(
+			'% mcp url: "ftp://far.example" is not http or https'
+		);
+	});
+
 	it('waits for the sources of the page, and runs again with what they answered', () => {
 		engine.boot('', '', 'test', nothing);
 		const waiting = engine.attempt('set tools use echo on', 'admin', nothing);
