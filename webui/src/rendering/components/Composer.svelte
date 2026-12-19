@@ -50,7 +50,10 @@
 		const line = cli && !text.includes(NEWLINE) ? text.slice(SLASH.length) : null;
 		const n = ++typed;
 		if (line === null) return void (hints = []);
-		if (!attached()) return void (hints = suggest(line, 'user', items));
+		if (!attached()) {
+			const scope = { conversation: app.current ?? undefined };
+			return void (hints = suggest(line, 'user', items, scope));
+		}
 		const own = /\s/.test(line) ? [] : PAGE_COMMANDS.filter((w) => w.startsWith(line));
 		act('complete', { line }).then(
 			(a) => {
