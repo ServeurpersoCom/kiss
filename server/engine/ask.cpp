@@ -110,12 +110,12 @@ engine_result engine_run(const std::string &           text,
                          const std::function<bool()> & alive) {
     engine_answers answers;
     for (;;) {
-        std::set<std::string> wants;
-        const engine_result   r = engine_attempt(text, role, typed, conversation, alive, answers, wants);
+        engine_wants        wants;
+        const engine_result r = engine_attempt(text, role, typed, conversation, alive, answers, wants);
         if (wants.empty()) {
             return r;
         }
-        for (const std::string & module : wants) {
+        for (const std::string & module : wants.sources) {
             answers.groups[module] = sourced(*find_module(module));
         }
     }

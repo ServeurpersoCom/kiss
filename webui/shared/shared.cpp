@@ -228,6 +228,16 @@ static void given(yyjson_val * v) {
     host_give(kept, conversations);
 }
 
+static words_t words_of(yyjson_val * list) {
+    words_t      out;
+    size_t       i, n;
+    yyjson_val * word;
+    yyjson_arr_foreach(list, i, n, word) {
+        out.push_back(json_text(word));
+    }
+    return out;
+}
+
 static void words_put(yyjson_mut_doc * d, yyjson_mut_val * o, const char * key, const words_t & words) {
     yyjson_mut_val * list = yyjson_mut_obj_add_arr(d, o, key);
     for (const std::string & w : words) {
@@ -246,6 +256,13 @@ __attribute__((export_name("engine_boot"))) int engine_boot(const char * text, s
         yyjson_val *   v   = yyjson_doc_get_root(doc.get());
         engine_undeclare();
         declared(yyjson_obj_get(v, "modules"));
+        engine_host_commands_clear();
+        size_t       i, n;
+        yyjson_val * c;
+        yyjson_arr_foreach(yyjson_obj_get(v, "commands"), i, n, c) {
+            engine_host_command(words_of(yyjson_obj_get(c, "path")), yyjson_is_true(yyjson_obj_get(c, "alone")),
+                                json_text(yyjson_obj_get(c, "reserved")));
+        }
         const std::string refused = engine_factory(json_text(yyjson_obj_get(v, "factory")));
         if (!refused.empty()) {
             throw std::runtime_error(refused);
@@ -272,9 +289,11 @@ __attribute__((export_name("engine_boot"))) int engine_boot(const char * text, s
 // one attempt of a batch, as engine_attempt takes it: its lines, who sends
 // them, admin or mcp, what the user typed, the conversation it runs in, what
 // the sources of the modules it waited for answered, and what the page keeps;
-// answers what the batch says, the questions it asks the user, the modules
-// whose sources it waits for, those whose keys it changed, which the page
-// applies, and what the page is to store of it
+// what the commands the page runs itself said of their words; answers what
+// the batch says, the questions it asks the user, the modules whose sources
+// it waits for and the commands it waits for the page to run, by their words,
+// the modules whose keys it changed, which the page applies, and what the page
+// is to store of it
 __attribute__((export_name("engine_attempt"))) int engine_attempt_call(const char * text, size_t size) {
     return answering(text, size, [](const std::string & input) {
         const json_doc doc = json_read(input);
@@ -303,20 +322,32 @@ __attribute__((export_name("engine_attempt"))) int engine_attempt_call(const cha
             }
             g_answers.groups[json_text(key)] = groups;
         }
-        const engine_role     role = json_text(yyjson_obj_get(v, "role")) == "mcp" ? ENGINE_MCP : ENGINE_ADMIN;
-        std::set<std::string> wants;
-        const layer           before = engine_running();
-        const engine_result   r      = engine_attempt(json_text(yyjson_obj_get(v, "lines")), role, typed,
-                                                      json_text(yyjson_obj_get(v, "conversation")), {}, g_answers, wants);
-        const host_taken      taken  = host_take();
-        const json_mut        out    = json_new();
-        yyjson_mut_doc *      d      = out.get();
-        yyjson_mut_val *      o      = yyjson_mut_obj(d);
+        const engine_role role = json_text(yyjson_obj_get(v, "role")) == "mcp" ? ENGINE_MCP : ENGINE_ADMIN;
+        g_answers.hosted.clear();
+        yyjson_arr_foreach(yyjson_obj_get(v, "hosted"), i, n, value) {
+            g_answers.hosted[words_of(yyjson_obj_get(value, "words"))] = { yyjson_is_true(yyjson_obj_get(value, "ok")),
+                                                                           json_text(yyjson_obj_get(value, "text")) };
+        }
+        engine_wants        wants;
+        const layer         before = engine_running();
+        const engine_result r      = engine_attempt(json_text(yyjson_obj_get(v, "lines")), role, typed,
+                                                    json_text(yyjson_obj_get(v, "conversation")), {}, g_answers, wants);
+        const host_taken    taken  = host_take();
+        const json_mut      out    = json_new();
+        yyjson_mut_doc *    d      = out.get();
+        yyjson_mut_val *    o      = yyjson_mut_obj(d);
         yyjson_mut_doc_set_root(d, o);
         yyjson_mut_obj_add_bool(d, o, "ok", r.ok);
         json_put(d, o, "text", r.text);
         yyjson_mut_obj_add_bool(d, o, "compact", r.compact);
-        words_put(d, o, "wants", words_t(wants.begin(), wants.end()));
+        words_put(d, o, "wants", words_t(wants.sources.begin(), wants.sources.end()));
+        yyjson_mut_val * calls = yyjson_mut_obj_add_arr(d, o, "calls");
+        for (const words_t & words : wants.commands) {
+            yyjson_mut_val * call = yyjson_mut_arr_add_arr(d, calls);
+            for (const std::string & w : words) {
+                yyjson_mut_arr_add_strncpy(d, call, w.data(), w.size());
+            }
+        }
         std::set<std::string> modules;
         for (const std::string & s : changed(before, engine_running())) {
             modules.insert(module_of(s));

@@ -22,6 +22,43 @@ bool engine_command(command (*make)()) {
     return true;
 }
 
+// the commands a host declared, by path
+static std::vector<words_t> & hosted() {
+    static std::vector<words_t> paths;
+    return paths;
+}
+
+void engine_host_command(const words_t & path, bool alone, const std::string & reserved) {
+    command c;
+    c.path    = path;
+    c.module  = false;
+    c.alone   = alone;
+    c.compile = [path, reserved](const words_t & args) {
+        words_t words = path;
+        words.insert(words.end(), args.begin(), args.end());
+        return [path, reserved, words](context & ctx) {
+            if (!reserved.empty() && ctx.role != ENGINE_ADMIN) {
+                fail(join(path, " ") + " is reserved to the " + reserved);
+            }
+            return engine_hosted(ctx, words);
+        };
+    };
+    hosted().push_back(path);
+    std::vector<command> & list = commands();
+    list.push_back(c);
+    std::sort(list.begin(), list.end(),
+              [](const command & a, const command & b) { return join(a.path, " ") < join(b.path, " "); });
+}
+
+void engine_host_commands_clear() {
+    std::vector<command> & list = commands();
+    for (const words_t & path : hosted()) {
+        list.erase(std::remove_if(list.begin(), list.end(), [&](const command & c) { return c.path == path; }),
+                   list.end());
+    }
+    hosted().clear();
+}
+
 walk_t walk(const words_t & words) {
     walk_t w;
     for (const command & c : commands()) {

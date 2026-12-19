@@ -163,13 +163,15 @@ export interface Ask {
 }
 
 // one attempt of a batch: what it says, what it asks the user, the modules
-// whose sources it waits for, those whose keys it changed, and what the page
-// is to store of it
+// whose sources it waits for, the commands it waits for the page to run, each
+// by its words, the modules whose keys it changed, and what the page is to
+// store of it
 export interface Attempt {
 	ok: boolean;
 	text: string;
 	compact: boolean;
 	wants: string[];
+	calls: string[][];
 	changed: string[];
 	asks: Ask[];
 	written: Record<string, string>;
@@ -201,6 +203,21 @@ export interface Declaration {
 	sourced?: boolean;
 }
 
+// a command the page runs itself: its path, whether it runs alone, and who
+// alone may send it, as the page names them, anyone when left out
+export interface Hosted {
+	path: string[];
+	alone?: boolean;
+	reserved?: string;
+}
+
+// what a command the page ran said of its words, or why it refused them
+export interface Said {
+	words: string[];
+	ok: boolean;
+	text: string;
+}
+
 // the items a source of a module serves, or why it serves none
 export interface Group {
 	group: string;
@@ -220,9 +237,10 @@ export const engine = {
 		site: string,
 		version: string,
 		given: Given,
-		modules: Declaration[] = []
+		modules: Declaration[] = [],
+		commands: Hosted[] = []
 	): string[] {
-		const input = { factory, site, version, modules, ...given };
+		const input = { factory, site, version, modules, commands, ...given };
 		return JSON.parse(call(core.engine_boot, JSON.stringify(input))).skipped;
 	},
 	attempt(
@@ -231,9 +249,10 @@ export const engine = {
 		given: Given,
 		typed: Record<string, string> = {},
 		answers: Record<string, Group[]> = {},
-		conversation = ''
+		conversation = '',
+		hosted: Said[] = []
 	): Attempt {
-		const input = { lines, role, typed, answers, conversation, ...given };
+		const input = { lines, role, typed, answers, conversation, hosted, ...given };
 		return JSON.parse(call(core.engine_attempt, JSON.stringify(input)));
 	}
 };

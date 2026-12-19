@@ -10,6 +10,25 @@
 #include <set>
 #include <utility>
 
+// what whoever hosts the engine answered a batch so far: the items the
+// sources of a module serve, by module, with the running configuration they
+// were asked of, and what the commands the host runs itself said, by their
+// words, each held or refused
+struct engine_answers {
+    layer                                            at;
+    std::map<std::string, std::vector<engine_group>> groups;
+    std::map<words_t, std::pair<bool, std::string>>  hosted;
+};
+
+// what a batch waits for of its host: the modules whose sources have not
+// answered, and the commands the host runs itself, each by its words
+struct engine_wants {
+    std::set<std::string> sources;
+    std::vector<words_t>  commands;
+
+    bool empty() const { return sources.empty() && commands.empty(); }
+};
+
 // a configuration a batch keeps once it holds: where it is copied from, the
 // name it is kept under, the startup-config or a save, and what it holds
 struct engine_copied {
@@ -24,25 +43,24 @@ struct engine_copied {
 // it holds, the startup-config or a save each, and the conversations it
 // erases then
 struct context {
-    layer &                                          draft;
-    engine_role                                      role;
-    const engine_typed &                             typed;
-    words_t &                                        asks;
-    std::vector<engine_ask>                          questions    = {};
-    std::vector<engine_copied>                       copies       = {};
-    words_t                                          erases       = {};
-    words_t                                          forget       = {};
-    // the groups of items the sources of a module serve, by module, as they
-    // answered so far, and the modules a step read that have not answered
-    // yet: the batch stops to ask them and runs again; no wants, as at the
-    // start, and no source is asked
-    std::map<std::string, std::vector<engine_group>> sourced      = {};
-    std::set<std::string> *                          wants        = nullptr;
+    layer &                    draft;
+    engine_role                role;
+    const engine_typed &       typed;
+    words_t &                  asks;
+    std::vector<engine_ask>    questions    = {};
+    std::vector<engine_copied> copies       = {};
+    words_t                    erases       = {};
+    words_t                    forget       = {};
+    // what the host answered so far, and what a step read that it has not
+    // answered yet: the batch stops for the host to answer and runs again; no
+    // wants, as at the start, and nothing is asked of the host
+    const engine_answers *     answers      = nullptr;
+    engine_wants *             wants        = nullptr;
     // the id of the conversation the batch runs in, empty outside one: compact
     // asks to compact its history once the batch holds, show conversations
     // marks it
-    std::string                                      conversation = {};
-    bool                                             compact      = false;
+    std::string                conversation = {};
+    bool                       compact      = false;
 };
 
 // whether the user lets a step do what question says: always on the console;
@@ -53,6 +71,11 @@ bool engine_confirmed(context & ctx, const std::string & key, const std::string 
 // the groups the sources of a module serve, none for a module without sources
 // or one not asked yet, which the batch then waits for
 const std::vector<engine_group> * engine_sourced(context & ctx, const std::string & module);
+
+// what the host said of a command it runs itself, by its words: printed, or
+// failed on when the host refused it; nothing while the host has not answered,
+// which the batch then waits for
+std::string engine_hosted(context & ctx, const words_t & words);
 
 // a configuration kept once the batch holds, the startup-config or a save, as
 // copy and write ask it of the user; false while it waits for their yes
@@ -78,22 +101,31 @@ struct completing {
 };
 
 struct command {
-    words_t path;
+    words_t                                      path;
     // its first argument names a module, so after its path the name of a
     // module competes with the words of longer commands
-    bool    module;
+    bool                                         module;
     // the step the arguments spell, checked before any line runs
-    step_t (*compile)(const words_t & args);
+    std::function<step_t(const words_t & args)>  compile;
     // candidates for the next argument; a candidate in <> names what to type
-    words_t (*complete)(const completing & c);
+    std::function<words_t(const completing & c)> complete;
     // it writes or erases a configuration kept, so it runs on a line of its own
-    bool alone = false;
+    bool                                         alone = false;
 };
 
 // a file in commands/ registers its command by existing
 bool engine_command(command (*make)());
 
 #define ENGINE_COMMAND(make) static const bool engine_command_##make = engine_command(make)
+
+// a command its host runs itself, a page its title, its files, its link to a
+// server: its path, whether it runs alone, and who alone may send it, named as
+// the host names the administrator, empty when anyone may; the batch waits for
+// what the host says of its words, then prints it or fails on it;
+// engine_host_commands_clear takes back every one, so a host declares again
+// from the start
+void engine_host_command(const words_t & path, bool alone, const std::string & reserved);
+void engine_host_commands_clear();
 
 // the command the words spell and the words after its path; incomplete when
 // they stop short of one

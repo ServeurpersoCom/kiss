@@ -193,15 +193,32 @@ bool engine_confirmed(context & ctx, const std::string & key, const std::string 
 }
 
 const std::vector<engine_group> * engine_sourced(context & ctx, const std::string & module) {
-    const auto it = ctx.sourced.find(module);
-    if (it != ctx.sourced.end()) {
-        return &it->second;
+    if (ctx.answers) {
+        const auto it = ctx.answers->groups.find(module);
+        if (it != ctx.answers->groups.end()) {
+            return &it->second;
+        }
     }
     const engine_module * m = find_module(module);
     if (ctx.wants && m && m->items) {
-        ctx.wants->insert(module);
+        ctx.wants->sources.insert(module);
     }
     return nullptr;
+}
+
+std::string engine_hosted(context & ctx, const words_t & words) {
+    if (!ctx.wants) {
+        fail(join(words, " ") + " is no line of a configuration");
+    }
+    const auto it = ctx.answers->hosted.find(words);
+    if (it == ctx.answers->hosted.end()) {
+        ctx.wants->commands.push_back(words);
+        return "";
+    }
+    if (!it->second.first) {
+        fail(it->second.second);
+    }
+    return it->second.second;
 }
 
 bool engine_copy(context & ctx, const std::string & from, const std::string & to, const layer & values) {
@@ -267,14 +284,14 @@ static engine_result failed(std::optional<size_t> line, bool alone, const std::s
 // writes its configuration, the startup-config or a save, an erase removes
 // one, and the conversations erased go, once the rules hold and before it
 // replaces the target
-static engine_result batch(layer &                                                  target,
-                           const std::string &                                      text,
-                           engine_role                                              role,
-                           bool                                                     running,
-                           const engine_typed &                                     typed,
-                           const std::string &                                      conversation,
-                           const std::map<std::string, std::vector<engine_group>> & sourced,
-                           std::set<std::string> *                                  wants) {
+static engine_result batch(layer &                target,
+                           const std::string &    text,
+                           engine_role            role,
+                           bool                   running,
+                           const engine_typed &   typed,
+                           const std::string &    conversation,
+                           const engine_answers * answers,
+                           engine_wants *         wants) {
     words_t lines = split_lines(text);
     if (lines.empty()) {
         lines.push_back("");
@@ -291,12 +308,12 @@ static engine_result batch(layer &                                              
     layer   draft = target;
     words_t asks;
     context ctx{ draft, role, typed, asks };
-    ctx.sourced      = sourced;
+    ctx.answers      = answers;
     ctx.wants        = wants;
     ctx.conversation = conversation;
     words_t    out;
-    // a step that read a module not asked yet says nothing that holds: the
-    // batch stops there, whatever it printed or refused
+    // a step that read what the host has not answered yet says nothing that
+    // holds: the batch stops there, whatever it printed or refused
     const auto waits = [&] {
         return wants && !wants->empty();
     };
@@ -451,7 +468,8 @@ static words_t enter(layer & target, const std::string & text) {
     for (bool moved = true; moved;) {
         moved = false;
         for (auto it = blocks.begin(); it != blocks.end();) {
-            const engine_result r = batch(target, join(it->second, "\n"), ENGINE_ADMIN, false, {}, "", {}, nullptr);
+            const engine_result r =
+                batch(target, join(it->second, "\n"), ENGINE_ADMIN, false, {}, "", nullptr, nullptr);
             if (r.ok) {
                 it    = blocks.erase(it);
                 moved = true;
@@ -570,7 +588,7 @@ engine_result engine_attempt(const std::string &           text,
                              const std::string &           conversation,
                              const std::function<bool()> & alive,
                              engine_answers &              answers,
-                             std::set<std::string> &       wants) {
+                             engine_wants &                wants) {
     std::lock_guard<std::mutex> lock(g_mutex);
     if (alive && !alive()) {
         return failed(std::nullopt, false, SENDER_LEFT);
@@ -579,7 +597,7 @@ engine_result engine_attempt(const std::string &           text,
         answers.groups.clear();
         answers.at = g_running;
     }
-    const engine_result r = batch(g_running, text, role, true, typed, conversation, answers.groups, &wants);
+    const engine_result r = batch(g_running, text, role, true, typed, conversation, &answers, &wants);
     if (wants.empty() && r.ok && !(answers.at == g_running)) {
         log_info("Engine", "Configured by %s", role == ENGINE_ADMIN ? "the administrator" : "an MCP client");
     }

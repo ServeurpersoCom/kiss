@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { engine, type Given } from '../src/lib/shared.js';
+import { engine, type Given, type Said } from '../src/lib/shared.js';
 
 const nothing: Given = { kept: {}, conversations: [] };
 
@@ -81,6 +81,28 @@ describe('the engine of the server, hosted by the page', () => {
 		engine.boot('', '', 'test', nothing);
 		expect(run('set style accent blue').text).toBe('% unknown key "style"');
 		expect(run('set mcp proxy k x').text).toContain('unknown key "mcp proxy"');
+	});
+
+	it('waits for the commands the page runs itself, then prints what they said or fails on it', () => {
+		const commands = [{ path: ['show', 'title'] }, { path: ['attach'], alone: true, reserved: 'user' }];
+		engine.boot('', '', 'test', nothing, [], commands);
+		const run = (lines: string, role: 'admin' | 'mcp', said: Said[] = []) =>
+			engine.attempt(lines, role, nothing, {}, {}, '', said);
+		const lines = 'set chat system-prompt blue\nshow title | include one';
+		const waiting = run(lines, 'admin');
+		expect(waiting).toMatchObject({ calls: [['show', 'title']], changed: [] });
+		expect(run(lines, 'admin', [{ words: ['show', 'title'], ok: true, text: 'title one\n! two' }]).text).toBe(
+			'title one\n- set chat system-prompt ""\n+ set chat system-prompt blue'
+		);
+		engine.attempt('no chat system-prompt', 'admin', nothing);
+		expect(run(lines, 'admin', [{ words: ['show', 'title'], ok: false, text: 'no conversation here' }]).text).toBe(
+			'% line 2: no conversation here\n% nothing applied'
+		);
+		expect(run('attach', 'mcp').text).toBe('% attach is reserved to the user');
+		expect(run('set chat system-prompt x\nattach', 'admin').text).toBe(
+			'% line 2: attach runs alone, on a line of its own\n% nothing applied'
+		);
+		expect(run('attach now', 'admin').calls).toEqual([['attach', 'now']]);
 	});
 
 	it('waits for the sources of the page, and runs again with what they answered', () => {
