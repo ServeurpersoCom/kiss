@@ -58,6 +58,56 @@ bool engine_source(const char * module, std::vector<engine_group> (*items)(const
     return true;
 }
 
+// what a host declared: the modules it added, and the keys it added to those
+// the engine had, by module
+static std::vector<std::string> & declared_modules() {
+    static std::vector<std::string> names;
+    return names;
+}
+
+static std::vector<std::pair<std::string, std::string>> & declared_keys() {
+    static std::vector<std::pair<std::string, std::string>> keys;
+    return keys;
+}
+
+static void drop_key(engine_module & m, const std::string & name) {
+    m.keys.erase(std::remove_if(m.keys.begin(), m.keys.end(), [&](const engine_key & k) { return k.name == name; }),
+                 m.keys.end());
+}
+
+void engine_declare(const engine_module & m) {
+    for (engine_module & had : registry()) {
+        if (had.name != m.name) {
+            continue;
+        }
+        for (const engine_key & k : m.keys) {
+            drop_key(had, k.name);
+            had.keys.push_back(k);
+            declared_keys().push_back({ m.name, k.name });
+        }
+        return;
+    }
+    registry().push_back(m);
+    declared_modules().push_back(m.name);
+}
+
+void engine_undeclare() {
+    for (const auto & k : declared_keys()) {
+        for (engine_module & m : registry()) {
+            if (m.name == k.first) {
+                drop_key(m, k.second);
+            }
+        }
+    }
+    for (const std::string & name : declared_modules()) {
+        registry().erase(std::remove_if(registry().begin(), registry().end(),
+                                        [&](const engine_module & m) { return m.name == name; }),
+                         registry().end());
+    }
+    declared_keys().clear();
+    declared_modules().clear();
+}
+
 const engine_module * find_module(const std::string & name) {
     for (const engine_module & m : registry()) {
         if (m.name == name) {
@@ -232,7 +282,13 @@ static std::string check(const engine_key & def, const std::string & raw) {
 
 std::string schema_parse(const std::string & key, const std::string & raw) {
     try {
-        return check(*find_key(key), raw);
+        const engine_key & def   = *find_key(key);
+        const std::string  value = check(def, raw);
+        const std::string  why   = def.check ? def.check(value) : "";
+        if (!why.empty()) {
+            fail(why);
+        }
+        return value;
     } catch (const std::runtime_error & e) {
         fail(key + ": " + e.what());
     }

@@ -40,29 +40,32 @@ enum engine_role {
 struct engine_key {
     engine_key(std::string n, engine_kind k) : name(std::move(n)), kind(k) {}
 
-    std::string                name;
-    engine_kind                kind;
+    std::string                                     name;
+    engine_kind                                     kind;
     // one value per item of a collection, the item named right before the value
-    bool                       named = false;
+    bool                                            named = false;
     // the choices of an enum
-    std::vector<std::string>   values;
+    std::vector<std::string>                        values;
     // the bounds of a number, both included, and whether it is whole
-    std::optional<double>      min;
-    std::optional<double>      max;
-    bool                       integer = false;
+    std::optional<double>                           min;
+    std::optional<double>                           max;
+    bool                                            integer = false;
     // the reset value of the register, as the machine powers on: written in
     // the declaration, or measured as the module registers, the host name, the
     // start directory
-    std::optional<std::string> reset;
+    std::optional<std::string>                      reset;
     // a power an MCP client opens only once the user lets it, every time: an
     // enum moved toward its more open values, which go from the most closed to
     // the most open, another key given a value
-    bool                       guard = false;
+    bool                                            guard = false;
     // a key of the administrator alone, the startup-config or the console: no batch
     // of an MCP client changes its value, whatever line would
-    bool                       admin = false;
+    bool                                            admin = false;
     // the module whose items its value names, chat model one of models
-    std::string                of;
+    std::string                                     of;
+    // what its value holds beyond its kind, as whoever declares the key
+    // checks it: why it refuses one, empty when it takes it
+    std::function<std::string(const std::string &)> check;
 };
 
 // what a module reads: the value of a key through every layer, none when no
@@ -113,6 +116,13 @@ struct engine_module {
 bool engine_register(engine_module (*make)());
 
 #define ENGINE_MODULE(make) static const bool engine_registered_##make = engine_register(make)
+
+// what a host declares of its own once it runs, a page its display and its
+// style: a module the engine did not have, or more keys for one it has, a key
+// of the same name giving way; engine_undeclare takes back all a host
+// declared, so it declares again from the start
+void engine_declare(const engine_module & m);
+void engine_undeclare();
 
 // a file in sources/ registers the sources of a module by existing, apart
 // from the module: they ask over the network, which a module never does, so

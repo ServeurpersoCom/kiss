@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { engine, type Given } from '../src/lib/shared.js';
 
 const nothing: Given = { kept: {}, conversations: [] };
@@ -55,6 +55,32 @@ describe('the engine of the server, hosted by the page', () => {
 		expect(run('set mcp url far ftp://far.example')).toBe(
 			'% mcp url: "ftp://far.example" is not http or https'
 		);
+	});
+
+	it('takes the modules the page declares, a css key checked by the browser, and names what a batch changed', () => {
+		const modules = [
+			{
+				name: 'style',
+				keys: [
+					{ name: 'accent', kind: 'css' as const, property: 'color', default: 'red' },
+					{ name: 'sheet', kind: 'string' as const, named: true }
+				]
+			},
+			{ name: 'mcp', keys: [{ name: 'proxy', kind: 'string' as const, named: true, guard: true }] }
+		];
+		vi.stubGlobal('CSS', { supports: (property: string, value: string) => property === 'color' && value !== '12px' });
+		engine.boot('', '', 'test', nothing, modules);
+		const run = (lines: string) => engine.attempt(lines, 'admin', nothing);
+		expect(run('set style accent blue')).toMatchObject({
+			text: '- set style accent red\n+ set style accent blue',
+			changed: ['style']
+		});
+		expect(run('set style accent 12px').text).toBe('% style accent: "12px" is not a color');
+		expect(run('set mcp url k http://k/mcp\nset mcp proxy k x').changed).toEqual(['mcp']);
+		expect(run('show style').changed).toEqual([]);
+		engine.boot('', '', 'test', nothing);
+		expect(run('set style accent blue').text).toBe('% unknown key "style"');
+		expect(run('set mcp proxy k x').text).toContain('unknown key "mcp proxy"');
 	});
 
 	it('waits for the sources of the page, and runs again with what they answered', () => {

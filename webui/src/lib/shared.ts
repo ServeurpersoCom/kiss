@@ -54,7 +54,15 @@ system.environ_sizes_get = (count, size) => {
 	view.setUint32(size, 0, true);
 	return SUCCESS;
 };
-const core = (await WebAssembly.instantiate(module, { [SYSTEM]: system })).exports as Core;
+// what the module asks of the page as a call runs: whether the browser takes
+// a value for a CSS property, each a text of its memory
+const text = (at: number, size: number) =>
+	new TextDecoder().decode(new Uint8Array(core.memory.buffer, at, size));
+const page = {
+	css_supports: (property: number, propertySize: number, value: number, valueSize: number) =>
+		Number(CSS.supports(text(property, propertySize), text(value, valueSize)))
+};
+const core = (await WebAssembly.instantiate(module, { [SYSTEM]: system, page })).exports as Core;
 core._initialize();
 
 const encoder = new TextEncoder();
@@ -155,16 +163,42 @@ export interface Ask {
 }
 
 // one attempt of a batch: what it says, what it asks the user, the modules
-// whose sources it waits for, and what the page is to store of it
+// whose sources it waits for, those whose keys it changed, and what the page
+// is to store of it
 export interface Attempt {
 	ok: boolean;
 	text: string;
 	compact: boolean;
 	wants: string[];
+	changed: string[];
 	asks: Ask[];
 	written: Record<string, string>;
 	erased: string[];
 	forgotten: string[];
+}
+
+// a key the page declares of its own, as a module of the page writes it: css
+// a value the browser takes for the property
+export interface Declared {
+	name: string;
+	kind: 'string' | 'number' | 'enum' | 'secret' | 'url' | 'css';
+	values?: readonly string[];
+	default?: string;
+	named?: boolean;
+	guard?: boolean;
+	integer?: boolean;
+	of?: string;
+	min?: number;
+	max?: number;
+	property?: string;
+}
+
+// what the page declares of its own: a module the engine has not, or more keys
+// for one it has, and whether the page serves its items
+export interface Declaration {
+	name: string;
+	keys: Declared[];
+	sourced?: boolean;
 }
 
 // the items a source of a module serves, or why it serves none
@@ -174,15 +208,21 @@ export interface Group {
 	error: string;
 }
 
-// the engine of the server, hosted by the page: it starts on a factory
-// configuration, then the configuration of the site, then the startup-config
+// the engine of the server, hosted by the page: it starts on what the page
+// declares of its own, a factory configuration, then the configuration of the site, then the startup-config
 // the page keeps, throwing what the factory configuration refuses and
 // answering each line and block of the two others that stays out; then it
 // takes a batch one attempt at a time, the page asking its sources between
 // two of them
 export const engine = {
-	boot(factory: string, site: string, version: string, given: Given): string[] {
-		const input = { factory, site, version, ...given };
+	boot(
+		factory: string,
+		site: string,
+		version: string,
+		given: Given,
+		modules: Declaration[] = []
+	): string[] {
+		const input = { factory, site, version, modules, ...given };
 		return JSON.parse(call(core.engine_boot, JSON.stringify(input))).skipped;
 	},
 	attempt(

@@ -94,10 +94,9 @@ void library_remove(const words_t & ids) {
     }
 }
 
-// the sources of the modules are those of the page: it answers them between
-// two attempts of a batch, so none is ever asked from here
-static std::vector<engine_group> hosted(const engine_reader &) {
+std::vector<engine_group> host_sourced(const engine_reader &) {
     return {};
 }
 
-static const bool g_hosted = engine_source("models", hosted) && engine_source("tools", hosted);
+// the modules the page has in common with the server ask their items of it
+static const bool g_hosted = engine_source("models", host_sourced) && engine_source("tools", host_sourced);

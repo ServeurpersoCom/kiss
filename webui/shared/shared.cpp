@@ -7,6 +7,7 @@
 
 #include "engine/engine.h"
 #include "engine/run.h"
+#include "engine/schema.h"
 #include "host.h"
 #include "lib/compaction.h"
 #include "lib/json.h"
@@ -132,6 +133,74 @@ __attribute__((export_name("answered"))) size_t answered() {
     return g_answer.size();
 }
 
+// whether the browser takes a value for a CSS property, asked of the page as
+// the call runs
+__attribute__((import_module("page"), import_name("css_supports"))) int css_supports(const char * property,
+                                                                                     size_t       property_size,
+                                                                                     const char * value,
+                                                                                     size_t       value_size);
+
+// the kinds a key of the page names, css one the engine reads as a string the
+// browser checks
+static const std::map<std::string, engine_kind> KINDS = {
+    { "string", ENGINE_STRING },
+    { "number", ENGINE_NUMBER },
+    { "enum",   ENGINE_ENUM   },
+    { "secret", ENGINE_SECRET },
+    { "url",    ENGINE_URL    },
+    { "css",    ENGINE_STRING }
+};
+
+// what the page declares of its own, as engine_declare takes it: its modules,
+// each with its keys, and whether the page serves its items
+static void declared(yyjson_val * modules) {
+    size_t       i, n, j, m, k, l;
+    yyjson_val * module;
+    yyjson_val * key;
+    yyjson_val * value;
+    yyjson_arr_foreach(modules, i, n, module) {
+        engine_module declared;
+        declared.name = json_text(yyjson_obj_get(module, "name"));
+        if (yyjson_is_true(yyjson_obj_get(module, "sourced"))) {
+            declared.items = host_sourced;
+        }
+        yyjson_arr_foreach(yyjson_obj_get(module, "keys"), j, m, key) {
+            const std::string kind = json_text(yyjson_obj_get(key, "kind"));
+            const auto        it   = KINDS.find(kind);
+            if (it == KINDS.end()) {
+                throw std::runtime_error("unknown kind \"" + kind + "\"");
+            }
+            engine_key def(json_text(yyjson_obj_get(key, "name")), it->second);
+            def.named   = yyjson_is_true(yyjson_obj_get(key, "named"));
+            def.guard   = yyjson_is_true(yyjson_obj_get(key, "guard"));
+            def.integer = yyjson_is_true(yyjson_obj_get(key, "integer"));
+            def.of      = json_text(yyjson_obj_get(key, "of"));
+            yyjson_arr_foreach(yyjson_obj_get(key, "values"), k, l, value) {
+                def.values.push_back(json_text(value));
+            }
+            if (yyjson_val * v = yyjson_obj_get(key, "default")) {
+                def.reset = json_text(v);
+            }
+            if (yyjson_val * v = yyjson_obj_get(key, "min")) {
+                def.min = yyjson_get_num(v);
+            }
+            if (yyjson_val * v = yyjson_obj_get(key, "max")) {
+                def.max = yyjson_get_num(v);
+            }
+            const std::string property = json_text(yyjson_obj_get(key, "property"));
+            if (kind == "css") {
+                def.check = [property](const std::string & raw) {
+                    return css_supports(property.data(), property.size(), raw.data(), raw.size()) ?
+                               std::string() :
+                               "\"" + raw + "\" is not a " + property;
+                };
+            }
+            declared.keys.push_back(def);
+        }
+        engine_declare(declared);
+    }
+}
+
 // the answers the sources of the page gave so far, with the configuration
 // they were asked of
 static engine_answers g_answers;
@@ -166,14 +235,17 @@ static void words_put(yyjson_mut_doc * d, yyjson_mut_val * o, const char * key, 
     }
 }
 
-// the engine starts: its factory configuration, set lines, then the
-// configuration of the site, then the startup-config the page keeps; fails on
+// the engine starts: what the page declares of its own, its factory
+// configuration, set lines, then the configuration of the site, then the
+// startup-config the page keeps; fails on
 // what the factory configuration refuses, and answers each line and block of
 // the two others that stays out, and why
 __attribute__((export_name("engine_boot"))) int engine_boot(const char * text, size_t size) {
     return answering(text, size, [](const std::string & input) {
-        const json_doc    doc     = json_read(input);
-        yyjson_val *      v       = yyjson_doc_get_root(doc.get());
+        const json_doc doc = json_read(input);
+        yyjson_val *   v   = yyjson_doc_get_root(doc.get());
+        engine_undeclare();
+        declared(yyjson_obj_get(v, "modules"));
         const std::string refused = engine_factory(json_text(yyjson_obj_get(v, "factory")));
         if (!refused.empty()) {
             throw std::runtime_error(refused);
@@ -201,7 +273,8 @@ __attribute__((export_name("engine_boot"))) int engine_boot(const char * text, s
 // them, admin or mcp, what the user typed, the conversation it runs in, what
 // the sources of the modules it waited for answered, and what the page keeps;
 // answers what the batch says, the questions it asks the user, the modules
-// whose sources it waits for, and what the page is to store of it
+// whose sources it waits for, those whose keys it changed, which the page
+// applies, and what the page is to store of it
 __attribute__((export_name("engine_attempt"))) int engine_attempt_call(const char * text, size_t size) {
     return answering(text, size, [](const std::string & input) {
         const json_doc doc = json_read(input);
@@ -232,17 +305,23 @@ __attribute__((export_name("engine_attempt"))) int engine_attempt_call(const cha
         }
         const engine_role     role = json_text(yyjson_obj_get(v, "role")) == "mcp" ? ENGINE_MCP : ENGINE_ADMIN;
         std::set<std::string> wants;
-        const engine_result   r     = engine_attempt(json_text(yyjson_obj_get(v, "lines")), role, typed,
-                                                     json_text(yyjson_obj_get(v, "conversation")), {}, g_answers, wants);
-        const host_taken      taken = host_take();
-        const json_mut        out   = json_new();
-        yyjson_mut_doc *      d     = out.get();
-        yyjson_mut_val *      o     = yyjson_mut_obj(d);
+        const layer           before = engine_running();
+        const engine_result   r      = engine_attempt(json_text(yyjson_obj_get(v, "lines")), role, typed,
+                                                      json_text(yyjson_obj_get(v, "conversation")), {}, g_answers, wants);
+        const host_taken      taken  = host_take();
+        const json_mut        out    = json_new();
+        yyjson_mut_doc *      d      = out.get();
+        yyjson_mut_val *      o      = yyjson_mut_obj(d);
         yyjson_mut_doc_set_root(d, o);
         yyjson_mut_obj_add_bool(d, o, "ok", r.ok);
         json_put(d, o, "text", r.text);
         yyjson_mut_obj_add_bool(d, o, "compact", r.compact);
         words_put(d, o, "wants", words_t(wants.begin(), wants.end()));
+        std::set<std::string> modules;
+        for (const std::string & s : changed(before, engine_running())) {
+            modules.insert(module_of(s));
+        }
+        words_put(d, o, "changed", words_t(modules.begin(), modules.end()));
         yyjson_mut_val * asks = yyjson_mut_obj_add_arr(d, o, "asks");
         for (const engine_ask & a : r.asks) {
             yyjson_mut_val * ask = yyjson_mut_arr_add_obj(d, asks);
