@@ -175,6 +175,12 @@ std::string engine_component(const std::string & name, const std::string & versi
 // included, empty when it takes them all
 std::string engine_factory(const std::string & text);
 
+// the configuration of its site, for a host that has one, a page: set and no
+// lines over the factory configuration and below everything kept, entered
+// block by block as the startup-config is, once, before the engine starts;
+// returns each line and block that stays out and why
+std::vector<std::string> engine_site(const std::string & text);
+
 // the engine starts on the folder its configurations are kept in: the
 // startup-config of it runs over the factory configuration block by block,
 // as IOS boots, a block it refuses logged and left out; copy running-config

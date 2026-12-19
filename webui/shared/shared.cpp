@@ -21,6 +21,10 @@ static const char PROMPTS[] = {
 #embed "../src/prompts.json"
 };
 
+// what opens the line of the configuration of the site that stays out, as the
+// engine opens the one of the startup-config
+static const std::string SITE_SKIPS = "client.conf skips ";
+
 // before the command that fixes what a call refuses, as the page types it
 static const char * const FIX = " -> /";
 
@@ -163,20 +167,33 @@ static void words_put(yyjson_mut_doc * d, yyjson_mut_val * o, const char * key, 
 }
 
 // the engine starts: its factory configuration, set lines, then the
-// startup-config the page keeps; answers what the factory configuration
-// refuses, empty when it takes it all
+// configuration of the site, then the startup-config the page keeps; fails on
+// what the factory configuration refuses, and answers each line and block of
+// the two others that stays out, and why
 __attribute__((export_name("engine_boot"))) int engine_boot(const char * text, size_t size) {
     return answering(text, size, [](const std::string & input) {
         const json_doc    doc     = json_read(input);
         yyjson_val *      v       = yyjson_doc_get_root(doc.get());
         const std::string refused = engine_factory(json_text(yyjson_obj_get(v, "factory")));
         if (!refused.empty()) {
-            return refused;
+            throw std::runtime_error(refused);
         }
         given(v);
         g_answers = {};
+        host_logged();
+        words_t out;
+        for (const std::string & l : engine_site(json_text(yyjson_obj_get(v, "site")))) {
+            out.push_back(SITE_SKIPS + l);
+        }
         engine_start("", json_text(yyjson_obj_get(v, "version")));
-        return std::string();
+        for (const std::string & l : host_logged()) {
+            out.push_back(l);
+        }
+        const json_mut   d = json_new();
+        yyjson_mut_val * o = yyjson_mut_obj(d.get());
+        yyjson_mut_doc_set_root(d.get(), o);
+        words_put(d.get(), o, "skipped", out);
+        return json_write(d.get());
     });
 }
 

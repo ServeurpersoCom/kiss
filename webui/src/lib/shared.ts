@@ -175,13 +175,15 @@ export interface Group {
 }
 
 // the engine of the server, hosted by the page: it starts on a factory
-// configuration over what the page keeps, throwing what the factory
-// configuration refuses, then takes a batch one attempt at a time, the page
-// asking its sources between two of them
+// configuration, then the configuration of the site, then the startup-config
+// the page keeps, throwing what the factory configuration refuses and
+// answering each line and block of the two others that stays out; then it
+// takes a batch one attempt at a time, the page asking its sources between
+// two of them
 export const engine = {
-	boot(factory: string, version: string, given: Given): void {
-		const refused = call(core.engine_boot, JSON.stringify({ factory, version, ...given }));
-		if (refused) throw new Error(refused);
+	boot(factory: string, site: string, version: string, given: Given): string[] {
+		const input = { factory, site, version, ...given };
+		return JSON.parse(call(core.engine_boot, JSON.stringify(input))).skipped;
 	},
 	attempt(
 		lines: string,

@@ -7,9 +7,9 @@
 
 #include <algorithm>
 
-layer & factory_layer() {
-    static layer factory;
-    return factory;
+std::vector<layer> & layers_below() {
+    static std::vector<layer> below;
+    return below;
 }
 
 std::optional<std::string> reader::get(const std::string & key, const std::string & item) const {
@@ -18,19 +18,27 @@ std::optional<std::string> reader::get(const std::string & key, const std::strin
     return value && def && def->kind == ENGINE_SECRET ? std::optional<std::string>(REMOVED) : value;
 }
 
-bool factory_holds(const std::string & s) {
-    return factory_layer().count(s) > 0;
+// the value the layers below give a stored key, from the first of them that
+// holds it, none where that one takes the key back
+static std::optional<std::string> below(const std::string & s) {
+    for (const layer & l : layers_below()) {
+        const auto it = l.find(s);
+        if (it != l.end()) {
+            return it->second;
+        }
+    }
+    return std::nullopt;
 }
 
-// the value a layer over the factory configuration gives a stored key, from
-// the first of them that holds it, none where it takes the key back
+bool below_holds(const std::string & s) {
+    return below(s).has_value();
+}
+
+// the value a layer over those below gives a stored key, from the first of
+// them that holds it, none where it takes the key back
 static std::optional<std::string> given(const layer & over, const std::string & s) {
     const auto it = over.find(s);
-    if (it != over.end()) {
-        return it->second;
-    }
-    const auto f = factory_layer().find(s);
-    return f != factory_layer().end() ? f->second : std::nullopt;
+    return it != over.end() ? it->second : below(s);
 }
 
 std::optional<std::string> reader::reveal(const std::string & key, const std::string & item) const {
@@ -44,9 +52,12 @@ std::optional<std::string> reader::reveal(const std::string & key, const std::st
 
 // an item exists while one of its keys has a value through the layers
 std::vector<std::string> reader::names(const std::string & module) const {
-    std::set<std::string> names;
-    const layer &         factory = factory_layer();
-    for (const layer * l : { &over, &factory }) {
+    std::set<std::string>      names;
+    std::vector<const layer *> layers = { &over };
+    for (const layer & l : layers_below()) {
+        layers.push_back(&l);
+    }
+    for (const layer * l : layers) {
         for (const auto & kv : *l) {
             const auto [key, item] = unstore(kv.first);
             if (!item.empty() && starts_with(key, module + " ") && given(over, kv.first)) {

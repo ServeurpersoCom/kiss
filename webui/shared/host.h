@@ -30,3 +30,7 @@ struct host_taken {
 };
 
 host_taken host_take();
+
+// what the engine logged as an error since the page last took it, which this
+// empties: the page has no console of a server, it tells them itself
+std::vector<std::string> host_logged();

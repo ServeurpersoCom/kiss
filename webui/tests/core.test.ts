@@ -5,7 +5,7 @@ const nothing: Given = { kept: {}, conversations: [] };
 
 describe('the engine of the server, hosted by the page', () => {
 	it('starts on a factory configuration and runs a batch as the server does', () => {
-		engine.boot('set chat system-prompt factory', 'test', nothing);
+		engine.boot('set chat system-prompt factory', '', 'test', nothing);
 		expect(engine.attempt('show chat system-prompt', 'admin', nothing).text).toBe(
 			'set chat system-prompt factory'
 		);
@@ -16,11 +16,40 @@ describe('the engine of the server, hosted by the page', () => {
 			ok: false,
 			text: '% unknown key "chat nothing"'
 		});
-		expect(() => engine.boot('set chat nothing x', 'test', nothing)).toThrow('unknown key');
+		expect(() => engine.boot('set chat nothing x', '', 'test', nothing)).toThrow('unknown key');
+	});
+
+	it('reads a value through its layers: what is set, the site, the factory, a no taking each back', () => {
+		const kept = { 'startup-config': { text: 'set chat nothing y\n', date: 1 } };
+		const skipped = engine.boot(
+			'set chat system-prompt factory',
+			'set chat system-prompt site\nset chat nothing x',
+			'test',
+			{ kept, conversations: [] }
+		);
+		expect(skipped).toEqual([
+			'client.conf skips line 2: unknown key "chat nothing"',
+			'startup-config skips line 1: unknown key "chat nothing"'
+		]);
+		const run = (lines: string) => engine.attempt(lines, 'admin', nothing).text;
+		expect(run('show chat system-prompt')).toBe('set chat system-prompt site');
+		expect(run('set chat system-prompt blue')).toBe(
+			'- set chat system-prompt site\n+ set chat system-prompt blue'
+		);
+		expect(run('no chat system-prompt')).toBe(
+			'- set chat system-prompt blue\n+ set chat system-prompt site'
+		);
+		expect(run('no chat system-prompt')).toBe(
+			'- set chat system-prompt site\n+ set chat system-prompt ""'
+		);
+		expect(run('show running-config')).toBe('no chat system-prompt');
+		expect(run('erase running-config')).toBe(
+			'- set chat system-prompt ""\n+ set chat system-prompt site'
+		);
 	});
 
 	it('waits for the sources of the page, and runs again with what they answered', () => {
-		engine.boot('', 'test', nothing);
+		engine.boot('', '', 'test', nothing);
 		const waiting = engine.attempt('set tools use echo on', 'admin', nothing);
 		expect(waiting.wants).toEqual(['tools']);
 		const tools = [{ group: 'page', names: ['echo'], error: '' }];
@@ -36,7 +65,7 @@ describe('the engine of the server, hosted by the page', () => {
 	});
 
 	it('asks the user what the server asks, and applies once they answered', () => {
-		engine.boot('', 'test', nothing);
+		engine.boot('', '', 'test', nothing);
 		const tools = { tools: [{ group: 'page', names: ['echo'], error: '' }] };
 		const asked = engine.attempt('set tools use echo on', 'mcp', nothing, {}, tools);
 		expect(asked.asks).toEqual([
@@ -49,7 +78,7 @@ describe('the engine of the server, hosted by the page', () => {
 	});
 
 	it('hands the page what a batch keeps, and reads it back from what the page gives', () => {
-		engine.boot('', 'test', nothing);
+		engine.boot('', '', 'test', nothing);
 		engine.attempt('set chat system-prompt blue', 'admin', nothing);
 		const saved = engine.attempt('copy running-config lab', 'admin', nothing);
 		expect(saved.text).toBe('! copied running-config to lab');

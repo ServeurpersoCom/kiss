@@ -524,7 +524,7 @@ std::string engine_factory(const std::string & text) {
     if (!problems.empty()) {
         return join(problems, "\n");
     }
-    factory_layer() = factory;
+    layers_below() = { factory };
     const layer none;
     for (const engine_module & m : schema_modules()) {
         const std::string reason = m.validate ? m.validate(reader(none)) : "";
@@ -533,9 +533,17 @@ std::string engine_factory(const std::string & text) {
         }
     }
     if (!problems.empty()) {
-        factory_layer().clear();
+        layers_below().clear();
     }
     return join(problems, "\n");
+}
+
+std::vector<std::string> engine_site(const std::string & text) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    layer                       site;
+    const words_t               skipped = enter(site, text);
+    layers_below().insert(layers_below().begin(), site);
+    return skipped;
 }
 
 void engine_start(const std::string & folder, const std::string & version) {

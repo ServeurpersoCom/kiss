@@ -8,16 +8,17 @@
 #include <set>
 
 // a layer of the configuration: every stored key it holds, with its value,
-// or none where it takes back the value of the factory configuration, as IOS
-// keeps no ip http server
+// or none where it takes back the value the layers below give, as IOS keeps
+// no ip http server
 using layer = std::map<std::string, std::optional<std::string>>;
 
-// the factory configuration the binary embeds, below every other layer
-layer & factory_layer();
+// the layers below the one a batch moves, the first that holds a key giving
+// it: last the factory configuration the host embeds, and before it, for a
+// host that has one, the configuration of its site
+std::vector<layer> & layers_below();
 
-// a configuration as a module reads it: a layer over the factory
-// configuration, then the reset value of the key, which a layer that takes a
-// key back gives at once
+// a configuration as a module reads it: a layer over those below, then the
+// reset value of the key, which a layer that takes a key back gives at once
 struct reader : engine_reader {
     const layer & over;
 
@@ -28,9 +29,9 @@ struct reader : engine_reader {
     std::vector<std::string>   names(const std::string & module) const override;
 };
 
-// whether the factory configuration holds a stored key, the only one a
-// layer takes back
-bool factory_holds(const std::string & s);
+// whether the layers below give a stored key a value, the only keys a layer
+// takes back
+bool below_holds(const std::string & s);
 
 // the lines of a layer, sorted, a key taken back as its no line; secrets in
 // view only when they are to be written

@@ -12,13 +12,13 @@ static words_t next_key_or_item(const completing & c) {
     return schema_next(c.config, c.args, false, true, {});
 }
 
-// the value the draft sets for a key leaves it, the factory configuration
-// giving its own again, as IOS goes back to the default; a key the draft sets
-// nothing for that the factory configuration holds is taken back by a line of
-// its own, so the reset value applies, as IOS keeps no ip http server
+// the value the draft sets for a key leaves it, the layers below giving their
+// own again, as IOS goes back to the default; a key the draft sets nothing
+// for that a layer below holds is taken back by a line of its own, so the
+// reset value applies, as IOS keeps no ip http server
 static void take_back(layer & draft, const std::string & s) {
     const auto it = draft.find(s);
-    if ((it == draft.end() || !it->second) && factory_holds(s)) {
+    if ((it == draft.end() || !it->second) && below_holds(s)) {
         draft[s] = std::nullopt;
     } else {
         draft.erase(s);
@@ -34,11 +34,13 @@ static step_t compile_no(const words_t & args) {
         if (collection(module) && schema_key_after(module, args[1], false).empty()) {
             const std::string word = args[1];
             return [module, word](context & ctx) {
-                const std::string     item = choose(word, reader(ctx.draft).names(module), module);
-                std::set<std::string> keys;
-                const layer &         draft   = ctx.draft;
-                const layer &         factory = factory_layer();
-                for (const layer * l : { &draft, &factory }) {
+                const std::string          item = choose(word, reader(ctx.draft).names(module), module);
+                std::set<std::string>      keys;
+                std::vector<const layer *> layers = { &ctx.draft };
+                for (const layer & l : layers_below()) {
+                    layers.push_back(&l);
+                }
+                for (const layer * l : layers) {
                     for (const auto & kv : *l) {
                         const auto [key, name] = unstore(kv.first);
                         if (name == item && starts_with(key, module + " ")) {
