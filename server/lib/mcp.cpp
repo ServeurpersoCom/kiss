@@ -298,7 +298,7 @@ std::vector<mcp_tool> mcp_kept(const remote & r) {
 }
 
 // why KiSS does not answer an input a server asks for, empty when it does: a
-// form whose fields are text or yes, as the page answers it
+// form whose fields are text or yes
 static std::string unanswerable(yyjson_val * input) {
     yyjson_val *      params = yyjson_obj_get(input, "params");
     const std::string method = json_text(yyjson_obj_get(input, "method"));

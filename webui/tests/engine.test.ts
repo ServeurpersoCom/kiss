@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Conversation } from '../src/lib/types.js';
 import type { Grant, Verdict } from '../src/engine/engine.js';
-import { NEWLINE, TITLE_LENGTH, localTime, storeName } from '../src/lib/config.js';
+import { NEWLINE, localTime, storeName } from '../src/lib/config.js';
 import { ALWAYS, ONCE, REFUSE, always, answers } from '../src/engine/engine.js';
 import { listed as models, mcp } from './servers.js';
 
@@ -696,6 +696,9 @@ describe('a tool', () => {
 		expect(k.settings.get('tools use', 'repo.search')).toBe('consent');
 	});
 });
+
+// the characters a title holds at most
+const TITLE_LENGTH = 60;
 
 describe('a title', () => {
 	it('renames the conversation of the batch with the batch, and no save keeps it', async () => {

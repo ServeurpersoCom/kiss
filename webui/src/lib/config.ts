@@ -61,9 +61,6 @@ export const titled = (title: string, quote: (value: string) => string): string 
 export const FACTORY_FILE = 'factory client.conf';
 export const SITE_CONFIG_URL = 'client.conf';
 
-// agent
-export const TITLE_LENGTH = 60;
-
 // page: how long a copy button shows its check
 export const COPIED_MS = 1500;
 

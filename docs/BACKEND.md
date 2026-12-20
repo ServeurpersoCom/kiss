@@ -266,34 +266,34 @@ A batch compiles every line before the first one runs, runs them on a draft of t
 configuration, checks the rules of every module on the draft, then replaces the running
 configuration and applies the modules whose keys changed. A failure at any step applies nothing.
 
-The commands are those of the page that fit a server, with the same words and the same answers:
-`set`, `no`, `show <module>`, `show running-config [all]`, `show startup-config`, `show saves`,
-`show diff` between two configurations, `show version`, `copy` from one to another, `write memory`,
-or `write` alone, IOS's way to save, `write <module> <key> [name]`, one key kept alone, the
-startup-config else as it was, and `erase running-config`, back to the factory configuration,
-`erase startup-config`, gone so the server starts on the factory configuration, or `erase <name>`, a
-save gone; `show conversations`, and `erase conversations`, every one but the pinned ones, or `erase
-<id>`, one by its id, a prefix being enough; `title` and `show title`, the title of the
-conversation a batch runs in, 60 characters at most; and one of its own, `show logging`. A configuration is
-the running-config, the startup-config, or a save by its name, as on the page: `copy running-config
-lab` keeps the running configuration as the save `lab`, `copy lab running-config` goes back to it,
-`show saves` lists them, oldest first. Every configuration kept is a file of one folder,
-`configs/<name>.conf`, the startup-config one of them, `configs/startup-config.conf`, read, written,
-erased and listed as a save is: `show saves` lists it with the others. A name holds letters, digits,
-and `-`, `_`, `.` past the first, so it names a file of that folder and no other. `copy`, `write`
-and `erase` run alone, on a line of their own, as on the page, so a batch never both writes and
-erases a file. A copy or an erase of a file happens once the batch holds, so a batch that fails or
-waits for the user writes nothing. A line takes a filter after a pipe, `begin`, `count`, `exclude`
-or `include`, as IOS does. A secret never prints: `show` writes `! server key is set`.
+The commands of the engine are the same on a server and on a page: `set`, `no`, `show <module>`,
+`show running-config [all]`, `show startup-config`, `show saves`, `show diff` between two
+configurations, `show version`, `copy` from one to another, `write memory`, or `write` alone, IOS's
+way to save, `write <module> <key> [name]`, one key kept alone, the startup-config else as it was,
+and `erase running-config`, back to the factory configuration, `erase startup-config`, gone so the
+server starts on the factory configuration, or `erase <name>`, a save gone; `show conversations`,
+and `erase conversations`, every one but the pinned ones, or `erase <id>`, one by its id, a prefix
+being enough; `title` and `show title`, the title of the conversation a batch runs in, 60 characters
+at most; and one of its own, `show logging`. A configuration is the running-config, the
+startup-config, or a save by its name: `copy running-config lab` keeps the running configuration as
+the save `lab`, `copy lab running-config` goes back to it, `show saves` lists them, oldest first.
+Every configuration kept is a file of one folder, `configs/<name>.conf`, the startup-config one of
+them, `configs/startup-config.conf`, read, written, erased and listed as a save is: `show saves`
+lists it with the others. A name holds letters, digits, and `-`, `_`, `.` past the first, so it
+names a file of that folder and no other. `copy`, `write` and `erase` run alone, as the only line
+sent, so a batch never both writes and erases a file. A copy or an erase of a file happens once the
+batch holds, so a batch that fails or waits for the user writes nothing. A line takes a filter after
+a pipe, `begin`, `count`, `exclude` or `include`, as IOS does. A secret never prints: `show` writes
+`! server key is set`.
 
 Two roles send batches. The administrator writes the startup-config and the command line. An MCP
 client runs the config tool, whose lines a model may write, so it writes no value of a secret: `set`
 of a secret alone asks the user to type it, whoever sends the line; the console, which masks nothing
-typed, answers `% server key misses its value`. And as the page asks the user before its model
-copies a configuration, a `copy` or a `write` to the startup-config or to a save from an MCP client
-waits for the user's yes, whatever the client lets the tool do. An `erase` asks whoever sends it, as
-IOS takes its `[confirm]`: an MCP client in its form, the administrator on the console, `Erase
-running-config? [confirm]`, Enter erasing and any other key leaving it undone, `% nothing done`.
+typed, answers `% server key misses its value`. And a `copy` or a `write` to the startup-config or
+to a save from an MCP client waits for the user's yes, whatever the client lets the tool do. An
+`erase` asks whoever sends it, as IOS takes its `[confirm]`: an MCP client in its form, the
+administrator on the console, `Erase running-config? [confirm]`, Enter erasing and any other key
+leaving it undone, `% nothing done`.
 
 Where commands run is the administrator's alone: `shells command`, which shell exists and what it
 starts, the host or a container, a VM, a machine it reaches, `files shell`, the machine the tools on
@@ -354,10 +354,10 @@ A batch answers with its change, every register the running layer moves, read th
 before and after, a register of an item existing while one of its keys has a value through them, as
 on the page.
 
-A value is read by the kind of its key, as on the page: a string, a number within its bounds, an
-enum by any prefix that names one value, a secret, or a url, of an endpoint, an MCP server or a
-proxy: `http://` or `https://` in small letters, a host after it, kept without the slashes it ends
-on, `"ftp://far.example" is not http or https`, `"far.example/mcp" is not a URL`.
+A value is read by the kind of its key: a string, a number within its bounds, an enum by any prefix
+that names one value, a secret, or a url, of an endpoint, an MCP server or a proxy: `http://` or
+`https://` in small letters, a host after it, kept without the slashes it ends on,
+`"ftp://far.example" is not http or https`, `"far.example/mcp" is not a URL`.
 
 ### One file for every machine
 
@@ -420,11 +420,11 @@ joins when its program is on the PATH.
 The conversations of a server live in `conversations/` of the directory it starts in, or the
 directory `--conversations` names, a file each, `<id>.json`, in the format the page exports: that
 conversation alone, named by its id. The server reads them all as it starts; a file that does not
-read as the page reads it is logged and left out. Copying a file out exports a conversation, copying
-one in imports it at the next start. `show conversations` lists them, the newest first, the one a
-batch runs in marked `* `, and `erase` removes a conversation with its file, an MCP client asking
-the user first as the page does, `Erase "title"`, else `Erase this conversation`. The yes names the
-conversations the question was about: one that came since has it asked anew, nothing erased.
+read is logged and left out. Copying a file out exports a conversation, copying one in imports it at
+the next start. `show conversations` lists them, the newest first, the one a batch runs in marked `*
+`, and `erase` removes a conversation with its file, an MCP client asking the user first, `Erase
+"title"`, else `Erase this conversation`. The yes names the conversations the question was about:
+one that came since has it asked anew, nothing erased.
 
 The pages that show them follow them, as many as are open, and never write one: the server alone
 changes a conversation, at once in its memory, and tells every page. The files follow as a page
@@ -625,21 +625,20 @@ serve, and those of every MCP server. `show models` and `show tools` list them b
 endpoints hf`, `! KiSS`, `! mcp exa`, an item that has a setting by its lines, another by its name,
 those set that no source serves under `! unavailable`, a source that fails by why on its header;
 `show models hf/` names one by a prefix, and `show running-config all` lists them the same way. A
-`set` names an item its module holds or its sources serve, as on the page, the sources asked only
-for an item the batch does not hold yet: of the draft for the administrator, so one batch gives an
-endpoint its url and sets a model it serves, of the running configuration for an MCP client, whose
-change the user has not let yet. `set tools use nowhere on` answers `unknown tools "nowhere"`, a
-name near one served telling it, a source that fails telling why; at the start the engine asks no
-source, so the startup-config sets any name. The sources answer over the network, so the engine
-never asks them while it holds the configuration: a batch that reads the items of a module not asked
-yet stops, applying nothing, the sources are asked, and the batch runs again with their answer, as a
-batch of the page stops for the network and runs again. An answer belongs to the configuration it
-was asked of: one replaced meanwhile, and the sources are asked again. The engine keeps their answer
-ten seconds for the same configuration, the time a line takes to type. A `show` waits for them;
+`set` names an item its module holds or its sources serve, the sources asked only for an item the
+batch does not hold yet: of the draft for the administrator, so one batch gives an endpoint its url
+and sets a model it serves, of the running configuration for an MCP client, whose change the user
+has not let yet. `set tools use nowhere on` answers `unknown tools "nowhere"`, a name near one
+served telling it, a source that fails telling why; at the start the engine asks no source, so the
+startup-config sets any name. The sources answer over the network, so the engine never asks them
+while it holds the configuration: a batch that reads the items of a module not asked yet stops,
+applying nothing, the sources are asked, and the batch runs again with their answer, as a batch of
+the page stops for the network and runs again. An answer belongs to the configuration it was asked
+of: one replaced meanwhile, and the sources are asked again. The engine keeps their answer ten
+seconds for the same configuration, the time a line takes to type. A `show` waits for them;
 completion never does: it offers what they served last and asks them again in the background, so a
-source slow or down never holds a Tab, and its answer completes the words typed next, as the page
-completes with what its modules listed last. A page attached completes and shows from this server as
-a page alone does from itself.
+source slow or down never holds a Tab, and its answer completes the words typed next. A page
+attached completes and shows from this server as a page alone does from itself.
 
 The line is edited as in a shell, and completes as IOS does, from the words the engine reads:
 
@@ -675,8 +674,9 @@ text a model reads of the server lives in `server/prompts.json`, as every one of
 `webui/src/prompts.json`: each tool with its description and the JSON Schema of its arguments,
 `{hostname}`, `{platform}`, `{shell}` and `{modules}` standing for what only the running server
 knows, and each module with what it sets. A module that has no text there stops the server as it
-starts. The server embeds `webui/src/prompts.json` too: `client_config` reads the config tool of the
-page as the page does, `{page}` naming every attached page where the page reads this chat page.
+starts. The server embeds `webui/src/prompts.json` too: `client_config` is the config tool of the
+page, its description read from there, `{page}` naming every attached page where a page names itself
+this chat page.
 
 Every tool takes `description` first, why the call is made, then what it does: its schema lists it
 first and says so, for a model to write the why before the what. A model still writes its arguments
@@ -709,20 +709,20 @@ it. A model holds no parameter its protocol never sends, `models top_k` for `res
 `messages` takes its tokens from `models max_tokens`, else from what the endpoint lists of the
 model, else asks for it.
 
-It compacts a history as the page does, by the same source, from the same `compaction` texts of the
-prompts.json of the page, which it embeds: once a request held `models compaction-trigger-tokens`, the steps but the
-last `compaction-preserve-steps` fold into a summary round of the turn before the next request,
-the summary asking the very prefix the endpoint cached, a law of `agent_test` reading the bytes it
-sends from the golden `server/tests/compaction.jsonl`.
+It compacts a history from the `compaction` texts of the prompts.json of the page, which it embeds:
+once a request held `models compaction-trigger-tokens`, the steps but the last
+`compaction-preserve-steps` fold into a summary round of the turn before the next request, the
+summary asking the very prefix the endpoint cached, a law of `agent_test` reading the bytes it sends
+from the golden `server/tests/compaction.jsonl`.
 
-`compact` folds the history at once, as the page does. The engine knows no conversation, so the
-config tool of the agent runs its batch in one and the batch hands the request back, as `copy` hands
-back a write: a line the user sends is followed by a turn that writes the summary alone, in an entry
-holding `compaction` that a retry writes again after whatever it follows, and a batch of the model
-folds the history before its next request. A summary the output limit cuts fails its turn, every
-protocol telling the cut: `finish_reason` length, `stop_reason` max_tokens or `response.incomplete`.
-The console and every MCP client run without a conversation, so `compact` refuses there. The summary
-of a line sends the bytes the golden `server/tests/compact.jsonl` holds.
+`compact` folds the history at once. The engine knows no conversation, so the config tool of the
+agent runs its batch in one and the batch hands the request back, as `copy` hands back a write: a
+line the user sends is followed by a turn that writes the summary alone, in an entry holding
+`compaction` that a retry writes again after whatever it follows, and a batch of the model folds the
+history before its next request. A summary the output limit cuts fails its turn, every protocol
+telling the cut: `finish_reason` length, `stop_reason` max_tokens or `response.incomplete`. The
+console and every MCP client run without a conversation, so `compact` refuses there. The summary of
+a line sends the bytes the golden `server/tests/compact.jsonl` holds.
 
 The agent calls the tools of the server directly, each by its own name, `bash`, `view`, `config`, as
 a router names its interfaces: `forge_server_bash` is how a client sees it, and the configuration of
@@ -887,17 +887,17 @@ https://b.example/mcp, proxies key b with it`, so a key is never typed again for
 A `copy`, a `write` or an `erase` asks its line the same way, `copy running-config to
 startup-config`, and a batch that opens a tool, its `tools use` moved toward `on` by whatever line,
 a `set`, a `no`, a `copy` or an `erase`, asks one for each, `set tools use exa/web_search_exa on`,
-as the page asks before its model opens a way out; the page confirms them all by one answer, the
-batch running again once the user says yes, and the administrator opens one at once. A line that
-writes the value of a secret is refused, and a client that takes no form, every client of the 2025
-era, is told the secret goes in the startup-config or on the console. The text every tool answers
-goes through the keychain of the server and reads `<removed>` where the value of a secret of the
-server stood, so a shell, `view` or `show logging` never hands a key on; a value the server never
-read, a line it refused, is no secret it knows. `<removed>` is never a value: a line that sets a
-secret to it is refused, as on the page, so a line pasted back from `show running-config` keeps the
-secret it masks. A module reads a secret `<removed>`: the keychain alone reads its value beside the
-engine, as a route sends its key and as the key of a client is checked. A line the startup-config
-refuses is logged by its number, never by its text: `startup-config skips line 4: unterminated "`.
+before the model opens a way out; the page confirms them all by one answer, the batch running again
+once the user says yes, and the administrator opens one at once. A line that writes the value of a
+secret is refused, and a client that takes no form, every client of the 2025 era, is told the secret
+goes in the startup-config or on the console. The text every tool answers goes through the keychain
+of the server and reads `<removed>` where the value of a secret of the server stood, so a shell,
+`view` or `show logging` never hands a key on; a value the server never read, a line it refused, is
+no secret it knows. `<removed>` is never a value: a line that sets a secret to it is refused, so a
+line pasted back from `show running-config` keeps the secret it masks. A module reads a secret
+`<removed>`: the keychain alone reads its value beside the engine, as a route sends its key and as
+the key of a client is checked. A line the startup-config refuses is logged by its number, never by
+its text: `startup-config skips line 4: unterminated "`.
 
 ## The shell contract
 

@@ -7,7 +7,7 @@ export default {
 	path: ['detach'],
 	roles: ['user'],
 	alone: true,
-	run(ctx) {
+	run() {
 		attach(false);
 		return '';
 	}

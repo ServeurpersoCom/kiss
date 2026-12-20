@@ -68,8 +68,7 @@ static std::vector<engine_group> sourced(const engine_module & m, const layer & 
 
 // the groups the cache holds now, whatever their age, a stale cache asked
 // again in a thread of its own, as completion never waits on the network: the
-// words typed next complete with the answer, as the page completes with what
-// its modules listed last
+// words typed next complete with the answer
 static std::vector<engine_group> sourced_now(const engine_module & m) {
     const layer                 now = engine_running();
     std::lock_guard<std::mutex> lock(g_sourced_mutex);
@@ -101,7 +100,7 @@ static engine_known known_items() {
 // a batch stops without applying anything when a step reads the items of a
 // module whose sources have not answered: they are asked here, outside the
 // lock of the engine, as they ask over the network, and the batch runs again
-// with what they answered, as the page runs its own again
+// with what they answered
 engine_result engine_run(const std::string &           text,
                          engine_role                   role,
                          const engine_typed &          typed,

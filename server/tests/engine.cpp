@@ -1,16 +1,17 @@
-// engine.cpp: the laws of the engine, run as the build ends, twins of those of
-// the page: no takes back what the running configuration sets, the factory
-// value applying again, then what the factory configuration holds, as a no
-// line of its own that write saves and the boot reads back; an item taken back
-// goes, a set gives it back, an erase of the running configuration brings the
-// factory configuration back whole, and a no line that takes back nothing
-// stays out at boot; an MCP client opens a guarded register only once the user
-// lets it, whatever line opens it, while the administrator opens it at once;
-// a key of the administrator, where commands and the tools on files run, moves
-// by no line of an MCP client, the administrator moving it at once; the mask of
-// a secret is no value; the lines a host keeps hold no value of a secret they
-// write; a dotted key, no, and show running-config all answer as on the page; a batch whose sender left while its sources answered applies
-// nothing
+// engine.cpp: the laws of the engine, run as the build ends: no takes back
+// what the running configuration sets, the factory value applying again, then
+// what the factory configuration holds, as a no line of its own that write
+// saves and the boot reads back; an item taken back goes, a set gives it back,
+// an erase of the running configuration brings the factory configuration back
+// whole, and a no line that takes back nothing stays out at boot; an MCP
+// client opens a guarded register only once the user lets it, whatever line
+// opens it, while the administrator opens it at once; a key of the
+// administrator, where commands and the tools on files run, moves by no line
+// of an MCP client, the administrator moving it at once; the mask of a secret
+// is no value; the lines a host keeps hold no value of a secret they write; a
+// key written with dots names the one written with blanks, and show
+// running-config all lists every key; a batch whose sender left while its
+// sources answered applies nothing
 
 #include "engine/engine.h"
 
@@ -239,7 +240,7 @@ int main() {
     law(read(conf).find("no shells command bash") != std::string::npos,
         "the startup-config keeps the administrator's keys");
 
-    // the mask of a secret is no value, as on the page: a line pasted back from
+    // the mask of a secret is no value: a line pasted back from
     // show running-config keeps the secret it masks
     admin("set server key sesame");
     law(admin("set server key <removed>") ==
@@ -259,11 +260,11 @@ int main() {
         "the lines kept hold no value of a secret they write, the line that asks for one kept as written, one that "
         "does not read cut where a value may open");
 
-    // the words of the page, twins of its laws
+    // the words a line may be written with
     law(admin("set chat.model x") == "% unknown key \"chat.model\", did you mean chat model",
         "a key written with dots names the key with blanks");
     law(admin("set tools use nowhere on") == "% unknown tools \"nowhere\"",
-        "a set names no item its sources do not serve, as on the page");
+        "a set names no item its sources do not serve");
     law(admin("set tools use client_confi on") == "% unknown tools \"client_confi\", did you mean client_config",
         "a set near an item served names it");
     law(extend_line("show ru", { "running-config" }) == "show running-config " &&
@@ -292,7 +293,7 @@ int main() {
         "a batch whose sender left while its sources answered applies nothing");
 
     // a url is http or https with a host, kept without the slashes it ends
-    // on, as on the page
+    // on
     law(admin("set proxies url far ftp://far.example") == "% proxies url: \"ftp://far.example\" is not http or https",
         "a url of another scheme is refused");
     law(admin("set proxies url far far.example/mcp") == "% proxies url: \"far.example/mcp\" is not a URL" &&
@@ -304,8 +305,7 @@ int main() {
         "a url is kept without the slashes it ends on");
     admin("no proxies far");
 
-    // the headers of a server are Name: value pairs, a name a token of HTTP,
-    // as on the page
+    // the headers of a server are Name: value pairs, a name a token of HTTP
     law(admin("set proxies url far https://far.example/mcp\nset proxies headers far \"a name: 1\"") ==
                 "% proxies: proxies headers far: \"a name: 1\" is not Name: value\n% nothing applied" &&
             admin("set proxies url far https://far.example/mcp\nset proxies headers far \"X-One:\"") ==
@@ -316,7 +316,7 @@ int main() {
     admin("no proxies far");
 
     // a secret written without its value is asked of whoever sends it, the
-    // administrator too, as the page asks its user
+    // administrator too
     const engine_result typing = engine_run("set server key", ENGINE_ADMIN);
     law(typing.asks.size() == 1 && typing.asks[0].key == "server key" && !typing.asks[0].yes,
         "a secret left out is asked of the administrator too");
@@ -329,7 +329,7 @@ int main() {
     admin("set server key sesame");
 
     // the configurations kept: each under its name, a file of the folder, the
-    // startup-config one of them, as the page keeps its own in the browser
+    // startup-config one of them
     const auto saves = [&] {
         words_t names;
         for (const std::string & l : split(admin("show saves"), '\n')) {

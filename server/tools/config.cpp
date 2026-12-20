@@ -1,5 +1,4 @@
-// config.cpp: the config tool, a batch of CLI lines on the engine, as
-// the config tool of the page runs them there
+// config.cpp: the config tool, a batch of CLI lines on the engine
 
 #include "engine/schema.h"
 #include "engine/text.h"

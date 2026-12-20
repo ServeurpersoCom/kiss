@@ -24,8 +24,8 @@ std::string prompts_description(const std::string & tool, const prompt_marks & m
 // the JSON schema of the arguments of a tool
 std::string prompts_input(const std::string & tool);
 
-// the description of the config tool of the page, as the page reads it, each
-// {mark} replaced by its value
+// the description of the config tool of the page, each {mark} replaced by
+// its value
 std::string prompts_page_description(const prompt_marks & marks);
 
 // the JSON schema of the arguments of the config tool of the page

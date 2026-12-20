@@ -39,6 +39,12 @@
 
 namespace fs = std::filesystem;
 
+// the id a law gives what it makes: a UUID drawn at random
+static std::string random_uuid() {
+    const uint64_t high = random_seed();
+    return conversation_uuid(high, random_seed());
+}
+
 // the models the endpoint of the test lists, and the events of its stream: a
 // call of the config tool, a text, the end
 static const std::string LIST = "{\"data\":[{\"id\":\"m\"}]}";

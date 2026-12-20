@@ -326,16 +326,6 @@ static conversation_entry entry_of(yyjson_val * v) {
     return e;
 }
 
-std::vector<conversation_entry> conversation_entries(yyjson_val * list) {
-    std::vector<conversation_entry> out;
-    size_t                          i, n;
-    yyjson_val *                    x;
-    yyjson_arr_foreach(list, i, n, x) {
-        out.push_back(entry_of(x));
-    }
-    return out;
-}
-
 std::vector<conversation> conversation_parse(const std::string & text) {
     const json_doc doc = json_read(text);
     if (!doc) {
@@ -371,7 +361,7 @@ std::vector<conversation> conversation_parse(const std::string & text) {
     return out;
 }
 
-// a number as the page writes it: whole as an integer, else as a float
+// a number as a file holds it: whole as an integer, else as a float
 static yyjson_mut_val * number_val(yyjson_mut_doc * d, double v) {
     const int64_t whole = (int64_t) v;
     return (double) whole == v ? yyjson_mut_sint(d, whole) : yyjson_mut_real(d, v);
@@ -477,14 +467,6 @@ static yyjson_mut_val * entry_val(yyjson_mut_doc * d, const conversation_entry &
     add_link(d, o, "parent", e.parent);
     yyjson_mut_obj_add_val(d, o, "time", number_val(d, e.time));
     return o;
-}
-
-yyjson_mut_val * conversation_messages_val(yyjson_mut_doc * d, const std::vector<conversation_entry> & entries) {
-    yyjson_mut_val * list = yyjson_mut_arr(d);
-    for (const conversation_entry & e : entries) {
-        yyjson_mut_arr_append(list, message_val(d, e));
-    }
-    return list;
 }
 
 static yyjson_mut_val * conversation_val(yyjson_mut_doc * d, const conversation & c) {

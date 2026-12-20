@@ -2,8 +2,7 @@
 // history once the batch holds: the steps the model reads but the preserved
 // last ones fold into a summary, as they do once a request reaches the
 // trigger of the model; typed by the user, a turn of its own writes the
-// summary, run by the model, it folds before its next request; the page runs
-// it too
+// summary, run by the model, it folds before its next request
 
 #include "engine/registry.h"
 #include "engine/run.h"

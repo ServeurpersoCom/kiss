@@ -3,7 +3,7 @@
 // system prompt alone; a server that fails is asked once in the turn; a tool
 // whose name one before holds, the server itself, is served under its server
 // and its name, called by its own;
-// a history compacts as the page compacts it, the very bodies sent;
+// a history compacts into the very bodies the goldens hold;
 // a line the user types runs as the config tool runs it, its output after
 // the thread, a url it asks to let shown as a form, the line running again
 // once the user lets it; the config tool of the pages is the model's while a
@@ -13,7 +13,7 @@
 // calls run, stops its turn; show and completion list the models and the tools
 // their sources serve, completion never waiting on a slow one; show
 // conversations marks the one a batch runs in, and an erase asks for a
-// conversation as the page asks
+// conversation by its title
 
 #include "lib/agent.h"
 
@@ -50,6 +50,12 @@
 #include <vector>
 
 namespace fs = std::filesystem;
+
+// the id a law gives what it makes: a UUID drawn at random
+static std::string random_uuid() {
+    const uint64_t high = random_seed();
+    return conversation_uuid(high, random_seed());
+}
 
 // the shell every machine of this kind holds, and the end of a line it prints
 #if defined(_WIN32)
@@ -645,7 +651,7 @@ int main() {
         }
         std::lock_guard<std::mutex> lock(g_mutex);
         law(golden.size() == 2 && g_compacted == golden,
-            "a history compacts as the page compacts it, the very bodies sent: " +
+            "a history compacts into the very bodies the goldens hold: " +
                 (g_compacted.empty() ? std::string("none") : g_compacted[0]));
     }
     law(answer.rounds.size() == 2 && answer.rounds[0].text == "S" && answer.rounds[0].kept == 2 &&
@@ -668,7 +674,7 @@ int main() {
             !tools_config(yyjson_doc_get_root(lines.get()), {}, "", ALIVE).compact,
         "compact runs only in a conversation: " + console.text);
     // show conversations marks the one the batch runs in, and an erase asks
-    // the user as the page asks it
+    // the user by the title of the conversation
     const std::shared_ptr<yyjson_doc> listing(yyjson_read("{\"lines\":\"show conversations\"}", 30, 0),
                                               yyjson_doc_free);
     law(tools_config(yyjson_doc_get_root(listing.get()), {}, c.id, ALIVE).text.find("! * " + c.id.substr(0, 8)) !=
@@ -677,7 +683,7 @@ int main() {
         "show conversations marks the conversation the batch runs in");
     const engine_result erase = engine_run("erase " + c.id.substr(0, 8), ENGINE_MCP);
     law(erase.asks.size() == 1 && erase.asks[0].question == "erase this conversation",
-        "an erase asks for a conversation as the page asks: " +
+        "an erase asks for a conversation by its title, else as this conversation: " +
             (erase.asks.empty() ? std::string() : erase.asks[0].question));
     // the yes to an erase names the conversations asked about: one that came
     // since has the question asked anew, nothing erased
@@ -1095,7 +1101,7 @@ int main() {
 
     // what the sources serve: the models of each endpoint, the tools of this
     // server, of the pages and of each MCP server, a source that fails
-    // telling why, shown and completed as on the page
+    // telling why, shown and completed
     const auto has = [](const words_t & all, const std::string & w) {
         return std::find(all.begin(), all.end(), w) != all.end();
     };

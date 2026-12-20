@@ -105,27 +105,18 @@ struct conversation {
     std::optional<std::string>      leaf;
 };
 
-// a file as the page writes it, whole or refused with where it goes wrong,
-// for the page too, which reads its files with it: every conversation once,
-// each a tree
+// a file of conversations read whole, or refused with where it goes wrong:
+// every conversation once, each a tree
 std::vector<conversation> conversation_parse(const std::string & text);
 
-// the entries a JSON array holds, each read as it is written, a call that
-// did not run holding no outcome
-std::vector<conversation_entry> conversation_entries(yyjson_val * list);
-
-// the messages of entries as a JSON array, none saying where it sits in a
-// tree
-yyjson_mut_val * conversation_messages_val(yyjson_mut_doc * d, const std::vector<conversation_entry> & entries);
-
-// one conversation as JSON, as the page writes it, every secret sealed
+// one conversation as JSON, every secret sealed
 std::string conversation_json(const conversation & c, const words_t & secrets);
 
 // a part of a conversation as JSON, the same way
 std::string conversation_round_json(const conversation_round & r, const words_t & secrets);
 std::string conversation_call_json(const conversation_call & c, const words_t & secrets);
 
-// a file holding conversations, as the page writes one, every secret sealed
+// a file holding conversations, every secret sealed
 std::string conversation_file(const std::vector<conversation> & conversations, const words_t & secrets);
 
 // the outcome of a call stopped once sent: its tool may have acted

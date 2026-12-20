@@ -117,8 +117,7 @@ layer engine_config(const context & ctx, const std::string & name);
 
 using step_t = std::function<std::string(context &)>;
 
-// what a command completes from, as the page completes from its context: the
-// words after its path, the configuration they are typed against, the items
+// what a command completes from: the words after its path, the configuration they are typed against, the items
 // the sources of the modules know, and what the host offers after each command
 // of its own, by its path
 struct completing {

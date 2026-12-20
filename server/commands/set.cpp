@@ -12,7 +12,7 @@ static words_t next_set(const completing & c) {
 }
 
 // an item a line names: one the draft already holds, or one the sources of its
-// module serve, as the page admits it; a module without sources, or whose
+// module serve; a module without sources, or whose
 // sources the batch does not ask, as at the start, takes any name
 static void admit(context & ctx, const std::string & module, const std::string & item) {
     if (item.empty()) {

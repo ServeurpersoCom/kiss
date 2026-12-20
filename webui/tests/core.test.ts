@@ -4,7 +4,7 @@ import { engine, type Given, type Said } from '../src/lib/shared.js';
 const nothing: Given = { kept: {} };
 
 describe('the engine of the server, hosted by the page', () => {
-	it('starts on a factory configuration and runs a batch as the server does', () => {
+	it('starts on a factory configuration and runs a batch', () => {
 		engine.boot('set chat system-prompt factory', '', 'test', nothing);
 		expect(engine.attempt('show chat system-prompt', 'admin', nothing).text).toBe(
 			'set chat system-prompt factory'
@@ -123,7 +123,7 @@ describe('the engine of the server, hosted by the page', () => {
 		expect(run('attach now', 'admin').calls).toEqual([['attach', 'now']]);
 	});
 
-	it('gives the page the configuration that runs, and completes a line as the server does', () => {
+	it('gives the page the configuration that runs, and completes a line', () => {
 		engine.boot('set chat system-prompt factory', '', 'test', nothing);
 		const run = (lines: string) => engine.attempt(lines, 'admin', nothing).text;
 		run('set mcp url a http://a/mcp\nset mcp key a sk-a');

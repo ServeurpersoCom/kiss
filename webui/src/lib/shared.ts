@@ -405,7 +405,7 @@ interface Offered {
 // page at a time; now is the moment a call is made at, in milliseconds since
 // the epoch
 // where a request to a server goes, and the headers it carries
-export interface Reached {
+interface Reached {
 	url: string;
 	headers: Record<string, string>;
 }

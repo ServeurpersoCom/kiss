@@ -22,10 +22,6 @@ export function source(m: Message): string {
 	}
 }
 
-// the first characters of a text, whole ones, as the server cuts a title
-export const cut = (text: string, characters: number): string =>
-	[...text].slice(0, characters).join('');
-
 // the conversation that changed last comes first
 export const newest = (a: { updated: number }, b: { updated: number }): number =>
 	b.updated - a.updated;

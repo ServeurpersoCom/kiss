@@ -1,6 +1,6 @@
 // conversation.cpp: the laws of the conversations as files, run as the build
-// ends: a file reads as the page reads it, whole or refused with the very
-// place the page names, and writes back as the page wrote it; the tree comes
+// ends: a file reads whole or is refused with the very place that breaks it,
+// and writes back as it was written; the tree comes
 // back to a branch as it was last written in and closes over an entry that
 // leaves; the library holds one conversation per file named by its id, leaves
 // out a file that does not read, writes a change whole, never a secret, and
@@ -29,7 +29,7 @@
 
 namespace fs = std::filesystem;
 
-// a conversation holding one turn of each kind, as the page writes it
+// a conversation holding one turn of each kind, as a file holds it
 // the moment the laws give the library and the entries they append
 static const double NOW = 1000.5;
 
@@ -212,7 +212,7 @@ int main() {
         const std::shared_ptr<yyjson_doc> a(yyjson_read(DEMO, strlen(DEMO), 0), yyjson_doc_free);
         const std::shared_ptr<yyjson_doc> b(yyjson_read(back.data(), back.size(), 0), yyjson_doc_free);
         law(b && yyjson_equals(yyjson_doc_get_root(a.get()), yyjson_doc_get_root(b.get())),
-            "a file writes back as the page wrote it");
+            "a file writes back as it was written");
     }
     {
         // a tree: e1, its answers e2 then e4, e3 under e2, e5 a command under
@@ -359,7 +359,8 @@ int main() {
     file_load(root / "one.json", SIZE_MAX, kept);
     law(later && kept.find("key <removed>") != std::string::npos && kept.find("sk-secret") == std::string::npos &&
             !fs::exists(root / "one.json.tmp") && conversation_parse(kept).size() == 1,
-        "a change owes its file, written whole once the store keeps it, read as the page reads it, no secret in it");
+        "a change owes its file, written whole once the store keeps it, read back as one conversation, no secret in "
+        "it");
     law(library_owed(secrets).empty(), "a file written is owed no more");
     law(library_change("one", [](conversation &) { return std::string("no"); }) == "no" &&
             library_follow(f, 10, secrets, NOW).empty(),

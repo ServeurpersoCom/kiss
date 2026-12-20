@@ -1,8 +1,7 @@
 #pragma once
 // store.h: the files of the conversations of the server, each the file
-// <id>.json of one directory, holding that conversation alone, as the page
-// writes one: read once as the server starts, then written and removed as the
-// library owes them
+// <id>.json of one directory, holding that conversation alone: read once as
+// the server starts, then written and removed as the library owes them
 
 #include "engine/text.h"
 
