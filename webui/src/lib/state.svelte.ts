@@ -2,6 +2,7 @@ import type { Grant, Library, Role, Verdict } from '../engine/engine.js';
 import { app, pose as posing, type Asking, type Posed } from './app.svelte.js';
 import { REFUSE } from '../engine/engine.js';
 import { CONFIG_EXTENSION, FILE_EXTENSION, JSON_TYPE, SLASH, SPACE, TEXT_TYPE } from './config.js';
+import { NEW_DRAFT, draftOf, keep } from './drafts.js';
 import { mirror, run, settings } from '../engine/host.js';
 import { engine } from './shared.js';
 import * as local from './local.js';
@@ -173,11 +174,21 @@ async function page(input: string): Promise<boolean> {
 // does it
 export const toggle = (): Promise<boolean> => page(attached() ? DETACH : ATTACH);
 
-// a line typed in the open conversation, or opening one: a message goes to the
-// agent of the server the page follows, a command runs on it, except one an
-// attached page runs itself; whether it went through
+// a line typed in the open conversation, or opening one; whether it went
+// through: one that did not stays the draft of where it was typed, unless
+// another was typed there meanwhile, so nothing typed is lost to a server
+// that refuses it or does not answer
 export async function send(text: string): Promise<boolean> {
 	const id = app.current?.id;
+	const sent = await sending(id, text);
+	const draft = id ?? NEW_DRAFT;
+	if (!sent && !draftOf(draft)) keep(draft, text);
+	return sent;
+}
+
+// a message goes to the agent of the server the page follows, a command runs
+// on it, except one an attached page runs itself
+async function sending(id: string | undefined, text: string): Promise<boolean> {
 	const cli = text.startsWith(SLASH);
 	const input = text.slice(SLASH.length);
 	if (cli && attached() && own(input)) return page(input);

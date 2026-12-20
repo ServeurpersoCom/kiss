@@ -83,14 +83,20 @@
 	const busy = $derived(answering());
 
 	// a line waits while a turn runs in the open conversation, which takes one
-	// at a time
+	// at a time; one that does not go through comes back to the field as the
+	// draft it stays, unless the user typed another or went elsewhere
 	function submit() {
 		const line = text.trim();
 		if (!line || app.current?.turn) return;
+		const from = key;
 		text = '';
 		keep(key, text);
 		requestAnimationFrame(resize);
-		send(line);
+		void send(line).then((sent) => {
+			if (sent || key !== from || text) return;
+			text = draftOf(key);
+			requestAnimationFrame(resize);
+		});
 	}
 
 	// the turn of the open conversation stops, by the Stop button as by Escape

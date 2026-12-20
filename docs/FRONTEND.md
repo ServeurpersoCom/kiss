@@ -852,7 +852,10 @@ startup-config and the saves, the width of the sidebar, the drafts and whether t
 Every store is named after the directory the page is served from, `kiss:/chat/:configs`, the library
 `kiss:/chat/:library`, since one origin holds every page of a site: two pages of KiSS on one site
 keep their configurations, their keys and their conversations apart. The page reads no store named
-otherwise, so what an earlier page kept under another name stays in the browser, unread.
+otherwise, so what an earlier page kept under another name stays in the browser, unread. A draft is
+what the field of a conversation holds, kept as it is typed; a line that does not go through, its
+server refusing it or not answering, comes back to its field as that draft, so nothing typed is
+lost.
 
 ## Rendering
 

@@ -368,7 +368,7 @@ describe('a detached page', () => {
 		expect((browser.kept.get(id) as Conversation).pinned).toBe(true);
 	});
 
-	it('attaches once the turn of the line that attaches it left, and shows its own conversations again once it detaches', async () => {
+	it('attaches once the turn of the line that attaches it left, keeps as a draft a line its server does not take, and shows its own conversations again once it detaches', async () => {
 		const k = await page();
 		vi.stubGlobal(
 			'WebSocket',
@@ -383,6 +383,14 @@ describe('a detached page', () => {
 		await k.send('/attach');
 		await vi.waitFor(() => expect(k.sync.attached()).toBe(true));
 		expect(k.app.conversations).toEqual([]);
+		// a line its server does not take stays the draft of where it was typed
+		const { NEW_DRAFT, draftOf, keep } = await import('../src/lib/drafts.js');
+		vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('down')));
+		expect(await k.send('kept for later')).toBe(false);
+		expect(draftOf(NEW_DRAFT)).toBe('kept for later');
+		expect(await k.send('typed since')).toBe(false);
+		expect(draftOf(NEW_DRAFT)).toBe('kept for later');
+		keep(NEW_DRAFT, '');
 		await k.send('/detach');
 		expect(k.sync.attached()).toBe(false);
 		expect(k.app.conversations.map((c) => c.id)).toEqual([id]);
