@@ -37,7 +37,7 @@ function protocol(config: ConfigReader, name: string): Protocol {
 
 // the header that carries the key of an endpoint unless its auth-header says:
 // the one of its protocol
-export function fallback(config: ConfigReader, name: string): string {
+function fallback(config: ConfigReader, name: string): string {
 	return protocol(config, name).key;
 }
 

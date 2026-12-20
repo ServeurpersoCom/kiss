@@ -208,8 +208,8 @@ export interface Reader {
 // protocol takes it; the path it posts a request to, the path that lists its
 // models and whether a request reads what it lists of its model, where it
 // takes a key, Header or Header: Scheme, its own headers with those of the
-// endpoint over them, the parameters of models it never sends, the body of a
-// request, the event that ends a stream, and a reader of one stream
+// endpoint over them, the body of a request, the event that ends a stream,
+// and a reader of one stream
 export interface Protocol {
 	name: string;
 	path: string;
@@ -217,7 +217,6 @@ export interface Protocol {
 	described: boolean;
 	key: string;
 	headers(headers: Record<string, string>): Record<string, string>;
-	drops: readonly string[];
 	body(request: Request): object;
 	last: string;
 	reader(): Reader;

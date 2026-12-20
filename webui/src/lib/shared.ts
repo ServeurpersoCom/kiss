@@ -39,6 +39,7 @@ interface Core extends WebAssembly.Exports {
 	conversations: Call;
 	engine_path: Call;
 	engine_extend: Call;
+	engine_forget: Call;
 	engine_choose: Call;
 }
 
@@ -106,7 +107,7 @@ function call(run: Call, text: string): string {
 
 // what the shared code names
 const names: {
-	protocols: Pick<Protocol, 'name' | 'path' | 'models' | 'described' | 'key' | 'drops' | 'last'>[];
+	protocols: Pick<Protocol, 'name' | 'path' | 'models' | 'described' | 'key' | 'last'>[];
 	compaction: { trigger: string; preserve: string };
 } = JSON.parse(call(core.names, ''));
 
@@ -210,7 +211,7 @@ export interface Attempt {
 
 // a key the page declares of its own, as a module of the page writes it: css
 // a value the browser takes for the property
-export interface Declared {
+interface Declared {
 	name: string;
 	kind: 'string' | 'number' | 'enum' | 'secret' | 'url' | 'css';
 	values?: readonly string[];
@@ -358,6 +359,11 @@ export const engine = {
 	// of its own, by its path
 	complete(text: string, known: Offers = {}, hosted: Offers = {}): string[] {
 		return JSON.parse(call(core.engine_complete, JSON.stringify({ text, known, hosted }))).words;
+	},
+	// what a batch asked the page and will never be answered, by the numbers
+	// it was asked under, let go by the engine
+	forget(ids: readonly number[]): void {
+		call(core.engine_forget, JSON.stringify(ids));
 	},
 	// the line completed as far as the words that may follow it agree: the
 	// whole word and a blank for one, their common start for several, a word in

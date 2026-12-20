@@ -44,7 +44,7 @@ export const CLASS = {
 // code spans and fenced blocks, where LaTeX delimiters stay as written
 const CODE = /(^ {0,3}(`{3,}|~{3,})[\s\S]*?(?:^ {0,3}\2[ \t]*$|$(?![\s\S]))|`[^`\n]*`)/gm;
 
-export interface Block {
+interface Block {
 	key: string;
 	html: string;
 }

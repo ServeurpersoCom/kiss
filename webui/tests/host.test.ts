@@ -166,6 +166,38 @@ describe('the engine of the server, hosting the page', () => {
 		);
 	});
 
+	it('lists what may follow a command of the page that misses words, and refuses words past one that takes none', async () => {
+		const k = await page();
+		const scope = { conversation: { id: 'c', title: 'Trip' } };
+		expect((await k.run('title', 'user', scope)).text).toBe('! Trip <title>');
+		expect((await k.run('title', 'user')).text).toBe('! <title>');
+		expect((await k.run('show title extra', 'user', scope)).text).toBe(
+			'% nothing goes after show title: extra'
+		);
+		expect((await k.run('show title', 'user', scope)).ok).toBe(true);
+	});
+
+	it('lets the engine forget what a batch stopped while the network answered had asked', async () => {
+		const k = await page();
+		const { engine } = await import('../src/lib/shared.js');
+		const stop = new AbortController();
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(
+				(_: unknown, init?: RequestInit) =>
+					new Promise<Response>((_, fail) => {
+						init?.signal?.addEventListener('abort', () => fail(new Error('stopped')));
+						stop.abort();
+					})
+			)
+		);
+		expect((await k.run('set endpoints url hf http://hf/v1', 'user')).ok).toBe(true);
+		const forgot = vi.spyOn(engine, 'forget');
+		await expect(k.run('show models', 'user', { signal: stop.signal })).rejects.toThrow();
+		expect(forgot).toHaveBeenCalledTimes(1);
+		expect(forgot.mock.calls[0][0]).toHaveLength(1);
+	});
+
 	it('tells the command a line spells, a start of each word being enough, none when it spells none', async () => {
 		await page();
 		const { engine } = await import('../src/lib/shared.js');

@@ -15,9 +15,11 @@ import {
 	COME_PREFIX,
 	ERROR_PREFIX,
 	GONE_PREFIX,
+	Incomplete,
 	REMOVED,
 	RUNNING_CONFIG,
 	STARTUP_CONFIG,
+	beyond,
 	comment
 } from './text.js';
 import { FACTORY_FILE, NEWLINE, SITE_CONFIG_URL, SPACE, storeName } from '../lib/config.js';
@@ -251,9 +253,13 @@ async function said(words: string[], ctx: Context): Promise<Said> {
 		.sort((a, b) => b.path.length - a.path.length)[0];
 	try {
 		const args = words.slice(command.path.length);
+		if (!command.parse && args.length) throw beyond(command.path, args);
 		const text = await command.run(ctx, command.parse?.(args));
 		return { words, ok: true, text };
 	} catch (e) {
+		// a command that misses words lists what may follow, as the engine does
+		if (e instanceof Incomplete)
+			return { words, ok: true, text: comment((command.complete?.(ctx) ?? []).join(SPACE)) };
 		return { words, ok: false, text: (e as Error).message };
 	}
 }
@@ -353,83 +359,95 @@ export async function run(text: string, role: Role, scope: Scope = {}): Promise<
 	let answers: { id: number; groups: Served[] }[] = [];
 	let found: { id: number; text: string }[] = [];
 	let first = true;
+	// what the engine asked the page and still waits for, by number: a batch
+	// that stops before it answers lets the engine forget it
+	let owed: number[] = [];
 	// the conversations as the batch found them: what a question named is what
 	// its yes acts on, whatever came since
 	const conversations = listed(scope);
-	for (;;) {
-		scope.signal?.throwIfAborted();
-		const attempt = engine.attempt(
-			text,
-			SENDER[role],
-			{ kept: folder(), conversations },
-			typed,
-			answers,
-			scope.conversation?.id ?? '',
-			says,
-			found,
-			first
-		);
-		first = false;
-		answers = [];
-		found = [];
-		if (attempt.verifies.length) {
-			found = await Promise.all(attempt.verifies.map((asked) => verified(asked, role)));
-			continue;
-		}
-		if (attempt.wants.length || attempt.calls.length) {
-			// the sources of a module answer for the configuration they are
-			// asked of, the draft of the user or the one that runs
-			answers = await Promise.all(
-				attempt.wants.map(async (asked) => ({
-					id: asked.id,
-					groups: await items(
-						modules.find((m) => m.name === asked.module)!,
-						{
-							...ctx,
-							running: reading(() => asked)
-						}
-					)
-				}))
+	try {
+		for (;;) {
+			scope.signal?.throwIfAborted();
+			const given = new Set([...answers, ...found].map((a) => a.id));
+			const dropped = owed.filter((id) => !given.has(id));
+			if (dropped.length) engine.forget(dropped);
+			owed = [];
+			const attempt = engine.attempt(
+				text,
+				SENDER[role],
+				{ kept: folder(), conversations },
+				typed,
+				answers,
+				scope.conversation?.id ?? '',
+				says,
+				found,
+				first
 			);
-			for (const words of attempt.calls) says.push(await said(words, ctx));
-			continue;
-		}
-		if (attempt.asks.length) {
-			const stopped = await asked(attempt.asks, typed, scope);
-			if (stopped) return stopped;
-			continue;
-		}
-		const lines = attempt.text ? [attempt.text] : [];
-		const titled =
-			scope.conversation && title.value !== undefined && title.value !== scope.conversation.title;
-		// a batch that changed a title alone changed something
-		if (attempt.ok && titled && attempt.text === comment('no change')) lines.pop();
-		if (attempt.ok) {
-			// a copy of the running configuration tells what the checks of the
-			// modules find in it, as a copy of a save keeps what was checked when
-			// it was made; a batch stopped meanwhile keeps nothing
-			if (attempt.text.startsWith(comment(`copied ${RUNNING_CONFIG} `))) {
-				lines.push(...(await checks()).map(comment));
-				scope.signal?.throwIfAborted();
+			first = false;
+			answers = [];
+			found = [];
+			owed = [...attempt.verifies, ...attempt.wants].map((a) => a.id);
+			if (attempt.verifies.length) {
+				found = await Promise.all(attempt.verifies.map((asked) => verified(asked, role)));
+				continue;
 			}
-			try {
-				await kept(attempt, scope);
-			} catch (e) {
-				return failed((e as Error).message);
+			if (attempt.wants.length || attempt.calls.length) {
+				// the sources of a module answer for the configuration they are
+				// asked of, the draft of the user or the one that runs
+				answers = await Promise.all(
+					attempt.wants.map(async (asked) => ({
+						id: asked.id,
+						groups: await items(
+							modules.find((m) => m.name === asked.module)!,
+							{
+								...ctx,
+								running: reading(() => asked)
+							}
+						)
+					}))
+				);
+				for (const words of attempt.calls) says.push(await said(words, ctx));
+				continue;
 			}
-			apply(attempt.changed);
-			const before = scope.conversation?.title;
-			if (scope.conversation && title.value !== undefined && title.value !== before) {
-				if (before) lines.push(`${GONE_PREFIX}title ${schema.quote(before)}`);
-				lines.push(`${COME_PREFIX}title ${schema.quote(title.value)}`);
-				scope.conversation.title = title.value;
+			if (attempt.asks.length) {
+				const stopped = await asked(attempt.asks, typed, scope);
+				if (stopped) return stopped;
+				continue;
 			}
+			const lines = attempt.text ? [attempt.text] : [];
+			const titled =
+				scope.conversation && title.value !== undefined && title.value !== scope.conversation.title;
+			// a batch that changed a title alone changed something
+			if (attempt.ok && titled && attempt.text === comment('no change')) lines.pop();
+			if (attempt.ok) {
+				// a copy of the running configuration tells what the checks of the
+				// modules find in it, as a copy of a save keeps what was checked when
+				// it was made; a batch stopped meanwhile keeps nothing
+				if (attempt.text.startsWith(comment(`copied ${RUNNING_CONFIG} `))) {
+					lines.push(...(await checks()).map(comment));
+					scope.signal?.throwIfAborted();
+				}
+				try {
+					await kept(attempt, scope);
+				} catch (e) {
+					return failed((e as Error).message);
+				}
+				apply(attempt.changed);
+				const before = scope.conversation?.title;
+				if (scope.conversation && title.value !== undefined && title.value !== before) {
+					if (before) lines.push(`${GONE_PREFIX}title ${schema.quote(before)}`);
+					lines.push(`${COME_PREFIX}title ${schema.quote(title.value)}`);
+					scope.conversation.title = title.value;
+				}
+			}
+			return {
+				ok: attempt.ok,
+				text: lines.join(NEWLINE),
+				...(attempt.compact ? { compact: true } : {})
+			};
 		}
-		return {
-			ok: attempt.ok,
-			text: lines.join(NEWLINE),
-			...(attempt.compact ? { compact: true } : {})
-		};
+	} finally {
+		if (owed.length) engine.forget(owed);
 	}
 }
 

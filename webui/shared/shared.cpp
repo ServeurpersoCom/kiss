@@ -570,6 +570,20 @@ __attribute__((export_name("conversations"))) int conversations(const char * tex
     });
 }
 
+// what a batch asked the page and will never be answered, by the numbers it
+// was asked under: a batch stopped while the network answered
+__attribute__((export_name("engine_forget"))) int engine_forget(const char * text, size_t size) {
+    return answering(text, size, [](const std::string & input) {
+        const json_doc doc = json_read(input);
+        size_t         i, n;
+        yyjson_val *   id;
+        yyjson_arr_foreach(yyjson_doc_get_root(doc.get()), i, n, id) {
+            g_asked.erase((int) yyjson_get_int(id));
+        }
+        return std::string();
+    });
+}
+
 // the line completed as far as the words that may follow it agree
 __attribute__((export_name("engine_extend"))) int engine_extend(const char * text, size_t size) {
     return answering(text, size, [](const std::string & input) {
@@ -624,10 +638,6 @@ __attribute__((export_name("names"))) int names(const char * text, size_t size) 
             yyjson_mut_obj_add_str(d, o, "models", p->models);
             yyjson_mut_obj_add_bool(d, o, "described", p->described);
             yyjson_mut_obj_add_str(d, o, "key", p->key);
-            yyjson_mut_val * drops = yyjson_mut_obj_add_arr(d, o, "drops");
-            for (const std::string & name : p->drops) {
-                yyjson_mut_arr_add_strncpy(d, drops, name.data(), name.size());
-            }
             yyjson_mut_obj_add_str(d, o, "last", p->last);
         }
         yyjson_mut_val * compaction = yyjson_mut_obj_add_obj(d, root, "compaction");
