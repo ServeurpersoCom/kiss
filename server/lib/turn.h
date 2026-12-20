@@ -112,6 +112,8 @@ struct turn {
     std::string                     id;
     std::string                     entry;
     std::vector<conversation_entry> before;
+    // the seed the ids of the entries it writes come of
+    uint64_t                        seed    = 0;
     // what it awaits, and the number it awaits it by
     turn_state                      state   = TURN_DONE;
     uint64_t                        awaited = 0;
@@ -174,16 +176,19 @@ std::string turn_explain(const std::exception & e);
 
 // the model answers a message of the user in a conversation, as agent_answer
 // tells it: the reply appended after the entry user names, the turn then on
-// its first round; the message of what keeps it from starting
+// its first round, the ids of the entries it writes coming of seed; the
+// message of what keeps it from starting
 std::string turn_answer(turn &                                             t,
                         const std::string &                                id,
                         const std::function<std::string(conversation &)> & user,
                         bool                                               compact,
-                        double                                             now);
+                        double                                             now,
+                        uint64_t                                           seed);
 
 // a line the user typed runs alone, as agent_command tells it, the turn
-// running the config tool of this server with it
-void turn_command(turn & t, const std::string & id, const std::string & input, double now);
+// running the config tool of this server with it, the ids of the entries it
+// writes coming of seed
+void turn_command(turn & t, const std::string & id, const std::string & input, double now, uint64_t seed);
 
 // the request the turn awaits the answer of, in TURN_LISTING, TURN_PICKING,
 // TURN_STREAMING and TURN_CALLING

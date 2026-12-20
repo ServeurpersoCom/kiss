@@ -143,15 +143,20 @@ std::vector<conversation_round> conversation_settled(const std::vector<conversat
 // the conversation as it settled, even while the model answers
 conversation conversation_stored(const conversation & c);
 
-// a random UUID, version 4 of RFC 9562
-std::string conversation_uuid();
+// a UUID, version 4 of RFC 9562, of 128 bits, six of which it sets
+std::string conversation_uuid(uint64_t high, uint64_t low);
+
+// the next id a seed gives, a UUID of the bits it derives, the seed moving on
+// to the one after: one seed gives the same ids in the same order
+std::string conversation_next(uint64_t & seed);
 
 // a message entering the conversation after an entry, none for a first one,
-// with a new id and now, the moment it enters, in milliseconds since the
-// epoch; the leaf moves to it; returns its index
+// under the id it is given and now, the moment it enters, in milliseconds
+// since the epoch; the leaf moves to it; returns its index
 size_t conversation_append(conversation &                     c,
                            const std::optional<std::string> & parent,
                            conversation_entry                 e,
+                           const std::string &                id,
                            double                             now);
 
 // the entries from the first one to the leaf: the thread, and the history the

@@ -150,7 +150,7 @@ static std::string reply(turn & t, double now, const std::function<std::string(c
         conversation_entry r;
         r.role             = ROLE_ASSISTANT;
         r.compaction       = t.compact;
-        const size_t index = conversation_append(c, asked, r, now);
+        const size_t index = conversation_append(c, asked, r, conversation_next(t.seed), now);
         t.entry            = c.entries[index].id;
         c.updated          = c.entries[index].time;
         return std::string();
@@ -190,7 +190,7 @@ static void lined(turn & t, double now, const std::string & output, bool ok, boo
     e.ok     = ok;
     std::string line;
     logged(t.id, library_change(t.id, [&](conversation & c) {
-               line = c.entries[conversation_append(c, c.leaf, e, now)].id;
+               line = c.entries[conversation_append(c, c.leaf, e, conversation_next(t.seed), now)].id;
                return std::string();
            }));
     log_info("Agent", "%s ran %s", conversation_shown(t.id).c_str(), ok ? "a line" : "a line that failed");
@@ -1112,8 +1112,10 @@ std::string turn_answer(turn &                                             t,
                         const std::string &                                id,
                         const std::function<std::string(conversation &)> & user,
                         bool                                               compact,
-                        double                                             now) {
+                        double                                             now,
+                        uint64_t                                           seed) {
     t.id                  = id;
+    t.seed                = seed;
     t.compact             = compact;
     const std::string why = reply(t, now, user);
     if (why.empty()) {
@@ -1122,8 +1124,9 @@ std::string turn_answer(turn &                                             t,
     return why;
 }
 
-void turn_command(turn & t, const std::string & id, const std::string & input, double now) {
+void turn_command(turn & t, const std::string & id, const std::string & input, double now, uint64_t seed) {
     t.id     = id;
+    t.seed   = seed;
     t.line   = input;
     t.lining = true;
     t.p      = pulse_start(now);

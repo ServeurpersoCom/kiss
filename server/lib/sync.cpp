@@ -14,6 +14,7 @@
 #include "lib/log.h"
 #include "lib/mcp.h"
 #include "lib/quit.h"
+#include "lib/random.h"
 
 #include <algorithm>
 #include <atomic>
@@ -207,7 +208,7 @@ static refusal say(const std::string &                               id,
         conversation_entry e;
         e.role = ROLE_USER;
         e.text = text;
-        return c.entries[conversation_append(c, parent ? *parent : c.leaf, e, clock_now())].id;
+        return c.entries[conversation_append(c, parent ? *parent : c.leaf, e, random_uuid(), clock_now())].id;
     });
 }
 
@@ -243,7 +244,7 @@ static refusal enter(acting & a, const char * field, const char * missing, bool 
         // a conversation the line opens, without a title until a message names
         // it
         conversation c;
-        c.id      = conversation_uuid();
+        c.id      = random_uuid();
         c.updated = std::floor(clock_now());
         library_create(c);
         a.id = c.id;

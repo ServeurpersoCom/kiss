@@ -27,6 +27,7 @@
 #include "laws.h"
 #include "lib/agent.h"
 #include "lib/library.h"
+#include "lib/random.h"
 
 #include <filesystem>
 #include <fstream>
@@ -57,8 +58,10 @@ static const std::string DONE = "data: [DONE]\n\n";
 
 // the moments of the test, in milliseconds: a turn starts, each thing a host
 // hands it a tenth of a second after the one before
-static const double START = 1000;
-static const double TICK  = 100;
+static const double   START = 1000;
+// the seed every turn of the test derives its ids from
+static const uint64_t SEED  = 7;
+static const double   TICK  = 100;
 
 int main() {
     laws_of("turn_test");
@@ -73,14 +76,14 @@ int main() {
     std::string id, reply;
     const auto  open = [&](turn & t, double now) {
         conversation c;
-        c.id = conversation_uuid();
+        c.id = random_uuid();
         conversation_entry user;
         user.text = "go";
-        conversation_append(c, std::nullopt, user, now);
+        conversation_append(c, std::nullopt, user, random_uuid(), now);
         library_create(c);
         id                      = c.id;
         const std::string first = c.entries[0].id;
-        const std::string why   = turn_answer(t, id, [&](conversation &) { return first; }, false, now);
+        const std::string why   = turn_answer(t, id, [&](conversation &) { return first; }, false, now, SEED);
         reply                   = t.entry;
         return why;
     };
@@ -158,8 +161,13 @@ int main() {
 
     {
         engine_run("set tools use config consent", ENGINE_ADMIN);
-        turn t;
-        law(open(t, START).empty() && t.state == TURN_STREAMING && t.set.chosen == "e/m" &&
+        turn              t;
+        uint64_t          seed = SEED;
+        const std::string one  = conversation_next(seed);
+        law(open(t, START).empty() && t.entry == one && conversation_next(seed) != one && one.size() == 36 &&
+                one[14] == '4',
+            "a turn names the entries it writes by the ids its seed gives, the same for the same seed");
+        law(t.state == TURN_STREAMING && t.set.chosen == "e/m" &&
                 t.reply.sent.body.find("\"model\":\"m\"") != std::string::npos &&
                 t.reply.sent.body.find("\"name\":\"config\"") != std::string::npos,
             "a round whose endpoint listed its models before sends the request of its model, with its tools");

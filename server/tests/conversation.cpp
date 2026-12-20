@@ -371,7 +371,7 @@ int main() {
         library_change("one", [&](conversation & c) {
             conversation_entry e;
             e.role = ROLE_ASSISTANT;
-            live   = c.entries[conversation_append(c, c.leaf, e, NOW)].id;
+            live   = c.entries[conversation_append(c, c.leaf, e, "live", NOW)].id;
             return std::string();
         });
         const std::string appended = library_follow(f, 10, secrets, NOW);
@@ -489,7 +489,7 @@ int main() {
                     library_change(id, [&](conversation & c) {
                         conversation_entry e;
                         e.text = word();
-                        conversation_append(c, c.leaf, e, NOW);
+                        conversation_append(c, c.leaf, e, "e" + std::to_string(step), NOW);
                         c.updated = step;
                         return std::string();
                     });
@@ -505,7 +505,7 @@ int main() {
                     library_change(id, [&](conversation & c) {
                         conversation_entry e;
                         e.role   = ROLE_ASSISTANT;
-                        live[id] = c.entries[conversation_append(c, c.leaf, e, NOW)].id;
+                        live[id] = c.entries[conversation_append(c, c.leaf, e, "e" + std::to_string(step), NOW)].id;
                         return std::string();
                     });
                     break;

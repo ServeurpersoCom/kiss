@@ -13,6 +13,7 @@
 #include "lib/log.h"
 #include "lib/pulse.h"
 #include "lib/quit.h"
+#include "lib/random.h"
 #include "lib/store.h"
 #include "lib/tools.h"
 #include "lib/turn.h"
@@ -288,7 +289,7 @@ std::string agent_command(const std::string & id, const std::string & input) {
     }
     {
         std::lock_guard<std::mutex> lock(g_core);
-        turn_command(r->t, id, input, clock_now());
+        turn_command(r->t, id, input, clock_now(), random_seed());
     }
     quit_thread([r] { drive(r); });
     return "";
@@ -304,7 +305,7 @@ std::string agent_answer(const std::string &                                id,
     std::string why;
     {
         std::lock_guard<std::mutex> lock(g_core);
-        why = turn_answer(r->t, id, user, compact, clock_now());
+        why = turn_answer(r->t, id, user, compact, clock_now(), random_seed());
     }
     if (!why.empty()) {
         leave(id);

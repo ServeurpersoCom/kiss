@@ -164,6 +164,8 @@ server/lib/turn.cpp|h      one turn of the agent as it goes, a machine that star
 server/lib/pulse.cpp|h     the clock of a turn, its moments those its host gives it, the twin of
                            pulse.ts of the page
 server/lib/clock.cpp|h     the one clock of the server: the time of the machine, never going back
+server/lib/random.cpp|h    the chance of the server: the seed a turn derives its ids from, the id
+                           of what enters outside a turn
 server/lib/compaction.cpp|h
                            the compaction of a history, which the page runs too
 server/lib/protocol.cpp|h  how an endpoint speaks: a request as a protocol writes it, an event

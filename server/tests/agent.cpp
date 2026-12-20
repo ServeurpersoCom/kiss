@@ -29,6 +29,7 @@
 #include "lib/library.h"
 #include "lib/output.h"
 #include "lib/quit.h"
+#include "lib/random.h"
 #include "lib/store.h"
 #include "lib/sync.h"
 #include "lib/tools.h"
@@ -275,10 +276,10 @@ int main() {
     store_open((root / "conversations").u8string());
 
     conversation c;
-    c.id = conversation_uuid();
+    c.id = random_uuid();
     conversation_entry user;
     user.text = "go";
-    conversation_append(c, std::nullopt, user, clock_now());
+    conversation_append(c, std::nullopt, user, random_uuid(), clock_now());
     library_create(c);
     const std::string first = c.entries[0].id;
     law(agent_answer(c.id, [&](conversation &) { return first; }).empty(), "a turn starts");
@@ -307,10 +308,10 @@ int main() {
     // taking its place
     if (!job_find(MACHINE_SHELL).empty()) {
         conversation streamed;
-        streamed.id = conversation_uuid();
+        streamed.id = random_uuid();
         conversation_entry asked;
         asked.text = "stream";
-        conversation_append(streamed, std::nullopt, asked, clock_now());
+        conversation_append(streamed, std::nullopt, asked, random_uuid(), clock_now());
         library_create(streamed);
         const std::string opening = streamed.entries[0].id;
         agent_answer(streamed.id, [&](conversation &) { return opening; });
@@ -356,9 +357,9 @@ int main() {
         // says it stopped, within the budget of a call
         engine_run("set tools max-output 120", ENGINE_ADMIN);
         conversation stopped;
-        stopped.id = conversation_uuid();
+        stopped.id = random_uuid();
         asked.text = "long";
-        conversation_append(stopped, std::nullopt, asked, clock_now());
+        conversation_append(stopped, std::nullopt, asked, random_uuid(), clock_now());
         library_create(stopped);
         const std::string first = stopped.entries[0].id;
         agent_answer(stopped.id, [&](conversation &) { return first; });
@@ -396,9 +397,9 @@ int main() {
         // budget of a call, so a client that cuts it again changes nothing
         engine_run("set tools max-output 200", ENGINE_ADMIN);
         conversation many;
-        many.id    = conversation_uuid();
+        many.id    = random_uuid();
         asked.text = "many";
-        conversation_append(many, std::nullopt, asked, clock_now());
+        conversation_append(many, std::nullopt, asked, random_uuid(), clock_now());
         library_create(many);
         const std::string opening_many = many.entries[0].id;
         agent_answer(many.id, [&](conversation &) { return opening_many; });
@@ -468,7 +469,7 @@ int main() {
                             [&](conversation & x) {
                                 conversation_entry e;
                                 e.text = text;
-                                return x.entries[conversation_append(x, x.leaf, e, clock_now())].id;
+                                return x.entries[conversation_append(x, x.leaf, e, random_uuid(), clock_now())].id;
                             })
             .empty();
     };
@@ -607,19 +608,20 @@ int main() {
     // turn the page answers the same way for one then two
     const auto compacting = [&](const std::string & opening, const std::string & question) {
         conversation folded;
-        folded.id = conversation_uuid();
+        folded.id = random_uuid();
         conversation_entry first;
         first.text = opening;
-        conversation_append(folded, std::nullopt, first, clock_now());
+        conversation_append(folded, std::nullopt, first, random_uuid(), clock_now());
         conversation_entry earlier;
         earlier.role = ROLE_ASSISTANT;
         earlier.rounds.emplace_back();
         earlier.rounds[0].text = "first";
         earlier.stats          = conversation_stats{ 1, 1, 1, 150 };
-        conversation_append(folded, folded.leaf, earlier, clock_now());
+        conversation_append(folded, folded.leaf, earlier, random_uuid(), clock_now());
         conversation_entry asked;
-        asked.text            = question;
-        const std::string ask = folded.entries[conversation_append(folded, folded.leaf, asked, clock_now())].id;
+        asked.text = question;
+        const std::string ask =
+            folded.entries[conversation_append(folded, folded.leaf, asked, random_uuid(), clock_now())].id;
         library_create(folded);
         agent_answer(folded.id, [&](conversation &) { return ask; });
         for (int i = 0; i < 1000 && agent_busy(folded.id); i++) {
@@ -704,15 +706,15 @@ int main() {
     // a turn answered, then the line that asks to compact, the summary it
     // asks the same on the page
     conversation typed;
-    typed.id = conversation_uuid();
+    typed.id = random_uuid();
     conversation_entry asked_one;
     asked_one.text = "one";
-    conversation_append(typed, std::nullopt, asked_one, clock_now());
+    conversation_append(typed, std::nullopt, asked_one, random_uuid(), clock_now());
     conversation_entry first_reply;
     first_reply.role = ROLE_ASSISTANT;
     first_reply.rounds.emplace_back();
     first_reply.rounds[0].text = "first";
-    conversation_append(typed, typed.leaf, first_reply, clock_now());
+    conversation_append(typed, typed.leaf, first_reply, random_uuid(), clock_now());
     library_create(typed);
     law(agent_command(typed.id, "compact").empty(), "a line that compacts starts");
     std::vector<conversation_entry> after = waited(typed.id);
@@ -764,17 +766,19 @@ int main() {
     // a summary whose line was the first entry, dismissed: its retry follows no
     // entry and is refused, the conversation left as it was
     conversation lone;
-    lone.id = conversation_uuid();
+    lone.id = random_uuid();
     conversation_entry lone_line;
-    lone_line.role             = ROLE_CLI;
-    lone_line.input            = "compact";
-    lone_line.ok               = true;
-    const std::string  line_id = lone.entries[conversation_append(lone, std::nullopt, lone_line, clock_now())].id;
+    lone_line.role  = ROLE_CLI;
+    lone_line.input = "compact";
+    lone_line.ok    = true;
+    const std::string line_id =
+        lone.entries[conversation_append(lone, std::nullopt, lone_line, random_uuid(), clock_now())].id;
     conversation_entry lone_reply;
-    lone_reply.role            = ROLE_ASSISTANT;
-    lone_reply.compaction      = true;
-    lone_reply.error           = "Nothing to compact";
-    const std::string reply_id = lone.entries[conversation_append(lone, lone.leaf, lone_reply, clock_now())].id;
+    lone_reply.role       = ROLE_ASSISTANT;
+    lone_reply.compaction = true;
+    lone_reply.error      = "Nothing to compact";
+    const std::string reply_id =
+        lone.entries[conversation_append(lone, lone.leaf, lone_reply, random_uuid(), clock_now())].id;
     conversation_drop(lone, line_id);
     library_create(lone);
     httplib::Request  retry_req;
@@ -787,11 +791,11 @@ int main() {
             retry_res.body);
     // a summary the output limit cuts fails its turn, never a boundary
     conversation cut;
-    cut.id = conversation_uuid();
+    cut.id = random_uuid();
     conversation_entry asked_cut;
     asked_cut.text = "cut";
-    conversation_append(cut, std::nullopt, asked_cut, clock_now());
-    conversation_append(cut, cut.leaf, first_reply, clock_now());
+    conversation_append(cut, std::nullopt, asked_cut, random_uuid(), clock_now());
+    conversation_append(cut, cut.leaf, first_reply, random_uuid(), clock_now());
     library_create(cut);
     law(agent_command(cut.id, "compact").empty(), "a line whose summary is cut starts");
     after = waited(cut.id);
@@ -801,10 +805,11 @@ int main() {
     // the model asks a compaction through its config tool: the history folds
     // before its next request
     conversation folding;
-    folding.id = conversation_uuid();
+    folding.id = random_uuid();
     conversation_entry fold;
-    fold.text                = "fold";
-    const std::string folded = folding.entries[conversation_append(folding, std::nullopt, fold, clock_now())].id;
+    fold.text = "fold";
+    const std::string folded =
+        folding.entries[conversation_append(folding, std::nullopt, fold, random_uuid(), clock_now())].id;
     library_create(folding);
     law(agent_answer(folding.id, [&](conversation &) { return folded; }).empty(), "a turn that folds starts");
     after = waited(folding.id);
@@ -825,10 +830,10 @@ int main() {
         "a secret the configuration drops stays sealed in what still holds it");
 
     conversation gone;
-    gone.id = conversation_uuid();
+    gone.id = random_uuid();
     conversation_entry vanish;
     vanish.text = "vanish";
-    conversation_append(gone, std::nullopt, vanish, clock_now());
+    conversation_append(gone, std::nullopt, vanish, random_uuid(), clock_now());
     library_create(gone);
     const std::string asked_gone = gone.entries[0].id;
     law(agent_answer(gone.id, [&](conversation &) { return asked_gone; }).empty(), "a turn that vanishes starts");
@@ -842,10 +847,10 @@ int main() {
     // a stop ends at once a turn whose endpoint took the request and answers
     // nothing yet
     conversation mute;
-    mute.id = conversation_uuid();
+    mute.id = random_uuid();
     conversation_entry hush;
     hush.text = "silent";
-    conversation_append(mute, std::nullopt, hush, clock_now());
+    conversation_append(mute, std::nullopt, hush, random_uuid(), clock_now());
     library_create(mute);
     const std::string asked_mute = mute.entries[0].id;
     law(agent_answer(mute.id, [&](conversation &) { return asked_mute; }).empty(),
@@ -877,10 +882,10 @@ int main() {
                    "/v1\nset chat model shy/x",
                ENGINE_ADMIN);
     conversation shaking;
-    shaking.id = conversation_uuid();
+    shaking.id = random_uuid();
     conversation_entry hello;
     hello.text = "hello";
-    conversation_append(shaking, std::nullopt, hello, clock_now());
+    conversation_append(shaking, std::nullopt, hello, random_uuid(), clock_now());
     library_create(shaking);
     const std::string asked_shaking = shaking.entries[0].id;
     law(agent_answer(shaking.id, [&](conversation &) { return asked_shaking; }).empty(),

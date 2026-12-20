@@ -14,8 +14,6 @@
 #include <functional>
 #include <map>
 #include <memory>
-#include <mutex>
-#include <random>
 #include <set>
 #include <stdexcept>
 #include <utility>
@@ -576,15 +574,11 @@ conversation conversation_stored(const conversation & c) {
     return out;
 }
 
-std::string conversation_uuid() {
-    static std::mutex   m;
-    static std::mt19937 rng{ std::random_device{}() };
-    unsigned char       b[16];
-    {
-        std::lock_guard<std::mutex> lock(m);
-        for (unsigned char & x : b) {
-            x = (unsigned char) rng();
-        }
+std::string conversation_uuid(uint64_t high, uint64_t low) {
+    unsigned char b[16];
+    for (int i = 0; i < 8; i++) {
+        b[i]     = (unsigned char) (high >> (8 * i));
+        b[8 + i] = (unsigned char) (low >> (8 * i));
     }
     // the bits that say it is random, version 4, variant 10
     b[6]                          = (unsigned char) ((b[6] & 0x0f) | 0x40);
@@ -601,11 +595,26 @@ std::string conversation_uuid() {
     return out;
 }
 
+// the 64 bits a seed gives, the seed moving on: SplitMix64
+static uint64_t drawn(uint64_t & seed) {
+    seed += 0x9e3779b97f4a7c15ull;
+    uint64_t z = seed;
+    z          = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+    z          = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+    return z ^ (z >> 31);
+}
+
+std::string conversation_next(uint64_t & seed) {
+    const uint64_t high = drawn(seed);
+    return conversation_uuid(high, drawn(seed));
+}
+
 size_t conversation_append(conversation &                     c,
                            const std::optional<std::string> & parent,
                            conversation_entry                 e,
+                           const std::string &                id,
                            double                             now) {
-    e.id     = conversation_uuid();
+    e.id     = id;
     e.parent = parent;
     e.time   = std::floor(now);
     c.leaf   = e.id;
