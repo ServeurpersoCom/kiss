@@ -94,9 +94,10 @@
 			</div>
 		{:else}
 			<div class="head">Value of {ask.key}</div>
-			{#if ask.note}
-				<div class="note">{ask.note}</div>
-			{/if}
+			<!-- why it is asked and where it goes, a line each -->
+			{#each ask.note ? ask.note.split(NEWLINE) : [] as line (line)}
+				<div class="note">{line}</div>
+			{/each}
 			<input
 				{@attach focused}
 				bind:value

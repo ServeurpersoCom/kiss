@@ -2,7 +2,15 @@ import type { Grant, Library, Role, Verdict } from '../engine/engine.js';
 import { app, pose as posing, type Asking, type Posed } from './app.svelte.js';
 import { REFUSE } from '../engine/engine.js';
 import { RUNNING_CONFIG, STARTUP_CONFIG } from '../engine/text.js';
-import { CONFIG_EXTENSION, FILE_EXTENSION, JSON_TYPE, SLASH, SPACE, TEXT_TYPE } from './config.js';
+import {
+	CONFIG_EXTENSION,
+	FILE_EXTENSION,
+	JSON_TYPE,
+	NEWLINE,
+	SLASH,
+	SPACE,
+	TEXT_TYPE
+} from './config.js';
 import { NEW_DRAFT, draftOf, keep } from './drafts.js';
 import { mirror, run, settings } from '../engine/host.js';
 import { engine } from './shared.js';
@@ -164,16 +172,24 @@ async function ran(...batch: Parameters<typeof run>) {
 }
 
 // a line the page runs itself, in no conversation, what it says going to the
-// console; whether it went through
-async function page(input: string): Promise<boolean> {
-	const result = await ran(input, 'user', reach(PAGE));
+// console, and why the page runs it told with what it asks the user; whether
+// it went through
+async function page(input: string, why?: string): Promise<boolean> {
+	const result = await ran(input, 'user', reach(PAGE, undefined, why));
 	if (!result.ok) console.error(result.text);
 	return result.ok;
 }
 
 // the page attached to its server or detached from it, as the line of either
-// does it
-export const toggle = (): Promise<boolean> => page(attached() ? DETACH : ATTACH);
+// does it; while its server does not come for a key it refuses, the page asks
+// that key again instead, so a question the user left is one click away
+export async function toggle(): Promise<boolean> {
+	if (app.link?.problem && (await locked(settings)).length) {
+		await unlock();
+		return true;
+	}
+	return page(attached() ? DETACH : ATTACH);
+}
 
 // a line typed in the open conversation, or opening one; whether it went
 // through: one that did not stays the draft of where it was typed, unless
@@ -205,23 +221,27 @@ async function sending(id: string | undefined, text: string): Promise<boolean> {
 }
 
 // every MCP server that takes no request without the right key asks the user
-// for it, as the line set mcp key <name> does, again while the key is wrong,
-// until the user gives none; the line runs on the page, in no conversation.
-// The browser keeps a key a server took, so it is typed once: this runs as
-// the page starts, when its running configuration is the one it started
-// with, and that with the key becomes the one it starts with
-export async function unlock(): Promise<void> {
+// for it, as the line set mcp key <name> does, telling why it asks, again
+// while the key is wrong, until the user gives none; the line runs on the
+// page, in no conversation. As the page starts, its running configuration is
+// the one it started with: once a server took a key typed then, that
+// configuration becomes the one the page starts with, so the browser keeps
+// the key and it is typed once
+export async function unlock(starting = false): Promise<void> {
 	const given = new Set<string>();
 	const typed = new Set<string>();
 	for (;;) {
 		const closed = await locked(settings);
 		const name = closed.find((n) => !given.has(n));
 		if (name === undefined) {
-			if ([...typed].some((n) => !closed.includes(n)))
+			if (starting && [...typed].some((n) => !closed.includes(n)))
 				await page(`copy ${RUNNING_CONFIG} ${STARTUP_CONFIG}`);
 			return;
 		}
-		if (await page(`set mcp key ${name}`)) typed.add(name);
+		const why = typed.has(name)
+			? `The server ${name} refused that key`
+			: `The server ${name} takes no request without its key`;
+		if (await page(`set mcp key ${name}`, why)) typed.add(name);
 		else given.add(name);
 	}
 }
@@ -265,13 +285,15 @@ const granting =
 // the questions it may ask the user: the value of a secret key, whether the
 // file offered is saved, the text of a file picked, whether a command goes on;
 // spent takes the time each stood
-function reach(from: string, spent?: (ms: number) => void) {
+function reach(from: string, spent?: (ms: number) => void, why?: string) {
 	const pose = <T>(ask: (settle: (answer: T) => void) => Asking): Promise<T> =>
 		posing(from, ask, spent);
+	// why the page asks, then what the batch tells of the secret, a line each
+	const told = (note?: string) => [why, note].filter((line) => line).join(NEWLINE) || undefined;
 	return {
 		conversations: library,
 		secret: (key: string, note?: string): Promise<string | null> =>
-			pose((settle) => ({ kind: 'secret', key, note, settle })),
+			pose((settle) => ({ kind: 'secret', key, note: told(note), settle })),
 		offer: (name: string, text: string): Promise<boolean> =>
 			pose((settle) => ({ kind: 'offer', name, text, settle })),
 		pick: (): Promise<string | null> => pose((settle) => ({ kind: 'pick', settle })),

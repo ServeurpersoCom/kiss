@@ -295,7 +295,7 @@ function read(events: string): void {
 // policy violation being a refusal, or once it stays silent for
 // SYNC_SILENCE_MS, the server writing at least every SYNC_IDLE_MS
 function stream(server: string, signal: AbortSignal): Promise<void> {
-	const url = new URL(EVENTS, new URL(server, location.href));
+	const url = new URL(EVENTS, server);
 	url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
 	const ws = new WebSocket(url);
 	const cut = () => ws.close();
@@ -363,7 +363,9 @@ export function follow(): void {
 	if (!server) return home();
 	local.follow(null);
 	const stop = new AbortController();
-	const { url } = server;
+	// the whole address a url relative to the page names, as the user reads it
+	// in what keeps the stream from coming
+	const url = new URL(server.url, location.href).href;
 	followed = { url, key, stop };
 	stand(true);
 	void (async () => {
@@ -393,7 +395,7 @@ export async function act(
 ): Promise<{ id?: string; words?: string[] }> {
 	const server = followed?.url;
 	if (!server) return local.act(action, body);
-	const res = await fetch(new URL(ACTIONS + action, new URL(server, location.href)), {
+	const res = await fetch(new URL(ACTIONS + action, server), {
 		method: 'POST',
 		headers: { ...headers(), 'Content-Type': JSON_TYPE },
 		body: JSON.stringify(body),

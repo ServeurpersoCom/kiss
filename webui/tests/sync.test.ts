@@ -484,6 +484,18 @@ describe('the conversations of a KiSS server', () => {
 		vi.useRealTimers();
 	});
 
+	it('tell the whole address of a server named by a url relative to the page', async () => {
+		const s = server();
+		await run('set mcp url backend mcp\nset mcp key backend k', 'user');
+		await vi.waitFor(() =>
+			expect(s.sent[0]?.url).toBe(`ws://${location.host}/conversations/events`)
+		);
+		s.refuse('the key is missing or wrong');
+		await vi.waitFor(() =>
+			expect(app.link?.problem).toBe(`${location.origin}/mcp refuses: the key is missing or wrong`)
+		);
+	});
+
 	it('tell every view how the page stands: no server, detached, attached, and what keeps the stream from coming until it comes', async () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		const s = server();

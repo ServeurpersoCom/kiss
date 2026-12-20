@@ -313,21 +313,37 @@ describe('a detached page', () => {
 		network({ 'http://l/mcp': (req) => locked.answer(req) });
 		await k.run('set mcp url l http://l/mcp', 'user');
 		const asked: string[] = [];
-		const unlocking = k.unlock();
+		const notes: (string | undefined)[] = [];
+		const unlocking = k.unlock(true);
 		for (const key of ['wrong', 'right']) {
 			await vi.waitFor(() => expect(k.app.asks).toHaveLength(1));
 			const [ask] = k.app.asks;
 			if (ask.kind !== 'secret') throw new Error('no key asked');
 			asked.push(ask.key);
+			notes.push(ask.note);
 			ask.settle(key);
 			await vi.waitFor(() => expect(k.app.asks).toEqual([]));
 		}
 		await unlocking;
 		expect(asked).toEqual(['mcp key l', 'mcp key l']);
+		// the card tells why it asks, and where the key goes
+		expect(notes).toEqual([
+			'The server l takes no request without its key\nIt is sent to http://l/mcp',
+			'The server l refused that key\nIt is sent to http://l/mcp'
+		]);
 		expect(k.settings.reveal('mcp key', 'l')).toBe('right');
 		expect(k.app.conversations).toEqual([]);
 		// the browser keeps the key the server took, typed once
 		expect((await k.run('show startup-config', 'user')).text).toContain('! mcp key l is set');
+	});
+
+	it('tells where a key goes as the whole address a url relative to the page names', async () => {
+		const k = await page();
+		network({});
+		const notes: (string | undefined)[] = [];
+		const secret = async (_: string, note?: string) => (notes.push(note), 'k');
+		await k.run('set mcp url r r/mcp\nset mcp key r', 'user', { secret });
+		expect(notes).toEqual([`It is sent to ${location.origin}/r/mcp`]);
 	});
 
 	it('keeps no key its server did not take', async () => {
@@ -335,7 +351,7 @@ describe('a detached page', () => {
 		const locked = mcp({ key: 'right' });
 		network({ 'http://l/mcp': (req) => locked.answer(req) });
 		await k.run('set mcp url l http://l/mcp', 'user');
-		const unlocking = k.unlock();
+		const unlocking = k.unlock(true);
 		for (const key of ['wrong', null]) {
 			await vi.waitFor(() => expect(k.app.asks).toHaveLength(1));
 			const [ask] = k.app.asks;
@@ -345,6 +361,30 @@ describe('a detached page', () => {
 		}
 		await unlocking;
 		expect((await k.run('show startup-config', 'user')).text).not.toContain('mcp');
+	});
+
+	it('asks again the key its server refuses for, by a click on how it stands, and keeps none typed once it started', async () => {
+		const k = await page();
+		const locked = mcp({ key: 'right' });
+		network({ 'http://l/mcp': (req) => locked.answer(req) });
+		await k.run('set mcp url l http://l/mcp', 'user');
+		// a page that stands well attaches or detaches, whatever a server refuses
+		k.app.link = { attached: false, problem: '' };
+		await k.toggle();
+		expect(k.app.asks).toEqual([]);
+		k.app.link = { attached: true, problem: 'http://l/mcp refuses: the key is missing or wrong' };
+		const asking = k.toggle();
+		await vi.waitFor(() => expect(k.app.asks).toHaveLength(1));
+		const [ask] = k.app.asks;
+		if (ask.kind !== 'secret') throw new Error('no key asked');
+		ask.settle('right');
+		expect(await asking).toBe(true);
+		expect(k.settings.reveal('mcp key', 'l')).toBe('right');
+		expect((await k.run('show startup-config', 'user')).text).not.toContain('mcp');
+		// a page whose servers take its keys attaches or detaches
+		k.app.link = { attached: false, problem: 'down' };
+		await k.toggle();
+		expect(k.app.asks).toEqual([]);
 	});
 
 	it('lets a conversation go from the page, the browser and the URL, its draft with it', async () => {

@@ -300,7 +300,10 @@ async function asked(
 	}
 	for (const a of asks.filter((x) => !x.yes)) {
 		if (!scope.secret) return failed(`nobody is here to give ${a.key}`);
-		const value = await scope.secret(a.key);
+		// told where it goes, when it goes to a server, as the whole address
+		// a url relative to the page names
+		const to = a.to && new URL(a.to, location.href).href;
+		const value = await scope.secret(a.key, to ? `It is sent to ${to}` : undefined);
 		if (value === null) return failed(`${a.key} misses its value`);
 		typed[a.key] = value;
 	}
