@@ -25,15 +25,19 @@ function models(ids: string[]): Response {
 }
 
 // a KiSS server at http://k/mcp that publishes its routes, each by name with
-// whether it holds a key; every other url answers the model list ids, the
-// headers of each request kept by url
+// whether it holds a key, and serves no tool; every other url answers the
+// model list ids, the headers of each request kept by url
 function kiss(
 	routes: Record<string, boolean>,
 	sent: Record<string, Record<string, string>> = {},
 	ids = ['m']
 ) {
 	const handler = createMcpHandler(() => {
-		const s = new Server({ name: 'k', version: '1' }, { capabilities: { resources: {} } });
+		const s = new Server(
+			{ name: 'k', version: '1' },
+			{ capabilities: { resources: {}, tools: {} } }
+		);
+		s.setRequestHandler('tools/list', () => ({ tools: [] }));
 		s.setRequestHandler('resources/list', () => ({
 			resources: Object.entries(routes).map(([name, keyed]) => ({
 				uri: `kiss:proxy/${name}`,
