@@ -70,11 +70,6 @@ bool turns_busy(const std::string & id) {
     return g_turns.count(id) > 0;
 }
 
-std::shared_ptr<turn> turns_of(const std::string & id) {
-    const auto it = g_turns.find(id);
-    return it == g_turns.end() ? nullptr : it->second;
-}
-
 std::vector<std::shared_ptr<turn>> turns_all() {
     std::vector<std::shared_ptr<turn>> all;
     for (const auto & t : g_turns) {

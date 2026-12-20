@@ -67,19 +67,3 @@ void api_pause(api_stop & stop, double seconds);
 // the tools an MCP server serves, the server asked and waited for; throws why
 // it serves none
 std::vector<mcp_tool> mcp_tools(const remote & r, api_stop & stop);
-
-// what the user answers to an input a server asks for before a call goes on,
-// the input as JSON, a form whose fields are text or yes: their response as
-// JSON, {"action":"accept","content":{...}} or {"action":"cancel"}
-using mcp_answer = std::function<std::string(const std::string & input)>;
-
-// a call of a tool of an MCP server, its arguments a JSON object, the server
-// asked and waited for, answer giving what the user answers each time the
-// server asks them, partial taking the partial results a server of the
-// 2026-07-28 era gives while it runs; throws why it did not answer
-mcp_outcome mcp_call(const remote &       r,
-                     const std::string &  name,
-                     const std::string &  args,
-                     api_stop &           stop,
-                     const mcp_answer &   answer,
-                     const tool_partial & partial);

@@ -14,6 +14,7 @@
 #include "yyjson.h"
 
 #include <cstdio>
+#include <functional>
 #include <memory>
 #include <string>
 #include <thread>
@@ -31,6 +32,34 @@ static bool        g_modern = true;
 // an answer as one event, its lines ending in CR LF
 static std::string event(const std::string & json) {
     return "event: message\r\ndata: " + json + "\r\n\r\n";
+}
+
+// what the user answers an input a server asks for before a call goes on
+using mcp_answer = std::function<std::string(const std::string & input)>;
+
+// a call of a tool driven as a host drives it, until it is done: each
+// exchange it awaits sent, the user answering each input it asks them, the
+// partial results it gives taken as they come; throws why it fails
+static mcp_outcome mcp_call(const remote &       r,
+                            const std::string &  name,
+                            const std::string &  args,
+                            api_stop &           stop,
+                            const mcp_answer &   answer,
+                            const tool_partial & partial) {
+    mcp_asked m = mcp_ask(r, name, args);
+    while (m.state != MCP_DONE) {
+        if (m.state == MCP_ASKING) {
+            mcp_answered(m, answer(mcp_input(m)));
+            continue;
+        }
+        mcp_end(m, api_send(
+                       m.exchange.sent, stop,
+                       [&](int status, const std::string & said, const api_headers & headers) {
+                           return mcp_head(m, status, said, headers);
+                       },
+                       [&](const char * piece, size_t n) { return mcp_piece(m, piece, n, partial); }));
+    }
+    return m.outcome;
 }
 
 int main() {

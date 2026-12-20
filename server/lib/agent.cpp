@@ -17,6 +17,7 @@
 #include "lib/store.h"
 #include "lib/tools.h"
 #include "lib/turn.h"
+#include "lib/turns.h"
 
 #include <condition_variable>
 #include <map>
@@ -205,18 +206,6 @@ template <typename F> static auto core(F && call) {
     return out;
 }
 
-std::string agent_grant(const std::string & id, uint64_t question, const std::string & verdict) {
-    return core([&](double now) { return turns_answered(id, ASK_CALL, question, verdict, now); });
-}
-
-std::string agent_fill(const std::string & id, uint64_t question, const std::string & response) {
-    return core([&](double now) { return turns_answered(id, ASK_FORM, question, response, now); });
-}
-
-std::string agent_ran(const std::string & id, uint64_t question, const std::string & output, bool ok) {
-    return core([&](double now) { return turns_ran(id, question, output, ok, now); });
-}
-
 void agent_attach() {
     log_info("Agent", "A page attaches, %zu attached", turn_attached(1));
 }
@@ -232,18 +221,6 @@ void agent_detach() {
     }
 }
 
-bool agent_busy(const std::string & id) {
-    std::lock_guard<std::mutex> lock(g_core);
-    return turns_busy(id);
-}
-
-void agent_stop(const std::string & id) {
-    core([&](double now) {
-        turns_stop(id, now);
-        return true;
-    });
-}
-
 void agent_quit() {
     core([&](double now) {
         for (const std::shared_ptr<turn> & t : turns_all()) {
@@ -251,16 +228,6 @@ void agent_quit() {
         }
         return true;
     });
-}
-
-std::string agent_command(const std::string & id, const std::string & input) {
-    return core([&](double now) { return turns_command(id, input, now, random_seed()); });
-}
-
-std::string agent_answer(const std::string &                                id,
-                         const std::function<std::string(conversation &)> & user,
-                         bool                                               compact) {
-    return core([&](double now) { return turns_answer(id, user, compact, now, random_seed()); });
 }
 
 action_done agent_act(const std::string & name, const std::string & body) {

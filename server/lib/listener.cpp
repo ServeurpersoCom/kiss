@@ -108,12 +108,6 @@ std::string listener_prepare(const std::string & host, int port) {
     return "";
 }
 
-void listener_address(std::string & host, int & port) {
-    std::lock_guard<std::mutex> lock(g_mutex);
-    host = g_served.host;
-    port = g_served.port;
-}
-
 unsigned listener_epoch() {
     return g_epoch;
 }

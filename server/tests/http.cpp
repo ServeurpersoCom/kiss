@@ -238,9 +238,8 @@ int main() {
     }
 
     std::thread listening([] { listener_run(); });
-    for (int bound = 0; bound != port;) {
-        std::string host;
-        listener_address(host, bound);
+    // the server listens once it answers
+    while (!httplib::Client("127.0.0.1", port).Get("/")) {
         std::this_thread::yield();
     }
 

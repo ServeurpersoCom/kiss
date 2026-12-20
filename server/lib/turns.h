@@ -60,8 +60,7 @@ void turns_stop(const std::string & id, double now);
 // whether a turn runs in a conversation, or is done and not let go yet
 bool turns_busy(const std::string & id);
 
-// the turn of a conversation, none when it has none, and every turn
-std::shared_ptr<turn>              turns_of(const std::string & id);
+// every turn
 std::vector<std::shared_ptr<turn>> turns_all();
 
 // the host does nothing more for the turn of a conversation, which is done:

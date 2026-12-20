@@ -13,9 +13,6 @@ bool listener_loopback(const std::string & host);
 // it served
 std::string listener_prepare(const std::string & host, int port);
 
-// the address the server listens on now
-void listener_address(std::string & host, int & port);
-
 // the listener the server runs now, counted from the start: a stream that
 // outlives no listener ends once this changes
 unsigned listener_epoch();

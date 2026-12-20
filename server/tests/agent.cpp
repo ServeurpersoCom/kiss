@@ -57,6 +57,55 @@ static std::string random_uuid() {
     return conversation_uuid(high, random_seed());
 }
 
+// what the user of a page does, as a page sends it: the action by its name
+// and its body, answering why it did not apply, nothing once it did
+static std::string acted(const std::string & name, const std::string & body) {
+    const action_done done = agent_act(name, body);
+    return done.status ? done.why : "";
+}
+
+// the model answers an entry of a conversation again
+static std::string agent_answer(const std::string & id, const std::string & entry) {
+    return acted("retry", "{\"id\":" + json_quote(id) + ",\"entry\":" + json_quote(entry) + "}");
+}
+
+// a line typed in a conversation
+static std::string agent_command(const std::string & id, const std::string & input) {
+    return acted("command", "{\"id\":" + json_quote(id) + ",\"input\":" + json_quote(input) + "}");
+}
+
+// what the user answers the question of a turn, by its number: a verdict, the
+// response to a form as JSON, or what a page that ran the call answers
+static std::string answering(const std::string & id, uint64_t question, const std::string & answer) {
+    return acted("answer",
+                 "{\"id\":" + json_quote(id) + ",\"question\":" + std::to_string(question) + "," + answer + "}");
+}
+
+static std::string agent_grant(const std::string & id, uint64_t question, const std::string & verdict) {
+    return answering(id, question, "\"verdict\":" + json_quote(verdict));
+}
+
+static std::string agent_fill(const std::string & id, uint64_t question, const std::string & response) {
+    return answering(id, question, "\"response\":" + response);
+}
+
+static std::string agent_ran(const std::string & id, uint64_t question, const std::string & output, bool ok) {
+    return answering(id, question, "\"output\":" + json_quote(output) + ",\"ok\":" + (ok ? "true" : "false"));
+}
+
+static void agent_stop(const std::string & id) {
+    acted("stop", "{\"id\":" + json_quote(id) + "}");
+}
+
+// whether a turn runs in a conversation, as a page that follows the
+// conversations is told
+static bool agent_busy(const std::string & id) {
+    library_follower page;
+    library_follow(page, 0, {}, clock_now());
+    const auto held = page.held.find(id);
+    return held != page.held.end() && !held->second.turn.empty();
+}
+
 // the shell every machine of this kind holds, and the end of a line it prints
 #if defined(_WIN32)
 static const std::string MACHINE_SHELL = "powershell";
@@ -289,7 +338,7 @@ int main() {
     conversation_append(c, std::nullopt, user, random_uuid(), clock_now());
     library_create(c);
     const std::string first = c.entries[0].id;
-    law(agent_answer(c.id, [&](conversation &) { return first; }).empty(), "a turn starts");
+    law(agent_answer(c.id, first).empty(), "a turn starts");
     for (int i = 0; i < 1000 && agent_busy(c.id); i++) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
@@ -321,7 +370,7 @@ int main() {
         conversation_append(streamed, std::nullopt, asked, random_uuid(), clock_now());
         library_create(streamed);
         const std::string opening = streamed.entries[0].id;
-        agent_answer(streamed.id, [&](conversation &) { return opening; });
+        agent_answer(streamed.id, opening);
         std::optional<conversation_call> running;
         std::optional<conversation_call> ran;
         const auto                       look = [&] {
@@ -369,7 +418,7 @@ int main() {
         conversation_append(stopped, std::nullopt, asked, random_uuid(), clock_now());
         library_create(stopped);
         const std::string first = stopped.entries[0].id;
-        agent_answer(stopped.id, [&](conversation &) { return first; });
+        agent_answer(stopped.id, first);
         std::optional<conversation_call> cut;
         const auto                       call = [&] {
             std::optional<conversation_call> out;
@@ -409,7 +458,7 @@ int main() {
         conversation_append(many, std::nullopt, asked, random_uuid(), clock_now());
         library_create(many);
         const std::string opening_many = many.entries[0].id;
-        agent_answer(many.id, [&](conversation &) { return opening_many; });
+        agent_answer(many.id, opening_many);
         for (int i = 0; i < 1000 && agent_busy(many.id); i++) {
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
@@ -472,13 +521,7 @@ int main() {
     // a message after the thread, a turn answering it; the call of its turn,
     // once it settled
     const auto message = [&](const std::string & text) {
-        return agent_answer(c.id,
-                            [&](conversation & x) {
-                                conversation_entry e;
-                                e.text = text;
-                                return x.entries[conversation_append(x, x.leaf, e, random_uuid(), clock_now())].id;
-                            })
-            .empty();
+        return acted("send", "{\"id\":" + json_quote(c.id) + ",\"text\":" + json_quote(text) + "}").empty();
     };
     const auto called = [&] {
         const conversation_entry e = entries().back();
@@ -630,7 +673,7 @@ int main() {
         const std::string ask =
             folded.entries[conversation_append(folded, folded.leaf, asked, random_uuid(), clock_now())].id;
         library_create(folded);
-        agent_answer(folded.id, [&](conversation &) { return ask; });
+        agent_answer(folded.id, ask);
         for (int i = 0; i < 1000 && agent_busy(folded.id); i++) {
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
@@ -681,10 +724,16 @@ int main() {
                 std::string::npos &&
             engine_run("show conversations", ENGINE_ADMIN).text.find("! * ") == std::string::npos,
         "show conversations marks the conversation the batch runs in");
+    conversation untitled;
+    untitled.id = "untitled-conversation";
+    library_create(untitled);
     const engine_result erase = engine_run("erase " + c.id.substr(0, 8), ENGINE_MCP);
-    law(erase.asks.size() == 1 && erase.asks[0].question == "erase this conversation",
+    const engine_result bare  = engine_run("erase " + untitled.id, ENGINE_MCP);
+    law(erase.asks.size() == 1 && erase.asks[0].question == "erase twin" && bare.asks.size() == 1 &&
+            bare.asks[0].question == "erase this conversation",
         "an erase asks for a conversation by its title, else as this conversation: " +
             (erase.asks.empty() ? std::string() : erase.asks[0].question));
+    library_remove({ untitled.id });
     // the yes to an erase names the conversations asked about: one that came
     // since has the question asked anew, nothing erased
     {
@@ -799,10 +848,7 @@ int main() {
             after[3].rounds.size() == 1 && after[3].rounds[0].text == "S" && after[3].rounds[0].kept == 1 &&
             !after[3].error,
         "the summary is written alone after the line that asks it, its entry holding so");
-    law(!agent_answer(typed.id, [&](conversation &) { return after[2].id; }).empty() &&
-            agent_answer(
-                typed.id, [&](conversation &) { return after[2].id; }, true)
-                .empty(),
+    law(!agent_answer(typed.id, after[2].id).empty() && agent_answer(typed.id, after[3].id).empty(),
         "a summary writes itself again after its line, a line no message to answer");
     after = waited(typed.id);
     law(after.size() == 5 && after[4].parent == after[2].id && after[4].rounds.size() == 1 &&
@@ -817,14 +863,9 @@ int main() {
     engine_run("set models compaction-preserve-steps e/m 1", ENGINE_ADMIN);
     // the line dropped, the summary hangs from the answer before it and still
     // writes itself again from there
-    library_change(typed.id, [&](conversation & c) {
-        conversation_drop(c, after[2].id);
-        return std::string();
-    });
+    acted("drop", "{\"id\":" + json_quote(typed.id) + ",\"entry\":" + json_quote(after[2].id) + "}");
     after = waited(typed.id);
-    law(agent_answer(
-            typed.id, [&](conversation &) { return after[1].id; }, true)
-            .empty(),
+    law(after[2].compaction && after[2].parent == after[1].id && agent_answer(typed.id, after[2].id).empty(),
         "a summary whose line is dropped writes itself again");
     after = waited(typed.id);
     law(after.back().parent == after[1].id && after.back().compaction && after.back().rounds.size() == 1 &&
@@ -878,7 +919,7 @@ int main() {
     const std::string folded =
         folding.entries[conversation_append(folding, std::nullopt, fold, random_uuid(), clock_now())].id;
     library_create(folding);
-    law(agent_answer(folding.id, [&](conversation &) { return folded; }).empty(), "a turn that folds starts");
+    law(agent_answer(folding.id, folded).empty(), "a turn that folds starts");
     after = waited(folding.id);
     law(after.size() == 2 && after[1].rounds.size() == 3 && after[1].rounds[0].calls.size() == 1 &&
             after[1].rounds[0].calls[0].ok == true && after[1].rounds[1].text == "S" && after[1].rounds[1].kept == 1 &&
@@ -903,7 +944,7 @@ int main() {
     conversation_append(gone, std::nullopt, vanish, random_uuid(), clock_now());
     library_create(gone);
     const std::string asked_gone = gone.entries[0].id;
-    law(agent_answer(gone.id, [&](conversation &) { return asked_gone; }).empty(), "a turn that vanishes starts");
+    law(agent_answer(gone.id, asked_gone).empty(), "a turn that vanishes starts");
     for (int i = 0; i < 1000 && agent_busy(gone.id); i++) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
@@ -920,8 +961,7 @@ int main() {
     conversation_append(mute, std::nullopt, hush, random_uuid(), clock_now());
     library_create(mute);
     const std::string asked_mute = mute.entries[0].id;
-    law(agent_answer(mute.id, [&](conversation &) { return asked_mute; }).empty(),
-        "a turn sent to a silent endpoint starts");
+    law(agent_answer(mute.id, asked_mute).empty(), "a turn sent to a silent endpoint starts");
     for (int i = 0; i < 500 && !g_silent; i++) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
@@ -955,7 +995,7 @@ int main() {
     conversation_append(shaking, std::nullopt, hello, random_uuid(), clock_now());
     library_create(shaking);
     const std::string asked_shaking = shaking.entries[0].id;
-    law(agent_answer(shaking.id, [&](conversation &) { return asked_shaking; }).empty(),
+    law(agent_answer(shaking.id, asked_shaking).empty(),
         "a turn sent to an endpoint that never answers its TLS handshake starts");
     const auto peer      = accept(shy, nullptr, nullptr);
     char       client[1] = {};

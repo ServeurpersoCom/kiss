@@ -187,10 +187,12 @@ tool turn_page_tool();
 // cause, its first letter capital unless it opens on a URL
 std::string turn_explain(const std::exception & e);
 
-// the model answers a message of the user in a conversation, as agent_answer
-// tells it: the reply appended after the entry user names, the turn then on
-// its first round, the ids of the entries it writes coming of seed; the
-// message of what keeps it from starting
+// the model answers a message of the user in a conversation, from the path
+// up to it, or when it compacts writes the summary of the history after any
+// entry: the reply appended after the entry user names, which writes it first
+// when it enters with the turn, the turn then on its first round, the ids of
+// the entries it writes coming of seed; the message of what keeps it from
+// starting
 std::string turn_answer(turn &                                             t,
                         const std::string &                                id,
                         const std::function<std::string(conversation &)> & user,
@@ -198,9 +200,9 @@ std::string turn_answer(turn &                                             t,
                         double                                             now,
                         uint64_t                                           seed);
 
-// a line the user typed runs alone, as agent_command tells it, the turn
-// running the config tool of this server with it, the ids of the entries it
-// writes coming of seed
+// a line the user typed runs alone, the turn running the config tool of its
+// host with it, its output entering after the thread, the ids of the entries
+// it writes coming of seed
 void turn_command(turn & t, const std::string & id, const std::string & input, double now, uint64_t seed);
 
 // the request the turn awaits the answer of, in TURN_LISTING, TURN_PICKING,

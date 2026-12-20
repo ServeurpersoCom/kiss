@@ -45,10 +45,11 @@ static std::optional<conversation> held(const std::string & id) {
 // what a host does for the turn of a conversation: the line that runs alone
 // runs as the config tool runs it, and the turn, done, is let go
 static void settled(const std::string & id) {
-    const auto t = turns_of(id);
-    if (t && t->state == TURN_RUNNING) {
-        const json_doc doc = json_read(t->tool.args);
-        turn_ran(*t, t->awaited, NOW, tools_config(yyjson_doc_get_root(doc.get()), {}, id, [] { return true; }));
+    for (const std::shared_ptr<turn> & t : turns_all()) {
+        if (t->id == id && t->state == TURN_RUNNING) {
+            const json_doc doc = json_read(t->tool.args);
+            turn_ran(*t, t->awaited, NOW, tools_config(yyjson_doc_get_root(doc.get()), {}, id, [] { return true; }));
+        }
     }
     turns_leave(id);
 }
