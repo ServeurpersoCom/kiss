@@ -17,10 +17,12 @@
     -lunwind -Wl,-mllvm,-exception-model=wasm,-mllvm,-wasm-enable-eh,-mllvm,-wasm-use-legacy-eh=false \
     -Wl,--strip-all,--export=malloc,--export=free -o webui/shared/shared.wasm || exit 1
 
-cd webui
+# each step stops the build where it fails: a law of the page that breaks
+# builds no page
+cd webui || exit 1
 rm -rf node_modules
-npm install
-npm run format
-npm run check
-npm test
-npm run build
+npm install || exit 1
+npm run format || exit 1
+npm run check || exit 1
+npm test || exit 1
+npm run build || exit 1
