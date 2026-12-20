@@ -675,6 +675,16 @@ std::string conversation_shown(const std::string & id) {
     return id.substr(0, ID_SHOWN);
 }
 
+std::string conversation_cut(const std::string & text, size_t characters) {
+    size_t i = 0;
+    for (size_t n = 0; i < text.size(); i++) {
+        if (((unsigned char) text[i] & 0xC0) != 0x80 && n++ == characters) {
+            break;
+        }
+    }
+    return text.substr(0, i);
+}
+
 std::string conversation_titled(const std::string & title) {
     return title.empty() ? "" : " " + quote(title);
 }

@@ -7,6 +7,7 @@
 #include "engine/values.h"
 
 #include <functional>
+#include <optional>
 #include <set>
 #include <utility>
 
@@ -16,11 +17,10 @@
 using engine_asked = std::pair<std::string, layer>;
 
 // what a command the host runs itself said of its words: held or refused,
-// with its text, or short of words, its text then what may follow them
+// with its text
 struct engine_said {
     bool        ok = false;
     std::string text;
-    bool        misses = false;
 };
 
 // what whoever hosts the engine answered a batch so far: the items the
@@ -81,9 +81,8 @@ struct context {
     // marks it
     std::string                conversation = {};
     bool                       compact      = false;
-    // whether the batch is one line, the only one where a command of the host
-    // that misses words lists what may follow instead of failing
-    bool                       alone        = false;
+    // the title that conversation takes once the batch holds
+    std::optional<std::string> title        = {};
 };
 
 // whether the user lets a step do what question says, answered yes under

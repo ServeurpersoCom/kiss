@@ -59,7 +59,7 @@ static step compile(const std::string & text, bool alone, const layer & target) 
     try {
         const auto [cmd, args] = resolve(words);
         if (cmd->alone && !alone) {
-            fail(join(cmd->path, " ") + " runs alone, on a line of its own");
+            fail(join(cmd->path, " ") + " runs alone: send it as the only line");
         }
         return { cmd->compile(args), filter };
     } catch (const incomplete &) {
@@ -216,14 +216,6 @@ std::string engine_hosted(context & ctx, const words_t & words) {
         return "";
     }
     const engine_said & said = it->second;
-    if (said.misses) {
-        // as a line of the engine that stops short: listed alone, refused
-        // among others
-        if (!ctx.alone) {
-            fail("\"" + join(words, " ") + "\" misses words, it may go on with: " + said.text);
-        }
-        return comment(said.text);
-    }
     if (!said.ok) {
         fail(said.text);
     }
@@ -317,7 +309,6 @@ static engine_result batch(layer &                target,
     layer   draft = target;
     words_t asks;
     context ctx{ draft, role, typed, asks };
-    ctx.alone        = alone;
     ctx.answers      = answers;
     ctx.before       = &target;
     ctx.wants        = wants;
@@ -413,6 +404,24 @@ static engine_result batch(layer &                target,
             out.push_back(comment("erased " + name));
         }
         library_remove(ctx.forget);
+        if (ctx.title) {
+            // told as a key that changes is: the title it had, the one it takes
+            std::string       before;
+            const std::string why = library_change(ctx.conversation, [&](::conversation & c) {
+                before  = c.title;
+                c.title = *ctx.title;
+                return std::string();
+            });
+            if (!why.empty()) {
+                return failed(std::nullopt, alone, why);
+            }
+            if (before != *ctx.title) {
+                if (!before.empty()) {
+                    out.push_back(std::string(GONE_PREFIX) + "title " + quote(before));
+                }
+                out.push_back(std::string(COME_PREFIX) + "title " + quote(*ctx.title));
+            }
+        }
     } catch (const std::runtime_error & e) {
         return failed(std::nullopt, alone, e.what());
     }

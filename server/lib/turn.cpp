@@ -46,7 +46,10 @@ tool turn_page_tool() {
     tool t;
     t.suffix      = AGENT_CLIENT_TOOL;
     t.description = prompts_page_description({
-        { "page", "every KiSS page attached to this server" }
+        { "page",         "every KiSS page attached to this server"              },
+        { "conversation",
+         " A page holds no conversation of this server, this one included: title, show title and "
+          "compact fail there, they are lines of the config tool of the server." }
     });
     t.input       = prompts_page_input();
     return t;

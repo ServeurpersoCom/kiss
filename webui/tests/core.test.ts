@@ -118,7 +118,7 @@ describe('the engine of the server, hosted by the page', () => {
 		).toBe('% line 2: no conversation here\n% nothing applied');
 		expect(run('attach', 'mcp').text).toBe('% attach is reserved to the user');
 		expect(run('set chat system-prompt x\nattach', 'admin').text).toBe(
-			'% line 2: attach runs alone, on a line of its own\n% nothing applied'
+			'% line 2: attach runs alone: send it as the only line\n% nothing applied'
 		);
 		expect(run('attach now', 'admin').calls).toEqual([['attach', 'now']]);
 	});

@@ -133,7 +133,8 @@ export interface Schema {
 export interface Scope {
 	// aborts the batch of a stopped model turn, and the requests it makes
 	signal?: AbortSignal;
-	conversation?: Titled;
+	// the conversation the batch was sent in
+	conversation?: { readonly id: string };
 	conversations?: Library;
 	// asks the user to let the model make a change
 	grant?(request: Grant): Promise<Verdict>;
@@ -146,13 +147,6 @@ export interface Scope {
 	offer?(name: string, text: string): Promise<boolean>;
 	// asks the user for a file, resolving to its text, none when they pick none
 	pick?(): Promise<string | null>;
-}
-
-// a conversation as a batch sees it: its id and its title, and nothing of its
-// entries
-interface Titled {
-	readonly id: string;
-	title: string;
 }
 
 // the conversations the browser keeps as a batch reaches them: listed, packed

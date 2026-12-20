@@ -19,6 +19,7 @@
 
 #include "engine/engine.h"
 #include "engine/keychain.h"
+#include "engine/parse.h"
 #include "factory.h"
 #include "httplib.h"
 #include "laws.h"
@@ -694,6 +695,39 @@ int main() {
         law(every.asks.size() == 1 && since.asks.size() == 1 && since.asks[0].key != every.asks[0].key && stays,
             "a yes to an erase erases no conversation that came since its question");
         library_remove({ came.id });
+    }
+    // a title is a line of the conversation the batch runs in, told as a key
+    // that changes is, and no line of a console
+    {
+        const auto ran = [&](const std::string & lines) {
+            const std::string                 args = "{\"lines\":" + json_quote(lines) + "}";
+            const std::shared_ptr<yyjson_doc> doc(yyjson_read(args.data(), args.size(), 0), yyjson_doc_free);
+            return tools_config(yyjson_doc_get_root(doc.get()), {}, c.id, ALIVE).text;
+        };
+        const auto titled = [&] {
+            std::string title;
+            library_each([&](const conversation & each) { title = each.id == c.id ? each.title : title; });
+            return title;
+        };
+        const std::string before = titled();
+        const std::string first  = ran("title A first title\nshow title");
+        // the line of the list, which the lines of the change follow
+        const bool        listed =
+            ran("title Told at once\nshow conversations").find(" \"Told at once\"\n") != std::string::npos;
+        ran("title A first title");
+        const std::string held   = titled();
+        const std::string second = ran("title Second");
+        law(first == "title \"A first title\"\n" + (before.empty() ? "" : "- title " + quote(before) + "\n") +
+                         "+ title \"A first title\"" &&
+                held == "A first title" && second == "- title \"A first title\"\n+ title Second" &&
+                ran("title Second") == "! no change" && ran("show title") == "title Second" && listed,
+            "a title names the conversation of its batch once the batch holds: " + first + " / " + second);
+        law(engine_run("title Nowhere", ENGINE_ADMIN).text == "% no conversation here" &&
+                ran("title " + std::string(TITLE_LENGTH + 1, 'x')) == "% a title holds 60 characters at most" &&
+                ran("title " + std::string(TITLE_LENGTH - 1, 'x') + "\xC3\xA9").find("+ title") != std::string::npos &&
+                titled().size() == TITLE_LENGTH + 1,
+            "a title holds 60 characters at most, in a conversation alone");
+        ran("title " + (before.empty() ? std::string("Kept") : before));
     }
     // a batch that asks several things asks them under one question, each on
     // a line of its own as the lines of the batch, the CLI as written

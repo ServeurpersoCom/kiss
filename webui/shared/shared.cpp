@@ -314,10 +314,8 @@ __attribute__((export_name("engine_attempt"))) int engine_attempt_call(const cha
         const engine_role role = json_text(yyjson_obj_get(v, "role")) == "mcp" ? ENGINE_MCP : ENGINE_ADMIN;
         g_answers.hosted.clear();
         yyjson_arr_foreach(yyjson_obj_get(v, "hosted"), i, n, value) {
-            g_answers.hosted[words_of(yyjson_obj_get(value, "words"))] = {
-                yyjson_is_true(yyjson_obj_get(value, "ok")), json_text(yyjson_obj_get(value, "text")),
-                yyjson_is_true(yyjson_obj_get(value, "misses"))
-            };
+            g_answers.hosted[words_of(yyjson_obj_get(value, "words"))] = { yyjson_is_true(yyjson_obj_get(value, "ok")),
+                                                                           json_text(yyjson_obj_get(value, "text")) };
         }
         yyjson_arr_foreach(yyjson_obj_get(v, "verified"), i, n, value) {
             const auto asked = g_asked.find((int) yyjson_get_int(yyjson_obj_get(value, "id")));
@@ -526,7 +524,8 @@ static std::vector<tool> page_tools(const engine_reader &) {
     tool t;
     t.suffix      = TOOL_CONFIG;
     t.description = prompts_page_description({
-        { "page", "this chat page" }
+        { "page",         "this chat page" },
+        { "conversation", ""               }
     });
     t.input       = prompts_page_input();
     return { t };
@@ -1030,24 +1029,6 @@ __attribute__((export_name("written"))) int written(const char * text, size_t si
         const json_doc doc = json_read(input);
         yyjson_val *   v   = yyjson_doc_get_root(doc.get());
         library_written(json_text(yyjson_obj_get(v, "id")), json_text(yyjson_obj_get(v, "why")));
-        return std::string();
-    });
-}
-
-// a conversation takes a title, {"id", "title"}, as the title command of the
-// page gives it once its batch holds
-__attribute__((export_name("retitle"))) int retitle(const char * text, size_t size) {
-    return answering(text, size, [](const std::string & input) {
-        const json_doc    doc   = json_read(input);
-        yyjson_val *      v     = yyjson_doc_get_root(doc.get());
-        const std::string title = json_text(yyjson_obj_get(v, "title"));
-        const std::string why   = library_change(json_text(yyjson_obj_get(v, "id")), [&](conversation & c) {
-            c.title = title;
-            return std::string();
-        });
-        if (!why.empty()) {
-            throw std::runtime_error(why);
-        }
         return std::string();
     });
 }

@@ -137,13 +137,10 @@ describe('the engine of the server, hosting the page', () => {
 
 	it('completes the first argument of a command of the page with what the page offers, no word after it', async () => {
 		const k = await page();
-		const scope = { conversation: { id: 'c', title: 'Trip' } };
-		expect(k.suggest('title ', 'user', {}, scope)).toEqual(['Trip', '<title>']);
-		expect(k.suggest('title t', 'user', {}, scope)).toEqual(['Trip']);
-		expect(k.suggest('title Trip ', 'user', {}, scope)).toEqual([]);
-		expect(k.suggest('title ', 'user')).toEqual(['<title>']);
 		expect(k.suggest('export s', 'user')).toEqual(['startup-config']);
+		expect(k.suggest('export startup-config ', 'user')).toEqual([]);
 		expect(k.suggest('exp', 'user')).toEqual(['export']);
+		expect(k.suggest('title ', 'user')).toEqual(['<title>']);
 	});
 
 	it('completes a line as far as the words that follow agree, on a whole character, and names a word by its start', async () => {
@@ -166,19 +163,13 @@ describe('the engine of the server, hosting the page', () => {
 		);
 	});
 
-	it('lists what may follow a command of the page that misses words, and refuses words past one that takes none', async () => {
+	it('refuses words past a command of the page that takes none, nothing applied', async () => {
 		const k = await page();
-		const scope = { conversation: { id: 'c', title: 'Trip' } };
-		expect((await k.run('title', 'user', scope)).text).toBe('! Trip <title>');
-		expect((await k.run('title', 'user')).text).toBe('! <title>');
-		expect((await k.run('show title extra', 'user', scope)).text).toBe(
-			'% nothing goes after show title: extra'
+		expect((await k.run('show version extra', 'user')).text).toBe(
+			'% nothing goes after show version: extra'
 		);
-		expect((await k.run('show title', 'user', scope)).ok).toBe(true);
-		const batch = await k.run('set chat system-prompt blue\ntitle', 'user', scope);
-		expect(batch.text).toBe(
-			'% line 2: "title" misses words, it may go on with: Trip <title>\n% nothing applied'
-		);
+		const batch = await k.run('set chat system-prompt blue\nshow version extra', 'user');
+		expect(batch.text).toBe('% line 2: nothing goes after show version: extra\n% nothing applied');
 		expect(k.settings.get('chat system-prompt')).toBe('');
 	});
 
@@ -271,17 +262,11 @@ describe('the engine of the server, hosting the page', () => {
 		expect(seen).toHaveLength(2);
 	});
 
-	it('runs the commands of the page within a batch, a title taken once the batch holds', async () => {
+	it('runs the commands of the page within a batch, those of the user reserved to them', async () => {
 		const k = await page();
-		const conversation = { id: 'c1', title: 'old' };
-		const failing = 'title new one\nset chat nothing x';
-		expect((await k.run(failing, 'user', { conversation })).ok).toBe(false);
-		expect(conversation.title).toBe('old');
-		expect((await k.run('title new one\nshow title', 'user', { conversation })).text).toBe(
-			'title "new one"\n- title old\n+ title "new one"'
-		);
-		expect(conversation.title).toBe('new one');
-		expect((await k.run('show title', 'user')).text).toBe('% no conversation here');
+		const batch = await k.run('set chat system-prompt blue\nshow version', 'user');
+		expect(batch.text).toContain('KiSS');
+		expect(batch.text).toContain('+ set chat system-prompt blue');
 		expect((await k.run('attach', 'llm')).text).toBe('% attach is reserved to the user');
 	});
 });

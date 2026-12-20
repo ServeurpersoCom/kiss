@@ -174,6 +174,12 @@ void conversation_drop(conversation & c, const std::string & id);
 // an id as a line shows it, its first letters
 std::string conversation_shown(const std::string & id);
 
+// the characters a title holds at most, those it takes of a first message
+constexpr size_t TITLE_LENGTH = 60;
+
+// the first characters of a text, whole UTF-8 characters
+std::string conversation_cut(const std::string & text, size_t characters);
+
 // a title as show and erase write it after an id, quoted as a value, nothing
 // for none
 std::string conversation_titled(const std::string & title);

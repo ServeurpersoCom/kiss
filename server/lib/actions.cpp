@@ -46,20 +46,6 @@ static const conversation_entry * entry_of(const conversation & c, const std::st
     return nullptr;
 }
 
-// the characters a title takes of the first message, as the page cuts it
-static const size_t TITLE_LENGTH = 60;
-
-// the first characters of a text, whole UTF-8 characters
-static std::string cut(const std::string & text, size_t characters) {
-    size_t i = 0;
-    for (size_t n = 0; i < text.size(); i++) {
-        if (((unsigned char) text[i] & 0xC0) != 0x80 && n++ == characters) {
-            break;
-        }
-    }
-    return text.substr(0, i);
-}
-
 // whether the library holds a conversation
 static bool known(const std::string & id) {
     bool found = false;
@@ -121,7 +107,7 @@ static refusal say(acting &                                          a,
     const std::string entry = conversation_next(a.seed);
     return answer(a, [&](conversation & c) {
         if (c.title.empty()) {
-            c.title = cut(text, TITLE_LENGTH);
+            c.title = conversation_cut(text, TITLE_LENGTH);
         }
         conversation_entry e;
         e.role = ROLE_USER;

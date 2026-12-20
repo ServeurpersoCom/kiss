@@ -129,7 +129,7 @@ webui/tests/            the laws, under vitest and happy-dom
 A file in `commands/` or `modules/` registers itself by existing, as one in
 `rendering/commands/` or `rendering/modules/` does, in the same configuration. A command of the
 page or a module is where the CLI meets the page: it imports what it drives in `lib/`, the
-link to a server, a title, a file, and reaches the batch it runs in through its `Context`. A plugin
+link to a server, a file, and reaches the batch it runs in through its `Context`. A plugin
 declared wrong or twice stops the page at load, never later.
 
 ## The engine
@@ -142,8 +142,8 @@ them. Nothing of it is written twice.
 `engine/host.ts` hosts it. As the page loads, it declares to the engine what the page alone has, as
 data: the keys of its modules, `display`, `style`, and those it adds to the modules it shares, the
 `proxy` of an endpoint or of an MCP server, the `preview-argument` of a tool; and the commands it
-runs itself, `title`, `show title`, `show css`, `show version`, `attach`, `detach`, `export`,
-`import`. The engine reads them as its own.
+runs itself, `show css`, `show version`, `attach`, `detach`, `export`, `import`. The engine reads
+them as its own.
 
 A batch is a loop of attempts. Each runs whole inside the engine, which never waits: when it needs
 something of the page it stops, applies nothing, and names it; the page answers, and the batch runs
@@ -152,8 +152,8 @@ an endpoint, the tools of a server, asked of the network for the configuration t
 what one of its own commands says; what it finds of a module it verifies before a change applies,
 the routes of a proxy; and what the user answers, every change the model opens on one card, a
 secret in its masked field, an erase or a copy by its own yes. Once a batch holds, the page stores
-the configurations it wrote, applies the modules whose keys changed, and gives the conversation its
-title. No batch holds the configuration while it waits, so another runs meanwhile.
+the configurations it wrote and applies the modules whose keys changed. No batch holds the
+configuration while it waits, so another runs meanwhile.
 
 The configurations are kept in the browser as the engine writes them, their lines, under one key,
 `configs`: the startup-config and every save, by name.
@@ -179,7 +179,7 @@ of the CSS property it names, which the engine asks the browser to check as the 
 1. Every line compiles before the first one runs: the command resolves, whether it runs alone is
    checked, its arguments parse, its filter compiles.
 2. The lines run in order on a draft, a copy of the running configuration; a command of the page
-   runs there too, a title it takes waiting for the batch to hold.
+   runs there too, and a title waits for the batch to hold.
 3. What the user is to answer stops the batch once every line ran, before the rules.
 4. The rules of every module hold on the draft, then the page verifies the modules it verifies.
 5. The draft replaces the running configuration, the modules whose keys changed apply to the page,
@@ -275,8 +275,8 @@ command = "set" key [ value ]                a secret left out is asked
         | "title" value                      the title of this conversation
         | "compact"                          the history of this conversation folds now
         | "attach" | "detach"                the page follows its KiSS server, or leaves it
-        | "export" [ "conversations" | config | id ] alone on its line
-        | "import"                           alone on its line
+        | "export" [ "conversations" | config | id ] alone, the only line sent
+        | "import"                           alone, the only line sent
         | "erase" ( "conversations" | config | id ) alone, once the user confirms it
 key     = module word [ item ]               an item names one of a collection
 config  = "running-config" | "startup-config" | save   any prefix: run, start, a save
@@ -400,8 +400,11 @@ Each one is held by a test in `tests/`, and each guarantee checked by mutation.
 - No style token or sheet applies while a question stands, whatever it sets meanwhile: the card the
   user answers reads in the style of the page alone. The lines a server takes back from an attached
   page answer no to what they asked it.
-- `title` renames the conversation the batch was sent in, with the batch; a title is no
-  configuration: no save keeps it, no `copy` moves it.
+- `title` renames the conversation the batch was sent in, with the batch, as it does on a server: a
+  line of the engine, told as a key that changes is, `- title old` then `+ title new`, and read by
+  `show title` and `show conversations` of the same batch; a title is no configuration: no save
+  keeps it, no `copy` moves it. The lines a server has an attached page run reach no conversation,
+  which the server holds: its own `config` tool takes the title.
 - A conversation takes its title from its first message; one the CLI opened has none until then, and
   reads `CLI` where a title would: its title is a name, never a line typed.
 - `erase` removes nothing before the user confirms it, whoever asks; a word naming a configuration

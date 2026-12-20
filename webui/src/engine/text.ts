@@ -21,9 +21,6 @@ export const ERROR_PREFIX = '% ';
 export const RUNNING_CONFIG = 'running-config';
 export const STARTUP_CONFIG = 'startup-config';
 
-// a command that misses words: the line lists what may follow instead of failing
-export class Incomplete extends Error {}
-
 // a line of output that is not a command: a heading, a note, a warning
 export const comment = (text: string): string => `${COMMENT_PREFIX} ${text}`;
 

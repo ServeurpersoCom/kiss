@@ -206,12 +206,6 @@ export function act(name: string, body: object): { id?: string } {
 // whether a turn runs on the page, in a conversation other than the one given
 export const busy = (but?: string): boolean => host.turns().some((t) => t.id !== but);
 
-// a conversation takes a title, as the title command gives it
-export function retitle(id: string, title: string): void {
-	host.retitle(id, title);
-	tend();
-}
-
 // the conversations of the page as a batch reaches them: listed, packed into
 // a file, and unpacked from one, which adds those whose id is new
 export const library = {

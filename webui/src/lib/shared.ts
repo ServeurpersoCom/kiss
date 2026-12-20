@@ -45,7 +45,6 @@ interface Core extends WebAssembly.Exports {
 	ran(doing: number, now: number, at: number, size: number): number;
 	owed: Call;
 	written: Call;
-	retitle: Call;
 	conversations: Call;
 	pack: Call;
 	unpack: Call;
@@ -225,14 +224,11 @@ export interface Hosted {
 	reserved?: string;
 }
 
-// what a command the page ran said of its words, or why it refused them; one
-// that misses words says what may follow them, which the engine lists for a
-// line alone and refuses among others, as it does its own
+// what a command the page ran said of its words, or why it refused them
 export interface Said {
 	words: string[];
 	ok: boolean;
 	text: string;
-	misses?: true;
 }
 
 // the items a source of a module serves, or why it serves none
@@ -479,9 +475,6 @@ export const host = {
 	// it
 	written(id: string, why: string): void {
 		call(core.written, JSON.stringify({ id, why }));
-	},
-	retitle(id: string, title: string): void {
-		call(core.retitle, JSON.stringify({ id, title }));
 	},
 	// the conversations of the page, newest first
 	conversations(): Named[] {

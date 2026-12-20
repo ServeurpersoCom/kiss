@@ -700,28 +700,32 @@ describe('a tool', () => {
 describe('a title', () => {
 	it('renames the conversation of the batch with the batch, and no save keeps it', async () => {
 		const k = await page();
-		const c = { id: 'c', title: 'hello' };
-		expect((await k.run('title "Bonjour le monde"', 'llm', { conversation: c })).text).toBe(
+		shelf([talk('c', 'hello', 1)]);
+		const conversation = { id: 'c' };
+		const title = () => local.library.list().find((c) => c.id === 'c')?.title;
+		expect((await k.run('title "Bonjour le monde"', 'llm', { conversation })).text).toBe(
 			'- title hello\n+ title "Bonjour le monde"'
 		);
-		expect(c.title).toBe('Bonjour le monde');
-		expect((await k.run('show title', 'user', { conversation: c })).text).toBe(
-			'title "Bonjour le monde"'
+		expect(title()).toBe('Bonjour le monde');
+		expect((await k.run('title new one\nshow title', 'user', { conversation })).text).toBe(
+			'title "new one"\n- title "Bonjour le monde"\n+ title "new one"'
 		);
-		const failed = await k.run('title other\nset display tool-calls wide', 'llm', {
-			conversation: c
-		});
+		const failed = await k.run('title other\nset display tool-calls wide', 'llm', { conversation });
 		expect(failed.ok).toBe(false);
-		expect(c.title).toBe('Bonjour le monde');
-		const long = await k.run(`title ${'a'.repeat(TITLE_LENGTH + 1)}`, 'llm', { conversation: c });
+		expect(title()).toBe('new one');
+		const long = await k.run(`title ${'a'.repeat(TITLE_LENGTH + 1)}`, 'llm', { conversation });
 		expect(long.text).toContain(`${TITLE_LENGTH} characters at most`);
 		const wide = '🙂'.repeat(TITLE_LENGTH);
-		await k.run(`title ${wide}`, 'llm', { conversation: c });
-		expect(c.title).toBe(wide);
-		await k.run('title "Bonjour le monde"', 'llm', { conversation: c });
-		expect((await k.run('title "a\\nb"', 'llm', { conversation: c })).text).toContain('one line');
-		expect((await k.run('title ""', 'llm', { conversation: c })).text).toContain('a word at least');
+		await k.run(`title ${wide}`, 'llm', { conversation });
+		expect(title()).toBe(wide);
+		expect((await k.run('title "a\\nb"', 'llm', { conversation })).text).toContain('one line');
+		expect((await k.run('title ""', 'llm', { conversation })).text).toContain('a word at least');
 		expect((await k.run('title x', 'llm')).text).toContain('no conversation here');
+		expect((await k.run('title', 'user', { conversation })).text).toBe('! <title>');
+		expect((await k.run('show title extra', 'user', { conversation })).text).toBe(
+			'% nothing goes after show title: extra'
+		);
+		await k.run('title "Bonjour le monde"', 'llm', { conversation });
 		await k.run('copy running-config a', 'user');
 		expect(localStorage.getItem(storeName('configs'))).not.toContain('Bonjour');
 	});

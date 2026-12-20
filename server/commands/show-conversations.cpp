@@ -14,9 +14,11 @@ static step_t compile_show_conversations(const words_t & args) {
     return [](context & ctx) {
         words_t out;
         library_each([&](const conversation & c) {
-            const std::string mark = c.id == ctx.conversation ? MARK : "";
-            out.push_back(
-                comment(mark + conversation_shown(c.id) + " " + local_time(c.updated) + conversation_titled(c.title)));
+            // the conversation of the batch under the title the batch gives it
+            const bool        here  = c.id == ctx.conversation;
+            const std::string title = here && ctx.title ? *ctx.title : c.title;
+            out.push_back(comment((here ? MARK : "") + conversation_shown(c.id) + " " + local_time(c.updated) +
+                                  conversation_titled(title)));
         });
         return out.empty() ? comment("no conversation yet") : join(out, "\n");
     };

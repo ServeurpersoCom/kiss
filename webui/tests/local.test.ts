@@ -155,7 +155,7 @@ describe('a detached page', () => {
 	it('runs the lines its model calls its config tool with, with the rights of a model, once the user lets the call, each time', async () => {
 		const k = await page();
 		const lines = { description: 'blue', lines: 'set chat system-prompt blue\ntitle Blue' };
-		network(
+		const sent = network(
 			endpoint([calling('config', lines)], [{ content: 'done' }], [calling('config', lines)])
 		);
 		await k.run(`${WITH_E}\nset tools use config consent`, 'user');
@@ -171,6 +171,10 @@ describe('a detached page', () => {
 		expect(call).toMatchObject({ name: 'config', ok: true });
 		expect(call.result).toContain('+ set chat system-prompt blue');
 		expect(k.last(id).rounds[1].text).toBe('done');
+		// the tool is told as the one of this page, no mark of its text left
+		const asked = String(sent.find((r) => r.url === `${E}/chat/completions`)!.init.body);
+		expect(asked).toContain('Configures this chat page');
+		expect(asked).not.toContain('{conversation}');
 		await k.send('again');
 		await vi.waitFor(() => expect(k.askOf(id)?.kind).toBe('grant'));
 		k.stop(id);

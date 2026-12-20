@@ -126,6 +126,14 @@ int main() {
     };
 
     {
+        const std::string pages = turn_page_tool().description;
+        law(pages.find("Configures every KiSS page attached to this server") == 0 &&
+                pages.find(" A page holds no conversation of this server") != std::string::npos &&
+                pages.find("they are lines of the config tool of the server") != std::string::npos &&
+                pages.find("{conversation}") == std::string::npos,
+            "the tool of the pages tells a model that its conversation is no line of theirs");
+    }
+    {
         turn t;
         open(t, START);
         const std::string began = told();

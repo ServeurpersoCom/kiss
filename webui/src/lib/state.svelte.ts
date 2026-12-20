@@ -53,9 +53,8 @@ function serving(id: string, lines: string, signal: AbortSignal) {
 
 // the lines the config tool of the page runs for a turn of its own, with the
 // rights of the model that called it or of the user who typed them, in the
-// conversation of the turn, which a title names; their questions are asked
-// there and answered no once the turn stops, the time the user takes on them
-// leaving its clock
+// conversation of the turn; their questions are asked there and answered no
+// once the turn stops, the time the user takes on them leaving its clock
 function lining(
 	id: string,
 	lines: string,
@@ -64,19 +63,10 @@ function lining(
 	spent: (ms: number) => void
 ) {
 	signal.addEventListener('abort', () => refuse(id), { once: true });
-	const conversation = {
-		id,
-		get title() {
-			return app.conversations.find((c) => c.id === id)?.title ?? '';
-		},
-		set title(title: string) {
-			local.retitle(id, title);
-		}
-	};
 	return run(lines, role, {
 		...reach(id, spent),
 		signal,
-		conversation,
+		conversation: { id },
 		grant: granting(id, spent)
 	});
 }

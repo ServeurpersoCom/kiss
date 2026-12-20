@@ -24,6 +24,8 @@ commands
   write erase                       erase startup-config, as IOS writes it
   erase <config>
   erase conversations|<id>          every one but the pinned ones, or one by its id
+  title <title>                     in a conversation only: the title it takes
+  show title
   compact                           in a conversation only: its history folds now
   <command> | begin|count|exclude|include <pattern>
   exit, quit                        the console only: stop the server
@@ -269,7 +271,8 @@ The commands are those of the page that fit a server, with the same words and th
 or `write` alone, IOS's way to save, and `erase running-config`, back to the factory configuration,
 `erase startup-config`, gone so the server starts on the factory configuration, or `erase <name>`, a
 save gone; `show conversations`, and `erase conversations`, every one but the pinned ones, or `erase
-<id>`, one by its id, a prefix being enough; and one of its own, `show logging`. A configuration is
+<id>`, one by its id, a prefix being enough; `title` and `show title`, the title of the
+conversation a batch runs in, 60 characters at most; and one of its own, `show logging`. A configuration is
 the running-config, the startup-config, or a save by its name, as on the page: `copy running-config
 lab` keeps the running configuration as the save `lab`, `copy lab running-config` goes back to it,
 `show saves` lists them, oldest first. Every configuration kept is a file of one folder,

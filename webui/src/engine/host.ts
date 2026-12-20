@@ -15,7 +15,6 @@ import {
 	COME_PREFIX,
 	ERROR_PREFIX,
 	GONE_PREFIX,
-	Incomplete,
 	REMOVED,
 	RUNNING_CONFIG,
 	STARTUP_CONFIG,
@@ -199,19 +198,9 @@ export function start(): string[] {
 
 // what a batch reaches of the page beyond the engine, for the modules and the
 // commands of the page
-function context(role: Role, scope: Scope, title: { value?: string }): Context {
-	const conversation = scope.conversation && {
-		id: scope.conversation.id,
-		get title() {
-			return title.value ?? scope.conversation!.title;
-		},
-		set title(value: string) {
-			title.value = value;
-		}
-	};
+function context(role: Role, scope: Scope): Context {
 	return {
 		...scope,
-		conversation,
 		running: settings,
 		schema,
 		configs: () => [RUNNING_CONFIG, STARTUP_CONFIG, ...saves()],
@@ -248,9 +237,6 @@ async function said(words: string[], ctx: Context): Promise<Said> {
 		const text = await command.run(ctx, command.parse?.(args));
 		return { words, ok: true, text };
 	} catch (e) {
-		// a command that misses words says what may follow them
-		if (e instanceof Incomplete)
-			return { words, ok: false, text: (command.complete?.(ctx) ?? []).join(SPACE), misses: true };
 		return { words, ok: false, text: (e as Error).message };
 	}
 }
@@ -343,8 +329,7 @@ function kept(attempt: Attempt): void {
 export async function run(text: string, role: Role, scope: Scope = {}): Promise<Outcome> {
 	const typed: Record<string, string> = {};
 	const says: Said[] = [];
-	const title: { value?: string } = {};
-	const ctx = context(role, scope, title);
+	const ctx = context(role, scope);
 	let answers: { id: number; groups: Served[] }[] = [];
 	let found: { id: number; text: string }[] = [];
 	let first = true;
@@ -397,10 +382,6 @@ export async function run(text: string, role: Role, scope: Scope = {}): Promise<
 				continue;
 			}
 			const lines = attempt.text ? [attempt.text] : [];
-			const titled =
-				scope.conversation && title.value !== undefined && title.value !== scope.conversation.title;
-			// a batch that changed a title alone changed something
-			if (attempt.ok && titled && attempt.text === comment('no change')) lines.pop();
 			if (attempt.ok) {
 				// a copy of the running configuration tells what the checks of the
 				// modules find in it, as a copy of a save keeps what was checked when
@@ -415,12 +396,6 @@ export async function run(text: string, role: Role, scope: Scope = {}): Promise<
 					return failed((e as Error).message);
 				}
 				mirror(attempt.changed);
-				const before = scope.conversation?.title;
-				if (scope.conversation && title.value !== undefined && title.value !== before) {
-					if (before) lines.push(`${GONE_PREFIX}title ${schema.quote(before)}`);
-					lines.push(`${COME_PREFIX}title ${schema.quote(title.value)}`);
-					scope.conversation.title = title.value;
-				}
 			}
 			return {
 				ok: attempt.ok,
@@ -436,7 +411,7 @@ export async function run(text: string, role: Role, scope: Scope = {}): Promise<
 // the words that may complete the line, for tab completion, from the items the
 // modules are known to serve and what each command of the page offers
 export function suggest(text: string, role: Role, known: Known = {}, scope: Scope = {}): string[] {
-	const ctx = context(role, scope, {});
+	const ctx = context(role, scope);
 	return engine.complete(
 		text,
 		Object.fromEntries(Object.entries(known).map(([module, names]) => [module, [...names]])),
@@ -447,7 +422,7 @@ export function suggest(text: string, role: Role, known: Known = {}, scope: Scop
 // the items every module knows beyond those set, as their sources list them
 // now, a source that fails listing none
 export async function known(role: Role): Promise<Known> {
-	const ctx = context(role, {}, {});
+	const ctx = context(role, {});
 	const out: Record<string, string[]> = {};
 	await Promise.all(
 		modules.map(async (m) => {
