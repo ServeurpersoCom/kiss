@@ -33,5 +33,6 @@ void sync_events(const httplib::Request &                                req,
 // what a page that runs a call answers, the first answer settling it; pin {id,
 // pinned}; drop {id, entry}; erase {ids}; 204 once applied, else why not: 400
 // a body that does not hold, 404 a conversation or an entry unknown, 409 a
-// turn that runs or a question that does not stand, 500 a file not written
+// turn that runs or a question that does not stand, 500 a turn that does not
+// start
 void sync_action(const httplib::Request & req, httplib::Response & res, const std::string & name);

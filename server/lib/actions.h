@@ -1,0 +1,41 @@
+#pragma once
+// actions.h: the actions of the user of a page on the conversations, nothing
+// of it reaching a socket: whoever hosts them hands the name of an action and
+// its body, the moment and a seed, and gets what it answers; the turns they
+// start, stop and answer are those of the agent of that host
+
+#include <cstdint>
+#include <string>
+
+// what keeps an action from being applied, by the HTTP status that tells it:
+// a body that does not hold, a conversation or an entry unknown, a turn that
+// runs or a question that does not stand, a turn that does not start
+constexpr int ACTION_MALFORMED = 400;
+constexpr int ACTION_UNKNOWN   = 404;
+constexpr int ACTION_CONFLICT  = 409;
+constexpr int ACTION_FAILED    = 500;
+
+// what an action answers: the status that keeps it from being applied, none
+// once applied, and why; the conversation it acted on, and the one a line
+// opened or went in, which the page is told
+struct action_done {
+    int         status = 0;
+    std::string why;
+    std::string id;
+    std::string created;
+};
+
+// the names of the actions, joined by |, as the pattern of a path takes them
+std::string actions_names();
+
+// an action of the user on conversations, its body JSON: send {text, id?}, a
+// message after the thread; command {input, id?}, a line the host runs as
+// its config tool does, its output after the thread once it ran; both open a
+// conversation without id; edit {id, entry, text}; retry {id, entry}; browse
+// {id, entry}; stop {id}; answer {id, verdict}, once, always or refuse to
+// the call its turn asks about, {id, response}, the response of the user to
+// the form it asks them to fill, or {id, output, ok}, what a page that runs a
+// call answers, the first answer settling it; pin {id, pinned}; drop {id,
+// entry}; erase {ids}; now is the moment what it writes enters, seed what
+// the ids it writes come of
+action_done actions_run(const std::string & name, const std::string & body, double now, uint64_t seed);

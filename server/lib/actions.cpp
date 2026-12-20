@@ -1,0 +1,388 @@
+// actions.cpp: the actions of the user of a page on the conversations, each
+// checked against its body, the conversation and the turn, in that order,
+// then applied to the library and the agent
+
+#include "lib/actions.h"
+
+#include "engine/text.h"
+#include "lib/agent.h"
+#include "lib/json.h"
+#include "lib/library.h"
+#include "lib/mcp.h"
+
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <optional>
+
+// what keeps an action from being applied: the status that tells why, none
+// once applied
+struct refusal {
+    int         status = 0;
+    std::string why;
+};
+
+static const int MALFORMED = ACTION_MALFORMED;
+static const int UNKNOWN   = ACTION_UNKNOWN;
+static const int CONFLICT  = ACTION_CONFLICT;
+static const int FAILED    = ACTION_FAILED;
+
+// a string field of the body, false when it has none
+static bool text_field(yyjson_val * body, const char * key, std::string & out) {
+    yyjson_val * v = yyjson_obj_get(body, key);
+    if (!yyjson_is_str(v)) {
+        return false;
+    }
+    out = json_text(v);
+    return true;
+}
+
+static const conversation_entry * entry_of(const conversation & c, const std::string & id) {
+    for (const conversation_entry & e : c.entries) {
+        if (e.id == id) {
+            return &e;
+        }
+    }
+    return nullptr;
+}
+
+// the characters a title takes of the first message, as the page cuts it
+static const size_t TITLE_LENGTH = 60;
+
+// the first characters of a text, whole UTF-8 characters
+static std::string cut(const std::string & text, size_t characters) {
+    size_t i = 0;
+    for (size_t n = 0; i < text.size(); i++) {
+        if (((unsigned char) text[i] & 0xC0) != 0x80 && n++ == characters) {
+            break;
+        }
+    }
+    return text.substr(0, i);
+}
+
+// whether the library holds a conversation
+static bool known(const std::string & id) {
+    bool found = false;
+    library_each([&](const conversation & c) { found = found || c.id == id; });
+    return found;
+}
+
+// a conversation changed as change says, change refusing with its own status;
+// one gone is unknown
+static refusal changed(const std::string & id, const std::function<refusal(conversation &)> & change) {
+    refusal           r;
+    const std::string why = library_change(id, [&](conversation & c) {
+        r = change(c);
+        return r.why;
+    });
+    if (why.empty()) {
+        return {};
+    }
+    return r.status ? r : refusal{ UNKNOWN, why };
+}
+
+// nothing kept an action from being applied, or the status that tells why
+static refusal unless(const std::string & why, int status) {
+    return why.empty() ? refusal{} : refusal{ status, why };
+}
+
+// what keeps a turn from being taken: one that runs, else that it does not
+// start
+static refusal taken(const std::string & why) {
+    return unless(why, why == AGENT_BUSY ? CONFLICT : FAILED);
+}
+
+// the model answers the message of the user that user names, writing it
+// first when it enters with the turn
+static refusal answer(const std::string &                                id,
+                      const std::function<std::string(conversation &)> & user,
+                      bool                                               compact = false) {
+    return taken(agent_answer(id, user, compact));
+}
+
+// an action as it runs: its body, the moment it runs at, the seed its ids
+// come of, the conversation it names, when it names one, and the entry it
+// names; what it hands back, the conversation a line went in
+struct acting {
+    yyjson_val * body = nullptr;
+    double       now  = 0;
+    uint64_t     seed = 0;
+    std::string  id;
+    bool         named = false;
+    std::string  entry;
+    std::string  created;
+};
+
+// a message of the user entering the conversation of an action after the
+// entry parent names, else after the thread, the model answering it; the
+// conversation takes its title from it while it has none
+static refusal say(acting &                                          a,
+                   const std::string &                               text,
+                   const std::optional<std::optional<std::string>> & parent = std::nullopt) {
+    return answer(a.id, [&](conversation & c) {
+        if (c.title.empty()) {
+            c.title = cut(text, TITLE_LENGTH);
+        }
+        conversation_entry e;
+        e.role = ROLE_USER;
+        e.text = text;
+        return c.entries[conversation_append(c, parent ? *parent : c.leaf, e, conversation_next(a.seed), a.now)].id;
+    });
+}
+
+// a response to a form: accept with its content, or cancel
+static bool a_response(yyjson_val * response) {
+    const std::string a = json_text(yyjson_obj_get(response, "action"));
+    return (a == MCP_ACCEPT && yyjson_is_obj(yyjson_obj_get(response, "content"))) || a == MCP_CANCEL;
+}
+
+// a line entering a conversation, opened by it when the page named none: a
+// message of the user, or a line this server runs as its config tool does
+static refusal enter(acting & a, const char * field, const char * missing, bool message) {
+    std::string line;
+    if (!text_field(a.body, field, line) || trim(line).empty()) {
+        return { MALFORMED, missing };
+    }
+    if (a.named && agent_busy(a.id)) {
+        return { CONFLICT, AGENT_BUSY };
+    }
+    if (!a.named) {
+        // a conversation the line opens, without a title until a message names
+        // it
+        conversation c;
+        c.id      = conversation_next(a.seed);
+        c.updated = std::floor(a.now);
+        library_create(c);
+        a.id = c.id;
+    }
+    a.created = a.id;
+    return message ? say(a, line) : taken(agent_command(a.id, line));
+}
+
+static refusal send(acting & a) {
+    return enter(a, "text", "the body holds no text", true);
+}
+
+static refusal command(acting & a) {
+    return enter(a, "input", "the body holds no input", false);
+}
+
+static refusal erase(acting & a) {
+    yyjson_val * ids = yyjson_obj_get(a.body, "ids");
+    if (!yyjson_is_arr(ids)) {
+        return { MALFORMED, "the body names no ids" };
+    }
+    words_t      gone;
+    size_t       i, n;
+    yyjson_val * v;
+    yyjson_arr_foreach(ids, i, n, v) {
+        const std::string one = json_text(v);
+        if (!known(one)) {
+            return { UNKNOWN, "unknown conversation \"" + one + "\"" };
+        }
+        gone.push_back(one);
+    }
+    for (const std::string & one : gone) {
+        agent_stop(one);
+    }
+    library_remove(gone);
+    return {};
+}
+
+static refusal stop(acting & a) {
+    agent_stop(a.id);
+    return {};
+}
+
+// the answer to the question a turn asks: what a page that ran a call
+// answers, the response of the user to a form, or their verdict on a call
+static refusal answered(acting & a) {
+    yyjson_val * number = yyjson_obj_get(a.body, "question");
+    if (!yyjson_is_uint(number)) {
+        return { MALFORMED, "the body names no question" };
+    }
+    const uint64_t question = yyjson_get_uint(number);
+    yyjson_val *   response = yyjson_obj_get(a.body, "response");
+    yyjson_val *   ok       = yyjson_obj_get(a.body, "ok");
+    std::string    verdict, output;
+    if (text_field(a.body, "output", output)) {
+        if (!yyjson_is_bool(ok)) {
+            return { MALFORMED, "the body holds an output without ok" };
+        }
+        return unless(agent_ran(a.id, question, output, yyjson_get_bool(ok)), CONFLICT);
+    }
+    if (response) {
+        if (!a_response(response)) {
+            return { MALFORMED, "the response is neither accept with its content nor cancel" };
+        }
+        return unless(agent_fill(a.id, question, json_write(response)), CONFLICT);
+    }
+    if (!text_field(a.body, "verdict", verdict)) {
+        return { MALFORMED, "the body names no verdict, no response and no output" };
+    }
+    if (std::find_if(std::begin(AGENT_VERDICTS), std::end(AGENT_VERDICTS),
+                     [&](const char * v) { return verdict == v; }) == std::end(AGENT_VERDICTS)) {
+        return { MALFORMED,
+                 "\"" + verdict + "\" is not " + VERDICT_ONCE + ", " + VERDICT_ALWAYS + " or " + VERDICT_REFUSE };
+    }
+    return unless(agent_grant(a.id, question, verdict), CONFLICT);
+}
+
+static refusal pin(acting & a) {
+    yyjson_val * pinned = yyjson_obj_get(a.body, "pinned");
+    if (!yyjson_is_bool(pinned)) {
+        return { MALFORMED, "the body holds no pinned" };
+    }
+    return changed(a.id, [&](conversation & c) {
+        c.pinned = yyjson_get_bool(pinned);
+        return refusal{};
+    });
+}
+
+// the entry an action names as the conversation holds it, a copy
+static refusal held(const acting & a, conversation_entry & out) {
+    bool found = false;
+    library_each([&](const conversation & c) {
+        const conversation_entry * e = c.id == a.id ? entry_of(c, a.entry) : nullptr;
+        if (e) {
+            out   = *e;
+            found = true;
+        }
+    });
+    return found ? refusal{} : refusal{ UNKNOWN, "unknown entry \"" + a.entry + "\"" };
+}
+
+static refusal edit(acting & a) {
+    std::string text;
+    if (!text_field(a.body, "text", text) || trim(text).empty()) {
+        return { MALFORMED, "the body holds no text" };
+    }
+    conversation_entry e;
+    const refusal      r = held(a, e);
+    if (r.status) {
+        return r;
+    }
+    if (e.role != ROLE_USER) {
+        return { MALFORMED, "\"" + a.entry + "\" is not a message of the user" };
+    }
+    return e.text == text ? refusal{} : say(a, text, e.parent);
+}
+
+static refusal retry(acting & a) {
+    conversation_entry e;
+    const refusal      r = held(a, e);
+    if (r.status) {
+        return r;
+    }
+    if (e.role == ROLE_CLI) {
+        return { MALFORMED, "\"" + a.entry + "\" is not a message of the user nor an answer" };
+    }
+    // an answer whose command was dismissed at the root follows no entry
+    if (e.role == ROLE_ASSISTANT && !e.parent) {
+        return { MALFORMED, "\"" + a.entry + "\" follows no entry" };
+    }
+    // a summary writes itself again after the entry it follows, whatever
+    // that entry is now
+    const std::string user = e.role == ROLE_ASSISTANT ? *e.parent : a.entry;
+    return answer(a.id, [&](conversation &) { return user; }, e.compaction);
+}
+
+// a change of the tree: a turn taken before it refuses it, one taken after
+// it starts from it, as a turn is taken before it writes its entry, under
+// the lock of the change
+static refusal moved(const acting & a, const std::function<void(conversation &)> & move) {
+    return changed(a.id, [&](conversation & c) {
+        if (agent_busy(a.id)) {
+            return refusal{ CONFLICT, AGENT_BUSY };
+        }
+        move(c);
+        return refusal{};
+    });
+}
+
+static refusal browse(acting & a) {
+    conversation_entry e;
+    const refusal      r = held(a, e);
+    return r.status ? r : moved(a, [&](conversation & c) { c.leaf = conversation_latest(c, a.entry); });
+}
+
+// a command leaves its conversation, which leaves with its last entry
+static refusal drop(acting & a) {
+    conversation_entry e;
+    refusal            r = held(a, e);
+    if (r.status) {
+        return r;
+    }
+    if (e.role != ROLE_CLI) {
+        return { MALFORMED, "\"" + a.entry + "\" is not a command" };
+    }
+    bool empty = false;
+    r          = moved(a, [&](conversation & c) {
+        conversation_drop(c, a.entry);
+        empty = c.entries.empty();
+    });
+    if (!r.status && empty) {
+        library_remove({ a.id });
+    }
+    return r;
+}
+
+// an action a page sends: its name, what it does, and what its body names, a
+// conversation, one of its entries
+struct action_t {
+    const char * name;
+    refusal (*run)(acting &);
+    bool id;
+    bool entry;
+};
+
+static const action_t ACTIONS[] = {
+    { "send",    send,     false, false },
+    { "command", command,  false, false },
+    { "erase",   erase,    false, false },
+    { "stop",    stop,     true,  false },
+    { "answer",  answered, true,  false },
+    { "pin",     pin,      true,  false },
+    { "edit",    edit,     true,  true  },
+    { "retry",   retry,    true,  true  },
+    { "browse",  browse,   true,  true  },
+    { "drop",    drop,     true,  true  },
+};
+
+std::string actions_names() {
+    std::string out;
+    for (const action_t & a : ACTIONS) {
+        out += (out.empty() ? "" : "|") + std::string(a.name);
+    }
+    return out;
+}
+
+// what the action does, what keeps it from it as the body, the conversation
+// and the turn stand, in that order
+static refusal act(const action_t & action, acting & a) {
+    a.named = text_field(a.body, "id", a.id);
+    if (a.named && !known(a.id)) {
+        return { UNKNOWN, "unknown conversation \"" + a.id + "\"" };
+    }
+    if (action.id && !a.named) {
+        return { MALFORMED, "the body names no id" };
+    }
+    if (action.entry && !text_field(a.body, "entry", a.entry)) {
+        return { MALFORMED, "the body names no entry" };
+    }
+    return action.run(a);
+}
+
+action_done actions_run(const std::string & name, const std::string & body, double now, uint64_t seed) {
+    const action_t * action =
+        std::find_if(std::begin(ACTIONS), std::end(ACTIONS), [&](const action_t & x) { return name == x.name; });
+    const json_doc doc = json_read(body);
+    acting         a;
+    a.body          = doc ? yyjson_doc_get_root(doc.get()) : nullptr;
+    a.now           = now;
+    a.seed          = seed;
+    const refusal r = action == std::end(ACTIONS) ? refusal{ UNKNOWN, "unknown action \"" + name + "\"" } :
+                      !yyjson_is_obj(a.body)      ? refusal{ MALFORMED, "the body is not a JSON object" } :
+                                                    act(*action, a);
+    return { r.status, r.why, a.id, a.created };
+}

@@ -124,12 +124,14 @@ add_custom_command(TARGET protocol_test POST_BUILD COMMAND protocol_test)
 # failing the build: mcp_test, the client of the MCP servers against a server
 # of the test; turn_test, a turn of the agent handed by the test what its host
 # would hand it; agent_test, a turn of the agent against an endpoint and MCP
-# servers of the test; place_test, the place the tools on files act on, the
+# servers of the test; actions_test, the actions of the user of a page on a
+# server that names no endpoint; place_test, the place the tools on files act
+# on, the
 # machine of the server and a POSIX shell answering alike; engine_test, the
 # engine, twins of the laws of the page; http_test, the admission of a
 # request, against the server listening on loopback; compaction_test, the
 # compaction of a history, the twins of those of the page
-foreach(test mcp turn agent place engine http compaction)
+foreach(test mcp turn agent actions place engine http compaction)
     add_executable(${test}_test server/tests/${test}.cpp)
     target_link_libraries(${test}_test PRIVATE kiss)
     add_custom_command(TARGET ${test}_test POST_BUILD COMMAND ${test}_test)
