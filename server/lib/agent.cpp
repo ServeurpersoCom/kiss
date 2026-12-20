@@ -1,16 +1,18 @@
 // agent.cpp: the agent of the server, the host of the turn of each
 // conversation: one thread per turn does the one thing the turn awaits, a
-// request sent, a pause, a tool of this server run, the wait for the user,
-// and hands back what came of it; what a page sends reaches the turn the same
-// way
+// request sent, a pause, the file of the conversation written, a tool of this
+// server run, the wait for the user, and hands back what came of it; what a
+// page sends reaches the turn the same way
 
 #include "lib/agent.h"
 
+#include "engine/keychain.h"
 #include "lib/api.h"
 #include "lib/json.h"
 #include "lib/log.h"
 #include "lib/pulse.h"
 #include "lib/quit.h"
+#include "lib/store.h"
 #include "lib/tools.h"
 #include "lib/turn.h"
 
@@ -87,6 +89,17 @@ static void pausing(running_t & r, uint64_t n) {
     hand(r, [&](double now) { turn_woken(r.t, n, now); });
 }
 
+// the file of the conversation the turn awaits, written
+static void keeping(running_t & r, uint64_t n) {
+    std::string id;
+    {
+        std::lock_guard<std::mutex> lock(g_core);
+        id = r.t.id;
+    }
+    const std::string unkept = store_kept(id, keychain_known());
+    hand(r, [&](double now) { turn_kept(r.t, n, now, unkept); });
+}
+
 // the tool of this server the turn awaits, run: its output handed as it
 // comes, then what it answers
 static void running(running_t & r, uint64_t n) {
@@ -149,6 +162,9 @@ static void drive(const std::shared_ptr<running_t> & r) {
                 break;
             case TURN_PAUSING:
                 pausing(*r, n);
+                break;
+            case TURN_KEEPING:
+                keeping(*r, n);
                 break;
             case TURN_RUNNING:
                 running(*r, n);

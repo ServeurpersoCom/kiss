@@ -160,20 +160,17 @@ static bool known(const std::string & id) {
 }
 
 // a conversation changed as change says, change refusing with its own status;
-// one gone is unknown, a file not written failed
+// one gone is unknown
 static refusal changed(const std::string & id, const std::function<refusal(conversation &)> & change) {
     refusal           r;
-    const std::string why = library_change(
-        id,
-        [&](conversation & c) {
-            r = change(c);
-            return r.why;
-        },
-        keychain_known());
+    const std::string why = library_change(id, [&](conversation & c) {
+        r = change(c);
+        return r.why;
+    });
     if (why.empty()) {
         return {};
     }
-    return r.status ? r : refusal{ known(id) ? FAILED : UNKNOWN, why };
+    return r.status ? r : refusal{ UNKNOWN, why };
 }
 
 // nothing kept an action from being applied, or the status that tells why
@@ -181,7 +178,8 @@ static refusal unless(const std::string & why, int status) {
     return why.empty() ? refusal{} : refusal{ status, why };
 }
 
-// what keeps a turn from being taken: one that runs, else a file not written
+// what keeps a turn from being taken: one that runs, else that it does not
+// start
 static refusal taken(const std::string & why) {
     return unless(why, why == AGENT_BUSY ? CONFLICT : FAILED);
 }
@@ -243,12 +241,9 @@ static refusal enter(acting & a, const char * field, const char * missing, bool 
         // a conversation the line opens, without a title until a message names
         // it
         conversation c;
-        c.id                  = conversation_uuid();
-        c.updated             = conversation_now();
-        const std::string why = library_create(c, keychain_known());
-        if (!why.empty()) {
-            return { FAILED, why };
-        }
+        c.id      = conversation_uuid();
+        c.updated = conversation_now();
+        library_create(c);
         a.id = c.id;
     }
     a.created = a.id;
@@ -290,11 +285,7 @@ static refusal erase(acting & a) {
     for (const std::string & one : gone) {
         agent_stop(one);
     }
-    try {
-        library_remove(gone);
-    } catch (const std::runtime_error & e) {
-        return { FAILED, e.what() };
-    }
+    library_remove(gone);
     return {};
 }
 

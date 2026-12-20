@@ -1,11 +1,10 @@
-// library.cpp: the conversations of the server, a file each, read once as it
-// starts, held under one lock, each with the version of the library it last
-// changed at, and the version of its last change other than a growth
+// library.cpp: the conversations of the server, held under one lock, each
+// with the version of the library it last changed at, the version of its
+// last change other than a growth, and whether its file is owed
 
 #include "lib/library.h"
 
 #include "engine/seal.h"
-#include "lib/file.h"
 #include "lib/json.h"
 #include "lib/log.h"
 
@@ -13,18 +12,10 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
-#include <filesystem>
-#include <memory>
 #include <mutex>
-#include <stdexcept>
-#include <system_error>
-
-namespace fs = std::filesystem;
-
-static const char * const EXTENSION = ".json";
 
 // a conversation, the versions of the library it last changed and grew at,
-// and the entry a turn grows
+// the entry a turn grows, and whether its file is owed
 struct held {
     conversation c;
     uint64_t     version   = 0;
@@ -32,34 +23,15 @@ struct held {
     std::string  live;
     std::string  turn;
     std::string  asking;
+    bool         owed = false;
 };
 
 static std::mutex              g_mutex;
 static std::condition_variable g_changed;
-static fs::path                g_dir;
 static std::vector<held>       g_held;
 static uint64_t                g_version = 0;
-
-// the conversation of a file, its id the name of the file
-static conversation read(const fs::path & path) {
-    std::string       text;
-    const std::string why = file_load(path, SIZE_MAX, text);
-    if (!why.empty()) {
-        throw std::runtime_error(why);
-    }
-    std::vector<conversation> found = conversation_parse(text);
-    if (found.size() != 1) {
-        throw std::runtime_error("file.conversations: not one conversation");
-    }
-    if (found[0].id != path.stem().u8string()) {
-        throw std::runtime_error("file.conversations[0].id: not the name of its file");
-    }
-    return std::move(found[0]);
-}
-
-static fs::path path_of(const std::string & id) {
-    return g_dir / fs::u8path(id + EXTENSION);
-}
+// the conversations gone whose file is still to remove
+static words_t                 g_gone;
 
 static std::vector<held>::iterator find_held(const std::string & id) {
     return std::find_if(g_held.begin(), g_held.end(), [&](const held & h) { return h.c.id == id; });
@@ -71,34 +43,14 @@ static void sort_held() {
                      [](const held & a, const held & b) { return a.c.updated > b.c.updated; });
 }
 
-// the file of a conversation as it settled; the message of the failure
-static std::string write(const conversation & c, const words_t & secrets) {
-    const std::string why = file_replace(path_of(c.id), conversation_file({ conversation_stored(c) }, secrets));
-    if (!why.empty()) {
-        log_error("Library", "%s: %s", path_of(c.id).u8string().c_str(), why.c_str());
-    }
-    return why;
-}
-
-void library_open(const std::string & dir) {
+void library_load(std::vector<conversation> found) {
     std::lock_guard<std::mutex> lock(g_mutex);
-    g_dir = fs::u8path(dir);
-    std::error_code ec;
-    for (const fs::directory_entry & e : fs::directory_iterator(g_dir, ec)) {
-        if (e.path().extension() != EXTENSION) {
-            continue;
-        }
-        try {
-            held h;
-            h.c = read(e.path());
-            g_held.push_back(std::move(h));
-        } catch (const std::runtime_error & err) {
-            log_error("Library", "%s skipped: %s", e.path().u8string().c_str(), err.what());
-        }
+    for (conversation & c : found) {
+        held h;
+        h.c = std::move(c);
+        g_held.push_back(std::move(h));
     }
     sort_held();
-    const size_t n = g_held.size();
-    log_info("Library", "%zu %s in %s", n, n == 1 ? "conversation" : "conversations", dir.c_str());
 }
 
 void library_each(const std::function<void(const conversation &)> & read_one) {
@@ -108,25 +60,19 @@ void library_each(const std::function<void(const conversation &)> & read_one) {
     }
 }
 
-std::string library_create(const conversation & c, const words_t & secrets) {
+void library_create(const conversation & c) {
     std::lock_guard<std::mutex> lock(g_mutex);
-    const std::string           why = write(c, secrets);
-    if (!why.empty()) {
-        return why;
-    }
-    held h;
+    held                        h;
     h.c         = c;
     h.version   = ++g_version;
     h.structure = h.version;
+    h.owed      = true;
     g_held.push_back(std::move(h));
     sort_held();
     g_changed.notify_all();
-    return "";
 }
 
-std::string library_change(const std::string &                                id,
-                           const std::function<std::string(conversation &)> & change,
-                           const words_t &                                    secrets) {
+std::string library_change(const std::string & id, const std::function<std::string(conversation &)> & change) {
     std::lock_guard<std::mutex> lock(g_mutex);
     const auto                  it = find_held(id);
     if (it == g_held.end()) {
@@ -137,22 +83,22 @@ std::string library_change(const std::string &                                id
     if (!refused.empty()) {
         return refused;
     }
-    const std::string why = write(changed, secrets);
-    if (!why.empty()) {
-        return why;
-    }
     it->c         = std::move(changed);
     it->version   = ++g_version;
     it->structure = it->version;
+    it->owed      = true;
     sort_held();
     g_changed.notify_all();
     return "";
 }
 
-std::string library_keep(const std::string & id, const words_t & secrets) {
+void library_keep(const std::string & id) {
     std::lock_guard<std::mutex> lock(g_mutex);
     const auto                  it = find_held(id);
-    return it == g_held.end() ? "unknown conversation \"" + id + "\"" : write(it->c, secrets);
+    if (it != g_held.end()) {
+        it->owed = true;
+        g_changed.notify_all();
+    }
 }
 
 bool library_grow(const std::string &                               id,
@@ -201,17 +147,41 @@ void library_asking(const std::string & id, const std::string & question) {
 void library_remove(const words_t & ids) {
     std::lock_guard<std::mutex> lock(g_mutex);
     for (const std::string & id : ids) {
-        std::error_code ec;
-        fs::remove(path_of(id), ec);
-        if (ec) {
-            fail("cannot erase " + path_of(id).u8string() + ": " + ec.message());
-        }
         g_held.erase(std::remove_if(g_held.begin(), g_held.end(), [&](const held & h) { return h.c.id == id; }),
                      g_held.end());
+        g_gone.push_back(id);
         ++g_version;
         g_changed.notify_all();
         log_info("Library", "Erased %s", id.c_str());
     }
+}
+
+// whether a file is owed, under the lock
+static bool owing() {
+    return !g_gone.empty() || std::any_of(g_held.begin(), g_held.end(), [](const held & h) { return h.owed; });
+}
+
+bool library_owing(int wait_ms) {
+    std::unique_lock<std::mutex> lock(g_mutex);
+    return g_changed.wait_for(lock, std::chrono::milliseconds(wait_ms), owing);
+}
+
+std::vector<library_file> library_owed(const words_t & secrets) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    std::vector<library_file>   out;
+    for (const std::string & id : g_gone) {
+        if (find_held(id) == g_held.end()) {
+            out.push_back({ id, std::nullopt });
+        }
+    }
+    g_gone.clear();
+    for (held & h : g_held) {
+        if (h.owed) {
+            out.push_back({ h.c.id, conversation_file({ conversation_stored(h.c) }, secrets) });
+            h.owed = false;
+        }
+    }
+    return out;
 }
 
 static std::string set_event(const std::string & path, const std::string & value) {

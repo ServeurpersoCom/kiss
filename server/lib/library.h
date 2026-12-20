@@ -1,8 +1,8 @@
 #pragma once
-// library.h: the conversations of the server, each the file <id>.json of the
-// directory it lives in, holding that conversation alone, as the page writes
-// one; read once as the server starts, written again at each change, and
-// followed by the pages that show them
+// library.h: the conversations of the server, held in memory, nothing of it
+// reaching a file: each change applies at once and wakes the pages that
+// follow, and leaves the file of its conversation owed to whoever keeps the
+// files, which takes what is owed and writes it
 
 #include "engine/text.h"
 #include "lib/conversation.h"
@@ -10,30 +10,28 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
-// the conversations of a directory, a file that does not read logged and left
-// out; none while it does not exist
-void library_open(const std::string & dir);
+// the conversations the library holds as the server starts, as their files
+// held them
+void library_load(std::vector<conversation> found);
 
 // reads each conversation, the newest first, under the lock of the library
 void library_each(const std::function<void(const conversation &)> & read);
 
-// a new conversation, its file written, every follower woken; the message of
-// what keeps it from being written, empty once it is
-std::string library_create(const conversation & c, const words_t & secrets);
+// a new conversation, its file owed, every follower woken
+void library_create(const conversation & c);
 
-// a conversation changed as change says, its file written again as it
-// settled, every follower woken; the message of what keeps it from changing,
-// change's own included, empty when it changed
-std::string library_change(const std::string &                                id,
-                           const std::function<std::string(conversation &)> & change,
-                           const words_t &                                    secrets);
+// a conversation changed as change says, its file owed, every follower
+// woken; the message of what keeps it from changing, change's own or that no
+// such conversation stands, empty when it changed
+std::string library_change(const std::string & id, const std::function<std::string(conversation &)> & change);
 
-// a conversation written to its file as it stands, its followers holding it
-// already; the message of what keeps it from being written, empty once it is
-std::string library_keep(const std::string & id, const words_t & secrets);
+// the file of a conversation owed as it stands, what a turn grew in it
+// included, its followers holding it already
+void library_keep(const std::string & id);
 
 // an entry a turn writes, grown as grow says, in memory only, every follower
 // woken: its strings only lengthen, its rounds and calls only come after
@@ -51,9 +49,23 @@ void library_turn(const std::string & id, const std::string & pulse);
 // every follower woken; held in memory only
 void library_asking(const std::string & id, const std::string & question);
 
-// the conversations gone, file and all, every follower woken; throws what
-// keeps one from going, those before it gone
+// the conversations gone, the removal of their files owed, every follower
+// woken
 void library_remove(const words_t & ids);
+
+// a file the library owes: the conversation it holds, and the text it is to
+// hold, none once the conversation is gone
+struct library_file {
+    std::string                id;
+    std::optional<std::string> text;
+};
+
+// whether the library owes a file, after up to wait_ms for one
+bool library_owing(int wait_ms);
+
+// the files the library owes, each as it stands now, taken: what it owes
+// from then on is what changes after
+std::vector<library_file> library_owed(const words_t & secrets);
 
 // what a follower holds of an entry a turn writes: the length of every string,
 // the items the protocol of a round keeps, by their length, and the calls

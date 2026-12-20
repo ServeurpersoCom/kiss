@@ -28,6 +28,7 @@
 #include "lib/library.h"
 #include "lib/output.h"
 #include "lib/quit.h"
+#include "lib/store.h"
 #include "lib/sync.h"
 #include "lib/tools.h"
 #include "yyjson.h"
@@ -270,14 +271,14 @@ int main() {
                                                             << "set mcp url twin " << at << "/twin\n";
     laws_factory();
     engine_start((root / "configs").u8string(), "test");
-    library_open((root / "conversations").u8string());
+    store_open((root / "conversations").u8string());
 
     conversation c;
     c.id = conversation_uuid();
     conversation_entry user;
     user.text = "go";
     conversation_append(c, std::nullopt, user);
-    library_create(c, {});
+    library_create(c);
     const std::string first = c.entries[0].id;
     law(agent_answer(c.id, [&](conversation &) { return first; }).empty(), "a turn starts");
     for (int i = 0; i < 1000 && agent_busy(c.id); i++) {
@@ -309,7 +310,7 @@ int main() {
         conversation_entry asked;
         asked.text = "stream";
         conversation_append(streamed, std::nullopt, asked);
-        library_create(streamed, {});
+        library_create(streamed);
         const std::string opening = streamed.entries[0].id;
         agent_answer(streamed.id, [&](conversation &) { return opening; });
         std::optional<conversation_call> running;
@@ -337,6 +338,18 @@ int main() {
             "a call of a shell shows its output in the call while it runs");
         law(ran && ran->result.rfind("1" + MACHINE_EOL + "2" + MACHINE_EOL + "Exit code 0", 0) == 0,
             "the result of the call takes its place");
+        {
+            // the file as the turn left it, nothing else writing it here: the
+            // call it held as sent before the tool ran, read back as stopped
+            std::ifstream     file(root / "conversations" / (streamed.id + ".json"));
+            const std::string held((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+            const auto        whole = held.empty() ? std::vector<conversation>{} : conversation_parse(held);
+            law(whole.size() == 1 && whole[0].entries.size() == 2 && whole[0].entries[1].rounds.size() == 1 &&
+                    whole[0].entries[1].rounds[0].calls.size() == 1 &&
+                    whole[0].entries[1].rounds[0].calls[0].result == STOPPED,
+                "the file of a conversation holds a call before it reaches its tool");
+        }
+        store_keep({});
 
         // a call stopped once it showed its output keeps it and the line that
         // says it stopped, within the budget of a call
@@ -345,7 +358,7 @@ int main() {
         stopped.id = conversation_uuid();
         asked.text = "long";
         conversation_append(stopped, std::nullopt, asked);
-        library_create(stopped, {});
+        library_create(stopped);
         const std::string first = stopped.entries[0].id;
         agent_answer(stopped.id, [&](conversation &) { return first; });
         std::optional<conversation_call> cut;
@@ -385,7 +398,7 @@ int main() {
         many.id    = conversation_uuid();
         asked.text = "many";
         conversation_append(many, std::nullopt, asked);
-        library_create(many, {});
+        library_create(many);
         const std::string opening_many = many.entries[0].id;
         agent_answer(many.id, [&](conversation &) { return opening_many; });
         for (int i = 0; i < 1000 && agent_busy(many.id); i++) {
@@ -606,7 +619,7 @@ int main() {
         conversation_entry asked;
         asked.text            = question;
         const std::string ask = folded.entries[conversation_append(folded, folded.leaf, asked)].id;
-        library_create(folded, {});
+        library_create(folded);
         agent_answer(folded.id, [&](conversation &) { return ask; });
         for (int i = 0; i < 1000 && agent_busy(folded.id); i++) {
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -699,7 +712,7 @@ int main() {
     first_reply.rounds.emplace_back();
     first_reply.rounds[0].text = "first";
     conversation_append(typed, typed.leaf, first_reply);
-    library_create(typed, {});
+    library_create(typed);
     law(agent_command(typed.id, "compact").empty(), "a line that compacts starts");
     std::vector<conversation_entry> after = waited(typed.id);
     {
@@ -734,12 +747,10 @@ int main() {
     engine_run("set models compaction-preserve-steps e/m 1", ENGINE_ADMIN);
     // the line dropped, the summary hangs from the answer before it and still
     // writes itself again from there
-    library_change(typed.id,
-                   [&](conversation & c) {
-                       conversation_drop(c, after[2].id);
-                       return std::string();
-                   },
-                   {});
+    library_change(typed.id, [&](conversation & c) {
+        conversation_drop(c, after[2].id);
+        return std::string();
+    });
     after = waited(typed.id);
     law(agent_answer(
             typed.id, [&](conversation &) { return after[1].id; }, true)
@@ -764,7 +775,7 @@ int main() {
     lone_reply.error           = "Nothing to compact";
     const std::string reply_id = lone.entries[conversation_append(lone, lone.leaf, lone_reply)].id;
     conversation_drop(lone, line_id);
-    library_create(lone, {});
+    library_create(lone);
     httplib::Request  retry_req;
     httplib::Response retry_res;
     retry_req.body = "{\"id\":\"" + lone.id + "\",\"entry\":\"" + reply_id + "\"}";
@@ -780,7 +791,7 @@ int main() {
     asked_cut.text = "cut";
     conversation_append(cut, std::nullopt, asked_cut);
     conversation_append(cut, cut.leaf, first_reply);
-    library_create(cut, {});
+    library_create(cut);
     law(agent_command(cut.id, "compact").empty(), "a line whose summary is cut starts");
     after = waited(cut.id);
     law(after.back().compaction && after.back().rounds.empty() &&
@@ -793,7 +804,7 @@ int main() {
     conversation_entry fold;
     fold.text                = "fold";
     const std::string folded = folding.entries[conversation_append(folding, std::nullopt, fold)].id;
-    library_create(folding, {});
+    library_create(folding);
     law(agent_answer(folding.id, [&](conversation &) { return folded; }).empty(), "a turn that folds starts");
     after = waited(folding.id);
     law(after.size() == 2 && after[1].rounds.size() == 3 && after[1].rounds[0].calls.size() == 1 &&
@@ -817,7 +828,7 @@ int main() {
     conversation_entry vanish;
     vanish.text = "vanish";
     conversation_append(gone, std::nullopt, vanish);
-    library_create(gone, {});
+    library_create(gone);
     const std::string asked_gone = gone.entries[0].id;
     law(agent_answer(gone.id, [&](conversation &) { return asked_gone; }).empty(), "a turn that vanishes starts");
     for (int i = 0; i < 1000 && agent_busy(gone.id); i++) {
@@ -834,7 +845,7 @@ int main() {
     conversation_entry hush;
     hush.text = "silent";
     conversation_append(mute, std::nullopt, hush);
-    library_create(mute, {});
+    library_create(mute);
     const std::string asked_mute = mute.entries[0].id;
     law(agent_answer(mute.id, [&](conversation &) { return asked_mute; }).empty(),
         "a turn sent to a silent endpoint starts");
@@ -869,7 +880,7 @@ int main() {
     conversation_entry hello;
     hello.text = "hello";
     conversation_append(shaking, std::nullopt, hello);
-    library_create(shaking, {});
+    library_create(shaking);
     const std::string asked_shaking = shaking.entries[0].id;
     law(agent_answer(shaking.id, [&](conversation &) { return asked_shaking; }).empty(),
         "a turn sent to an endpoint that never answers its TLS handshake starts");

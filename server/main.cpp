@@ -9,6 +9,7 @@
 // in, or the path an option gives.
 
 #include "engine/engine.h"
+#include "engine/keychain.h"
 #include "lib/console.h"
 #include "lib/http.h"
 #include "lib/library.h"
@@ -16,6 +17,7 @@
 #include "lib/log.h"
 #include "lib/prompts.h"
 #include "lib/quit.h"
+#include "lib/store.h"
 #include "lib/utf8.h"
 #include "server/server.conf.hpp"
 #include "version.h"
@@ -27,6 +29,10 @@
 
 // where a server kept its startup-config before it kept a folder
 static const char * const FORMER_STARTUP = "server.conf";
+
+// how long the writer of the files waits for the library to owe one, before
+// it looks whether the process ends
+static const int STORE_TICK_MS = 100;
 
 static void print_usage(const char * prog) {
     fprintf(stderr, "KiSS %s\n\n", KISS_VERSION);
@@ -95,7 +101,15 @@ int main(int argc, char ** argv) {
     }
     http_open(site);
     engine_start(configs, KISS_VERSION);
-    library_open(conversations);
+    store_open(conversations);
+    // the files follow the library as a page does, written as it owes them
+    quit_thread([] {
+        while (!quit_ending()) {
+            if (library_owing(STORE_TICK_MS)) {
+                store_keep(keychain_known());
+            }
+        }
+    });
 
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
@@ -107,5 +121,6 @@ int main(int argc, char ** argv) {
     console_start();
     const bool listened = listener_run();
     quit_all();
+    store_keep(keychain_known());
     return listened ? 0 : 1;
 }

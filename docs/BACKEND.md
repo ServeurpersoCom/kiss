@@ -151,8 +151,10 @@ server/lib/place.cpp|h     the place the tools on files act on: this machine, or
                            reaches
 server/lib/conversation.cpp|h
                            the conversations as a file, which the page reads its files with
-server/lib/library.cpp|h   the conversations of the server, a file each in conversations/, and
-                           what each follower is to apply
+server/lib/library.cpp|h   the conversations of the server, held in memory: what each follower is
+                           to apply, and the files it owes
+server/lib/store.cpp|h     the files of the conversations, one each in conversations/, read
+                           once, then written and removed as the library owes them
 server/lib/sync.cpp|h      the Conversations API: the stream of events and the actions of a page
 server/lib/agent.cpp|h     the agent: the host of the turn of each conversation, on its own
                            thread, doing the one thing the turn awaits: a request sent, a
@@ -188,8 +190,8 @@ server/tests/seal.cpp      the laws of the seal, built and run with the server, 
                            the build
 server/tests/files.cpp     the laws of lib/file.cpp, built and run the same way
 server/tests/conversation.cpp
-                           the laws of lib/conversation.cpp and lib/library.cpp, built and run the
-                           same way
+                           the laws of lib/conversation.cpp, lib/library.cpp and lib/store.cpp,
+                           built and run the same way
 server/tests/protocol.cpp  the laws of the protocols, built and run the same way, each body the very
                            bytes the page writes, as webui/tests/bodies.jsonl holds them for both
 server/tests/mcp.cpp       the laws of lib/mcp.cpp, its exchanges sent to a server of the test,
@@ -406,10 +408,12 @@ batch runs in marked `* `, and `erase` removes a conversation with its file, an 
 the user first as the page does, `Erase "title"`, else `Erase this conversation`.
 
 The pages that show them follow them, as many as are open, and never write one: the server alone
-changes a conversation, its file written whole again through a file beside it renamed over it, then
-tells every page. A page shows what the server holds and sends what its user does; the turns, the
-tools, the MCP servers, the questions to the user and the files are all the server's. The
-conversations a page keeps in its own browser stay there.
+changes a conversation, at once in its memory, and tells every page. The files follow as a page
+does: one writer writes each file the conversations owe, whole, through a file beside it renamed
+over it, so a change never waits for its file, and a file that is not written is an error of the
+log, the conversation standing as every page shows it. A page shows what the server holds and sends
+what its user does; the turns, the tools, the MCP servers, the questions to the user and the files
+are all the server's. The conversations a page keeps in its own browser stay there.
 
 ### Conversations API
 
@@ -509,7 +513,7 @@ the response is `{"action":"accept","content":{...}}` or `{"action":"cancel"}`.
 | 400 | a body that does not hold: not JSON, a field missing or of the wrong kind, an entry of the wrong role |
 | 404 | a conversation or an entry the server does not hold |
 | 409 | a turn runs, for every action on its conversation but `stop`, `answer`, `pin` and `erase`; or `answer` while no such question stands |
-| 500 | a file not written |
+| 500 | a turn that does not start |
 
 Every refusal tells why in its body, one line of text. The log names each action and its
 conversation, never its body.
@@ -523,8 +527,9 @@ conversation, never its body.
   leaf.
 - One turn at a time answers in a conversation, and the server alone writes it.
 - No secret leaves the server: the file, the events and what the model reads are sealed.
-- The turn and its question live in memory alone; the file holds what settled, written before
-  every call of a turn.
+- The turn and its question live in memory alone; the file holds what settled, and a call reaches
+  its tool only once the file holds it as sent: a call whose conversation is not written does not
+  run.
 
 ## Running
 
@@ -755,11 +760,10 @@ every page, which stops a run that waits there. Once the last page leaves, the c
 is attached`, and the tool leaves the next round.
 
 The turn writes its answer in the conversation as it streams, the pages that follow it getting each
-piece; the conversation is written to its file before a turn, before each call reaches its tool and
-once the turn ends, as it settled, so a server that stops mid turn starts again on what it held, a
-call sent keeping the output it gave, then the line `Stopped before it answered: the tool may have
-acted`. `POST /conversations/stop`
-ends a turn at once, its request closed, no call running after it.
+piece; the file of the conversation follows every change, and a turn waits for it once, before each
+call reaches its tool, so a server that stops mid turn starts again on what it held, a call sent
+keeping the output it gave, then the line `Stopped before it answered: the tool may have acted`.
+`POST /conversations/stop` ends a turn at once, its request closed, no call running after it.
 
 ### Shell tools
 

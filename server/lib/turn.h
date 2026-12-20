@@ -2,9 +2,9 @@
 // turn.h: one turn of the agent as it goes, a machine that starts no thread,
 // reaches no socket and reads no clock: at every moment it awaits one thing,
 // which its state names, of whoever hosts it; the host does that one thing,
-// sends a request, waits a pause, runs a tool of this server, or waits for
-// the user, and hands back what came of it under the number the turn awaits
-// it by, with the moment it came. What comes under another number changes
+// sends a request, waits a pause, writes the file of the conversation, runs
+// a tool of this server, or waits for the user, and hands back what came of
+// it under the number the turn awaits it by, with the moment it came. What comes under another number changes
 // nothing, so a host is free to answer late, twice or never. The calls of
 // every turn come one at a time: the host serializes them.
 
@@ -30,15 +30,18 @@
 // the models its endpoint lists, when the round reads them; the answer of the
 // endpoint to the request it sends, the summary of the history first when it
 // folds; the pause before the endpoint is asked again; then for each call the
-// verdict of the user, the tool of this server as it runs, the answer of the
-// MCP server asked for the call, the form the tool or that server asks the
-// user to fill, or the pages the call is theirs to run; nothing once done
+// verdict of the user, the file of the conversation, the call written as sent
+// in it before it reaches its tool, the tool of this server as it runs, the
+// answer of the MCP server asked for the call, the form the tool or that
+// server asks the user to fill, or the pages the call is theirs to run;
+// nothing once done
 enum turn_state {
     TURN_LISTING,
     TURN_PICKING,
     TURN_STREAMING,
     TURN_PAUSING,
     TURN_GRANTING,
+    TURN_KEEPING,
     TURN_RUNNING,
     TURN_CALLING,
     TURN_FILLING,
@@ -196,6 +199,10 @@ void turn_ended(turn & t, uint64_t n, double now, const std::string & unanswered
 
 // the pause of t.pause seconds over, as TURN_PAUSING awaits it
 void turn_woken(turn & t, uint64_t n, double now);
+
+// the file of the conversation written as it stands, as TURN_KEEPING awaits
+// it: why it is not, empty once it is
+void turn_kept(turn & t, uint64_t n, double now, const std::string & unkept);
 
 // the tool of this server t.tool.own as it runs, as TURN_RUNNING awaits it:
 // the output it gives so far, then what it answered

@@ -12,6 +12,7 @@
 #include "lib/file.h"
 #include "lib/library.h"
 #include "lib/log.h"
+#include "lib/store.h"
 #include "yyjson.h"
 
 #include <algorithm>
@@ -323,7 +324,7 @@ int main() {
     write(root / "two.json", DEMO);
     write(root / "bad.json", "{");
     write(root / "notes.txt", "x");
-    library_open(root.u8string());
+    store_open(root.u8string());
     const auto listed = [] {
         words_t ids;
         library_each([&](const conversation & c) { ids.push_back(c.id); });
@@ -338,14 +339,11 @@ int main() {
             first.find(",\"conversations\":[{\"id\":\"one\"") != std::string::npos,
         "a follower first gets every conversation, with the protocol and the moment of the server");
     law(library_follow(f, 10, secrets).empty(), "a follower gets nothing while nothing changes");
-    const std::string pinned = library_change(
-        "one",
-        [](conversation & c) {
-            c.pinned = false;
-            c.title  = "key sk-secret-0001";
-            return std::string();
-        },
-        secrets);
+    const std::string pinned  = library_change("one", [](conversation & c) {
+        c.pinned = false;
+        c.title  = "key sk-secret-0001";
+        return std::string();
+    });
     const std::string changed = library_follow(f, 10, secrets);
     law(pinned.empty() &&
             changed.rfind("{\"set\":[\"one\"],\"value\":{\"id\":\"one\",\"title\":\"key <removed>\"", 0) == 0 &&
@@ -353,26 +351,26 @@ int main() {
         "a follower gets a changed conversation whole, its secrets sealed");
     std::string kept;
     file_load(root / "one.json", SIZE_MAX, kept);
-    law(kept.find("key <removed>") != std::string::npos && kept.find("sk-secret") == std::string::npos &&
+    const bool later = kept.find("key <removed>") == std::string::npos;
+    store_keep(secrets);
+    file_load(root / "one.json", SIZE_MAX, kept);
+    law(later && kept.find("key <removed>") != std::string::npos && kept.find("sk-secret") == std::string::npos &&
             !fs::exists(root / "one.json.tmp") && conversation_parse(kept).size() == 1,
-        "a change writes the whole file again, read as the page reads it, no secret in it");
-    law(library_change(
-            "one", [](conversation &) { return std::string("no"); }, secrets) == "no" &&
+        "a change owes its file, written whole once the store keeps it, read as the page reads it, no secret in it");
+    law(library_owed(secrets).empty(), "a file written is owed no more");
+    law(library_change("one", [](conversation &) { return std::string("no"); }) == "no" &&
             library_follow(f, 10, secrets).empty(),
         "a change refused changes nothing and tells nobody");
     {
         // a turn grows an entry: a follower gets what it gained, never the
         // whole conversation again
         std::string live;
-        library_change(
-            "one",
-            [&](conversation & c) {
-                conversation_entry e;
-                e.role = ROLE_ASSISTANT;
-                live   = c.entries[conversation_append(c, c.leaf, e)].id;
-                return std::string();
-            },
-            secrets);
+        library_change("one", [&](conversation & c) {
+            conversation_entry e;
+            e.role = ROLE_ASSISTANT;
+            live   = c.entries[conversation_append(c, c.leaf, e)].id;
+            return std::string();
+        });
         library_follow(f, 10, secrets);
         const std::string at = "[\"one\",\"entries\",3,";
         law(library_grow("one", live, [](conversation_entry &) {}) &&
@@ -419,8 +417,17 @@ int main() {
             "a follower is told the pulse of a turn");
         library_turn("one", "");
         law(library_follow(late, 10, secrets) == "{\"set\":[\"one\",\"turn\"],\"value\":null}\n", "and that it ended");
-        law(library_keep("one", secrets).empty() && library_follow(late, 10, secrets).empty(),
-            "a conversation kept is written, and tells no follower anything");
+        store_keep(secrets);
+        library_grow("one", live, [](conversation_entry & e) { e.rounds[0].text += "?"; });
+        library_follow(late, 10, secrets);
+        const bool unowed = library_owed(secrets).empty();
+        library_keep("one");
+        const bool  told = !library_follow(late, 10, secrets).empty();
+        std::string grown;
+        law(store_kept("one", secrets).empty() && file_load(root / "one.json", SIZE_MAX, grown).empty() &&
+                grown.find("Hello <removed>!?") != std::string::npos && unowed && !told,
+            "what a turn grows owes no file, a conversation kept owes its file as it stands, what grew in it "
+            "included, and tells no follower anything");
         library_asking("one", "{\"kind\":\"call\",\"tool\":\"x\",\"args\":\"{}\"}");
         law(library_follow(late, 10, secrets) ==
                 "{\"set\":[\"one\",\"asking\"],\"value\":{\"kind\":\"call\",\"tool\":\"x\",\"args\":\"{}\"}}\n",
@@ -431,8 +438,10 @@ int main() {
         library_follow(f, 10, secrets);
     }
     library_remove({ "one" });
-    law(listed().empty() && !fs::exists(root / "one.json") && fs::exists(root / "two.json"),
-        "an erased conversation goes with its file alone");
+    const bool stands = fs::exists(root / "one.json");
+    store_keep(secrets);
+    law(listed().empty() && stands && !fs::exists(root / "one.json") && fs::exists(root / "two.json"),
+        "an erased conversation goes at once, its file alone once the store keeps it");
     law(library_follow(f, 10, secrets) == "{\"set\":[\"one\"],\"value\":null}\n",
         "a follower gets an erased conversation as null");
 
@@ -465,42 +474,33 @@ int main() {
                         conversation c;
                         c.id      = "r" + std::to_string(step);
                         c.updated = step;
-                        library_create(c, none);
+                        library_create(c);
                         ids.push_back(c.id);
                     }
                     break;
                 case 1:
-                    library_change(
-                        id,
-                        [&](conversation & c) {
-                            conversation_entry e;
-                            e.text = word();
-                            conversation_append(c, c.leaf, e);
-                            c.updated = step;
-                            return std::string();
-                        },
-                        none);
+                    library_change(id, [&](conversation & c) {
+                        conversation_entry e;
+                        e.text = word();
+                        conversation_append(c, c.leaf, e);
+                        c.updated = step;
+                        return std::string();
+                    });
                     break;
                 case 2:
-                    library_change(
-                        id,
-                        [&](conversation & c) {
-                            c.pinned = !c.pinned;
-                            c.title += word();
-                            return std::string();
-                        },
-                        none);
+                    library_change(id, [&](conversation & c) {
+                        c.pinned = !c.pinned;
+                        c.title += word();
+                        return std::string();
+                    });
                     break;
                 case 3:
-                    library_change(
-                        id,
-                        [&](conversation & c) {
-                            conversation_entry e;
-                            e.role   = ROLE_ASSISTANT;
-                            live[id] = c.entries[conversation_append(c, c.leaf, e)].id;
-                            return std::string();
-                        },
-                        none);
+                    library_change(id, [&](conversation & c) {
+                        conversation_entry e;
+                        e.role   = ROLE_ASSISTANT;
+                        live[id] = c.entries[conversation_append(c, c.leaf, e)].id;
+                        return std::string();
+                    });
                     break;
                 case 4:
                 case 5:
@@ -558,7 +558,7 @@ int main() {
                                                    "");
                     break;
                 case 9:
-                    library_keep(id, none);
+                    library_keep(id);
                     break;
                 case 10:
                     if (ids.size() > 1) {
@@ -590,6 +590,21 @@ int main() {
         log_level_set(LOG_INFO);
         law(held && checks == 300,
             "every follower, read at any pace through random changes of every kind, holds what a new one gets");
+    }
+
+    {
+        // a directory no file is written in: a file stands where it was
+        fs::remove_all(root);
+        write(root, "x");
+        log_level_set(LOG_ERROR);
+        conversation c;
+        c.id = "lost";
+        library_create(c);
+        const std::string why = store_kept("lost", {});
+        log_level_set(LOG_INFO);
+        const words_t all = listed();
+        law(!why.empty() && std::find(all.begin(), all.end(), "lost") != all.end() && library_owed({}).empty(),
+            "a conversation whose file is not written stands in the library, the store telling why");
     }
 
     fs::remove_all(root);

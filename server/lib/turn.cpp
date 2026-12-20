@@ -138,26 +138,23 @@ static void withdraw(turn & t, double now) {
 // history after, the reply holding so, appended with the path up to that
 // entry; the message of what keeps it from it, empty once appended
 static std::string reply(turn & t, const std::function<std::string(conversation &)> & from) {
-    return library_change(
-        t.id,
-        [&](conversation & c) {
-            const std::string asked = from(c);
-            const auto        e     = std::find_if(c.entries.begin(), c.entries.end(),
-                                                   [&](const conversation_entry & x) { return x.id == asked; });
-            if (e == c.entries.end() || (!t.compact && e->role != ROLE_USER)) {
-                return "\"" + asked + "\" is not a message of the user";
-            }
-            c.leaf   = asked;
-            t.before = conversation_path(c);
-            conversation_entry r;
-            r.role             = ROLE_ASSISTANT;
-            r.compaction       = t.compact;
-            const size_t index = conversation_append(c, asked, r);
-            t.entry            = c.entries[index].id;
-            c.updated          = c.entries[index].time;
-            return std::string();
-        },
-        keychain_known());
+    return library_change(t.id, [&](conversation & c) {
+        const std::string asked = from(c);
+        const auto        e     = std::find_if(c.entries.begin(), c.entries.end(),
+                                               [&](const conversation_entry & x) { return x.id == asked; });
+        if (e == c.entries.end() || (!t.compact && e->role != ROLE_USER)) {
+            return "\"" + asked + "\" is not a message of the user";
+        }
+        c.leaf   = asked;
+        t.before = conversation_path(c);
+        conversation_entry r;
+        r.role             = ROLE_ASSISTANT;
+        r.compaction       = t.compact;
+        const size_t index = conversation_append(c, asked, r);
+        t.entry            = c.entries[index].id;
+        c.updated          = c.entries[index].time;
+        return std::string();
+    });
 }
 
 static void next_round(turn & t, double now, bool more);
@@ -192,13 +189,10 @@ static void lined(turn & t, double now, const std::string & output, bool ok, boo
     e.output = output;
     e.ok     = ok;
     std::string line;
-    logged(t.id, library_change(
-                     t.id,
-                     [&](conversation & c) {
-                         line = c.entries[conversation_append(c, c.leaf, e)].id;
-                         return std::string();
-                     },
-                     keychain_known()));
+    logged(t.id, library_change(t.id, [&](conversation & c) {
+               line = c.entries[conversation_append(c, c.leaf, e)].id;
+               return std::string();
+           }));
     log_info("Agent", "%s ran %s", conversation_shown(t.id).c_str(), ok ? "a line" : "a line that failed");
     t.lining  = false;
     t.compact = compact && !t.stopped;
@@ -229,29 +223,26 @@ static void finish(turn & t, double now, const std::optional<std::string> & erro
     // stopped, within the budget of a call
     size_t output = 0;
     engine_with([&](const engine_reader & config) { output = (size_t) std::stoull(*config.get("tools max-output")); });
-    logged(t.id, library_change(
-                     t.id,
-                     [&](conversation & c) {
-                         for (conversation_entry & e : c.entries) {
-                             if (e.id == t.entry) {
-                                 for (conversation_round & held : e.rounds) {
-                                     for (conversation_call & call : held.calls) {
-                                         if (call.sent && !call.ok) {
-                                             call.result = output_bounded(conversation_stopped(call.result), output);
-                                             call.ok     = false;
-                                         }
-                                     }
-                                 }
-                                 e.rounds = conversation_settled(e.rounds);
-                                 e.error  = error;
-                                 if (spent) {
-                                     e.stats = *spent;
-                                 }
-                             }
-                         }
-                         return std::string();
-                     },
-                     keychain_known()));
+    logged(t.id, library_change(t.id, [&](conversation & c) {
+               for (conversation_entry & e : c.entries) {
+                   if (e.id == t.entry) {
+                       for (conversation_round & held : e.rounds) {
+                           for (conversation_call & call : held.calls) {
+                               if (call.sent && !call.ok) {
+                                   call.result = output_bounded(conversation_stopped(call.result), output);
+                                   call.ok     = false;
+                               }
+                           }
+                       }
+                       e.rounds = conversation_settled(e.rounds);
+                       e.error  = error;
+                       if (spent) {
+                           e.stats = *spent;
+                       }
+                   }
+               }
+               return std::string();
+           }));
     log_info("Agent", "%s %s in %.0f ms", conversation_shown(t.id).c_str(), error ? error->c_str() : "answered",
              now - t.p.start);
     library_turn(t.id, "");
@@ -802,14 +793,12 @@ static void exchanged(turn & t, double now, const std::string & unanswered) {
     calling(t, now);
 }
 
-// the call goes to its tool: its arguments checked, the call written as sent
-// before it runs, or it does not run; the pages run theirs, an MCP server is
-// asked for its own, the host runs any other
+// the call goes to its tool: its arguments checked, then the call written as
+// sent, the file of the conversation awaited before it runs
 static void send(turn & t, double now) {
     turn_tool &       x       = t.tool;
     const json_doc    doc     = json_read(x.args);
     yyjson_val *      args    = arguments(t, doc);
-    const std::string name    = conversation_shown(t.id);
     const std::string refused = x.own ? tools_check(*x.own, args) : x.paged ? tools_check(turn_page_tool(), args) : "";
     if (!refused.empty()) {
         settle(t, x.args, refused, false, {});
@@ -817,7 +806,18 @@ static void send(turn & t, double now) {
         return;
     }
     grow(t, [&](conversation_entry & e) { e.rounds[t.at].calls[t.call].sent = true; });
-    const std::string unkept = library_keep(t.id, keychain_known());
+    library_keep(t.id);
+    await(t, TURN_KEEPING);
+}
+
+// the file of the conversation holds the call as sent, or the call does not
+// run: the pages run theirs, an MCP server is asked for its own, the host
+// runs any other
+static void sent(turn & t, double now, const std::string & unkept) {
+    turn_tool &       x    = t.tool;
+    const json_doc    doc  = json_read(x.args);
+    yyjson_val *      args = arguments(t, doc);
+    const std::string name = conversation_shown(t.id);
     if (!unkept.empty()) {
         logged(t.id, unkept);
         settle(t, x.args, "The conversation is not written: " + unkept, false, {});
@@ -1016,6 +1016,12 @@ static void paged(turn & t, double now, const std::string & answer) {
     yyjson_val *   root = yyjson_doc_get_root(doc.get());
     settle(t, t.tool.args, json_text(yyjson_obj_get(root, "output")), yyjson_get_bool(yyjson_obj_get(root, "ok")), {});
     called(t, now);
+}
+
+void turn_kept(turn & t, uint64_t n, double now, const std::string & unkept) {
+    if (awaits(t, n, TURN_KEEPING)) {
+        step(t, now, [&] { sent(t, now, unkept); });
+    }
 }
 
 void turn_partial(turn & t, uint64_t n, const std::string & text) {

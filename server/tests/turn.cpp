@@ -5,8 +5,8 @@
 // model for takes the one its endpoint lists, and fails when it lists
 // several; a list that fails ends the turn on why; a call in consent asks the
 // user, an answer that names another question or another kind settling
-// nothing; a call granted is written as sent, then run, one refused never
-// reaches its tool; what comes under a number the turn awaits no more changes
+// nothing; a call granted is written as sent, then run once the file of its
+// conversation holds it, one refused or not written never reaches its tool; what comes under a number the turn awaits no more changes
 // nothing; the time a question stands is out of what the turn spent; an
 // endpoint that answers a status that passes is asked again after its pause;
 // a turn stopped while its tool runs keeps the call as stopped, one stopped
@@ -68,7 +68,6 @@ int main() {
                                                             << "set chat model e/m\n";
     laws_factory();
     engine_start((root / "configs").u8string(), "test");
-    library_open((root / "conversations").u8string());
 
     // a conversation holding one message of the user, and a turn answering it
     std::string id, reply;
@@ -78,7 +77,7 @@ int main() {
         conversation_entry user;
         user.text = "go";
         conversation_append(c, std::nullopt, user);
-        library_create(c, {});
+        library_create(c);
         id                      = c.id;
         const std::string first = c.entries[0].id;
         const std::string why   = turn_answer(t, id, [&](conversation &) { return first; }, false, now);
@@ -174,12 +173,21 @@ int main() {
                 t.state == TURN_GRANTING,
             "an answer that names another question, or is of another kind, settles nothing");
         // the user takes half a second to answer
+        library_owed({});
         const double thought = 5 * TICK;
         double       now     = START + 2 * TICK + thought;
-        law(turn_answered(t, ASK_CALL, question, VERDICT_ONCE, now).empty() && t.state == TURN_RUNNING && t.tool.own &&
-                t.tool.own->suffix == TOOL_CONFIG && answer().rounds[0].calls[0].sent &&
-                told().find("\"asking\"],\"value\":null") != std::string::npos,
-            "a call granted is written as sent, then run, its question withdrawn");
+        law(turn_answered(t, ASK_CALL, question, VERDICT_ONCE, now).empty() && t.state == TURN_KEEPING &&
+                answer().rounds[0].calls[0].sent && told().find("\"asking\"],\"value\":null") != std::string::npos,
+            "a call granted is written as sent, its question withdrawn, and awaits the file of its conversation");
+        const auto owed = library_owed({});
+        law(owed.size() == 1 && owed[0].id == id, "the call written as sent owes the file of its conversation");
+        const uint64_t keeping = t.awaited;
+        turn_kept(t, keeping, now, "");
+        law(t.state == TURN_RUNNING && t.tool.own && t.tool.own->suffix == TOOL_CONFIG,
+            "its conversation written, the call runs");
+        turn_kept(t, keeping, now, "late");
+        law(t.state == TURN_RUNNING && !answer().rounds[0].calls[0].ok.has_value(),
+            "a file written twice sends its call once");
         law(turn_answered(t, ASK_CALL, question, VERDICT_ONCE, now) == "nothing is asked in this conversation",
             "a question answered once takes no second answer");
 
@@ -222,6 +230,7 @@ int main() {
             "the end of an attempt the turn awaits no more changes nothing");
 
         stream(t, START + 3 * TICK, CALL + DONE);
+        turn_kept(t, t.awaited, START + 3 * TICK, "");
         const uint64_t running = t.awaited;
         law(t.state == TURN_RUNNING, "a call of a tool turned on runs without a question");
         turn_stopped(t, START + 4 * TICK);
@@ -259,6 +268,18 @@ int main() {
                     "nothing is asked in this conversation",
             "a turn stopped while it asks withdraws its question and keeps no call");
         engine_run("set tools use config on", ENGINE_ADMIN);
+    }
+
+    {
+        turn t;
+        open(t, START);
+        stream(t, START + TICK, CALL + DONE);
+        turn_kept(t, t.awaited, START + 2 * TICK, "disk full");
+        const conversation_call unkept = answer().rounds[0].calls[0];
+        law(t.state == TURN_STREAMING && unkept.sent && unkept.ok == false &&
+                unkept.result == "The conversation is not written: disk full",
+            "a call whose conversation is not written never reaches its tool, and answers why");
+        turn_stopped(t, START + 3 * TICK);
     }
 
     {
@@ -303,6 +324,7 @@ int main() {
 
         engine_run("set tools use old/echo on", ENGINE_ADMIN);
         stream(t, START + TICK, calling("echo") + DONE);
+        turn_kept(t, t.awaited, START + TICK, "");
         law(t.state == TURN_CALLING && sends(t, "\"method\":\"tools/call\"") && sends(t, "\"name\":\"echo\"") &&
                 api_header(turn_sent(t).headers, MCP_SESSION_HEADER) == "s1" && answer().rounds[0].calls[0].sent,
             "a call of a tool of an MCP server is written as sent, then asked of its server");
@@ -314,6 +336,7 @@ int main() {
             "listing nothing again");
 
         stream(t, START + 3 * TICK, calling("echo") + DONE);
+        turn_kept(t, t.awaited, START + 3 * TICK, "");
         turn_ended(t, t.awaited, START + 4 * TICK, "Connection refused");
         const conversation_call failed = answer().rounds[1].calls[0];
         law(t.state == TURN_LISTING && failed.ok == false &&
@@ -324,6 +347,7 @@ int main() {
         law(t.state == TURN_STREAMING && t.reply.sent.body.find("\"name\":\"echo\"") != std::string::npos,
             "a server that fails serves the tools it listed last");
         stream(t, START + 6 * TICK, CALL + DONE);
+        turn_kept(t, t.awaited, START + 6 * TICK, "");
         turn_ran(t, t.awaited, START + 7 * TICK, { true, "v1" });
         law(t.state == TURN_STREAMING && t.round == 3, "a server that failed is not asked again in the turn");
         turn_stopped(t, START + 8 * TICK);
@@ -359,6 +383,7 @@ int main() {
         engine_run("set tools use young/ask on", ENGINE_ADMIN);
         told();
         stream(t, START + TICK, calling("ask") + DONE);
+        turn_kept(t, t.awaited, START + TICK, "");
         const std::string form =
             "{\"method\":\"elicitation/create\",\"params\":{\"mode\":\"form\",\"message\":\"type k\","
             "\"requestedSchema\":{\"type\":\"object\",\"properties\":{\"k\":{\"type\":\"string\"}}}}}";
