@@ -49,17 +49,6 @@ import {
 const SENDER = { user: 'admin', llm: 'mcp' } as const;
 // where the browser keeps the configurations, the startup-config and the saves
 const FOLDER_STORAGE_KEY = 'configs';
-// the commands the page runs itself, the others being those of the engine
-const OWN = [
-	'title',
-	'show title',
-	'show css',
-	'show version',
-	'attach',
-	'detach',
-	'export',
-	'import'
-];
 // how the engine opens what it says of a line of a batch that fails, and what
 // names the file it came from
 const LINE = 'line ';
@@ -78,7 +67,6 @@ const schema: Schema = {
 
 // the keys that hold a secret, as the engine reads them once it starts
 let secret = new Set<string>();
-const own = commands.filter((c) => OWN.includes(c.path.join(SPACE)));
 
 // what the page declares of its own: the keys of the modules only it has, and
 // for every module whether the page serves its items and verifies it
@@ -100,7 +88,7 @@ const declared: Declaration[] = modules.map((m) => ({
 		property: k.property
 	}))
 }));
-const hosted: Hosted[] = own.map((c) => ({
+const hosted: Hosted[] = commands.map((c) => ({
 	path: [...c.path],
 	alone: c.alone,
 	reserved: c.roles.includes('llm') ? undefined : c.roles.join(' and ')
@@ -122,16 +110,14 @@ const saves = (): string[] => Object.keys(folder()).filter((name) => name !== ST
 const bare = (line: string): string =>
 	line.startsWith(ERROR_PREFIX) ? line.slice(ERROR_PREFIX.length) : line;
 
-// what the page gives the engine with a call
-function given(scope: Scope): Given {
-	const conversations = (scope.conversations?.list() ?? []).map((c) => ({
+// the conversations of the page as the engine reads them
+const listed = (scope: Scope): Given['conversations'] =>
+	(scope.conversations?.list() ?? []).map((c) => ({
 		id: c.id,
 		title: c.title,
 		updated: c.updated,
 		pinned: Boolean(c.pinned)
 	}));
-	return { kept: folder(), conversations };
-}
 
 // the running configuration as the engine holds it now
 let now: Snapshot = { values: {}, names: {}, resets: {} };
@@ -233,10 +219,8 @@ function context(role: Role, scope: Scope, title: { value?: string }): Context {
 	return {
 		...scope,
 		conversation,
-		role,
 		running: settings,
 		schema,
-		modules,
 		configs: () => [RUNNING_CONFIG, STARTUP_CONFIG, ...saves()],
 		written: (config) => engine.lines(config),
 		// the lines of a file run as a batch of their own, whole or not at all
@@ -262,7 +246,7 @@ async function items(module: Module, ctx: Context): Promise<Served[]> {
 
 // what a command of the page says of its words, or why it refuses them
 async function said(words: string[], ctx: Context): Promise<Said> {
-	const command = own
+	const command = commands
 		.filter((c) => c.path.every((w, i) => words[i] === w))
 		.sort((a, b) => b.path.length - a.path.length)[0];
 	try {
@@ -371,7 +355,7 @@ export async function run(text: string, role: Role, scope: Scope = {}): Promise<
 	let first = true;
 	// the conversations as the batch found them: what a question named is what
 	// its yes acts on, whatever came since
-	const { conversations } = given(scope);
+	const conversations = listed(scope);
 	for (;;) {
 		scope.signal?.throwIfAborted();
 		const attempt = engine.attempt(
@@ -460,7 +444,7 @@ export function suggest(text: string, role: Role, known: Known = {}, scope: Scop
 	return engine.complete(
 		text,
 		Object.fromEntries(Object.entries(known).map(([module, names]) => [module, [...names]])),
-		Object.fromEntries(own.map((c) => [c.path.join(SPACE), c.complete?.(ctx) ?? []]))
+		Object.fromEntries(commands.map((c) => [c.path.join(SPACE), c.complete?.(ctx) ?? []]))
 	);
 }
 

@@ -86,7 +86,7 @@ export interface Turn {
 
 // a form a tool of a KiSS server asks the user to fill in a turn of the
 // server, an MCP input request, under the name of the server that asks
-export interface Form {
+interface Form {
 	kind: 'form';
 	server: string;
 	input: InputRequest;

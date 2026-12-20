@@ -2,10 +2,11 @@ import type { Delta, Message, Protocol, Reader } from './types.js';
 import wasm from '../../shared/shared.wasm?inline';
 
 // the C++ the page shares with the server, the very sources of server/
-// compiled to WebAssembly: the protocols an endpoint speaks and the
-// compaction of a history; a call hands a text over and reads the text it
-// answers, JSON unless said; none of them waits, so the page calls each as a
-// function of its own
+// compiled to WebAssembly: the engine of the CLI, the protocols an endpoint
+// speaks, the compaction of a history, the conversations as a file and the
+// output of a tool within its budget; a call hands a text over and reads the
+// text it answers, JSON unless said; none of them waits, so the page calls
+// each as a function of its own
 
 // a call of a text: where it sits and its bytes, 1 once answered, 0 once it
 // failed, the answer then saying why
@@ -228,7 +229,7 @@ type Offers = Record<string, string[]>;
 
 // a key as the engine reads it: its module, its name, its kind, a css key of
 // the page reading as a string, and what bounds its value
-export interface Read {
+interface Read {
 	module: string;
 	name: string;
 	kind: 'string' | 'number' | 'enum' | 'secret' | 'url';

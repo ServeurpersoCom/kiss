@@ -169,11 +169,9 @@ export interface Library {
 // what a command or a module of the page reaches of a batch, beyond what the
 // page gives it
 export interface Context extends Scope {
-	role: Role;
 	// the configuration that runs, or the one a source is asked of
 	running: ConfigReader;
 	schema: Schema;
-	modules: readonly Module[];
 	// the configurations a word may name, the running-config, the
 	// startup-config and every save, and the lines that set one, its secrets
 	// as they are: what export offers as a file

@@ -6,7 +6,7 @@ export const [, OPEN, INFERENCE] = FOLDS;
 // how a block of text renders: as markdown, or plain in monospace as written
 export const RENDERS = ['markdown', 'plain'] as const;
 export type Render = (typeof RENDERS)[number];
-export const [MARKDOWN, PLAIN] = RENDERS;
+export const [MARKDOWN] = RENDERS;
 
 // the blocks of text a turn renders
 export const BLOCKS = ['thinking', 'reply'] as const;
