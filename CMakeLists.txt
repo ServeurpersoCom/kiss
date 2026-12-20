@@ -110,10 +110,11 @@ target_link_libraries(conversation_test PRIVATE yyjson)
 add_custom_command(TARGET conversation_test POST_BUILD COMMAND conversation_test)
 
 # protocol_test: the laws of the protocols, a request as it goes and an event
-# as it reads, run once built, a broken law failing the build
+# as it reads, and of a reply as it is asked, run once built, a broken law
+# failing the build
 add_executable(protocol_test server/tests/protocol.cpp server/protocols/chat.cpp server/protocols/messages.cpp
-               server/protocols/responses.cpp server/lib/protocol.cpp server/lib/conversation.cpp
-               server/engine/parse.cpp server/engine/seal.cpp server/engine/text.cpp)
+               server/protocols/responses.cpp server/lib/protocol.cpp server/lib/reply.cpp
+               server/lib/conversation.cpp server/engine/parse.cpp server/engine/seal.cpp server/engine/text.cpp)
 target_include_directories(protocol_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/server)
 target_compile_definitions(protocol_test PRIVATE BODIES="${CMAKE_CURRENT_SOURCE_DIR}/webui/tests/bodies.jsonl")
 target_link_libraries(protocol_test PRIVATE yyjson)
@@ -121,13 +122,14 @@ add_custom_command(TARGET protocol_test POST_BUILD COMMAND protocol_test)
 
 # the laws built on the whole server, each run once built, a broken law
 # failing the build: mcp_test, the client of the MCP servers against a server
-# of the test; agent_test, a turn of the agent against an endpoint and MCP
+# of the test; turn_test, a turn of the agent handed by the test what its host
+# would hand it; agent_test, a turn of the agent against an endpoint and MCP
 # servers of the test; place_test, the place the tools on files act on, the
 # machine of the server and a POSIX shell answering alike; engine_test, the
 # engine, twins of the laws of the page; http_test, the admission of a
 # request, against the server listening on loopback; compaction_test, the
 # compaction of a history, the twins of those of the page
-foreach(test mcp agent place engine http compaction)
+foreach(test mcp turn agent place engine http compaction)
     add_executable(${test}_test server/tests/${test}.cpp)
     target_link_libraries(${test}_test PRIVATE kiss)
     add_custom_command(TARGET ${test}_test POST_BUILD COMMAND ${test}_test)

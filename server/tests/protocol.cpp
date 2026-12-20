@@ -6,11 +6,16 @@
 // the count of the endpoint, an error, and the end; messages and responses
 // write, from one history, the very bytes their twins of the page write,
 // and read their streams into text, thinking, calls, the items they need
-// back, the count and the end
+// back, the count and the end; a reply asked of an endpoint sends its key
+// and the headers of its protocol, gives a delta per event until the last,
+// is asked again while the endpoint answers a status that passes, as many
+// times as it takes, and tells what went wrong: a status that does not pass,
+// a stream cut short, a web page, an endpoint that does not answer
 
 #include "lib/protocol.h"
 
 #include "laws.h"
+#include "lib/reply.h"
 #include "yyjson.h"
 
 #include <cstdio>
@@ -241,6 +246,92 @@ int main() {
                 rc->context && *rc->context == 7 && u && !u->context,
             "the tokens a request holds come as its prompt and what it generated, in every protocol, the cache of "
             "messages counted, none when the prompt goes untold");
+    }
+
+    {
+        endpoint e;
+        e.server.name   = "e";
+        e.server.url    = "http://e/v1";
+        e.server.keyed  = true;
+        e.server.header = "Authorization";
+        e.server.value  = "Bearer k";
+        e.speaks        = &chat;
+        e.retries       = 2;
+        e.pause         = 0.5;
+        api_request ask;
+        ask.model = "m";
+        // what the deltas of a reply wrote
+        std::string text;
+        const auto  delta = [&](const api_delta & d) {
+            text += d.content;
+        };
+        const std::string hello = "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\n";
+        const std::string done  = "data: [DONE]\n\n";
+        const auto        piece = [&](reply_asked & a, const std::string & s) {
+            return reply_piece(a, s.data(), s.size(), delta);
+        };
+        // why a reply ends, none when it does not throw
+        const auto thrown = [](reply_asked & a, const std::string & unanswered) {
+            try {
+                reply_end(a, unanswered);
+            } catch (const api_error & err) {
+                return std::string(err.what()) + (err.fix.empty() ? "" : " -> " + err.fix);
+            }
+            return std::string();
+        };
+
+        reply_asked a = reply_ask(e, ask, {});
+        law(a.headers.count("authorization") == 1 && a.headers.find("Content-Type")->second == JSON_TYPE &&
+                a.body.find("\"model\":\"m\"") != std::string::npos && a.attempt == 1,
+            "a reply asked sends the key of its endpoint and a JSON body");
+
+        law(reply_head(a, 503, "Service Unavailable", TEXT_TYPE) && piece(a, "busy"), "a status that passes is read");
+        const auto again = reply_end(a, "");
+        law(again && again->status == 503 && again->attempt == 1 && again->attempts == 2 && again->pause == 0.5 &&
+                a.attempt == 2 && a.status == 0 && a.refused.empty(),
+            "a status that passes asks the endpoint again after its pause");
+
+        law(reply_head(a, 200, "OK", EVENTS_TYPE) && piece(a, hello.substr(0, 9)) && piece(a, hello.substr(9)) &&
+                text == "hi" && !piece(a, done) && !reply_end(a, ""),
+            "a stream gives a delta per event, however its pieces come, until its last");
+
+        reply_asked spent = reply_ask(e, ask, {});
+        bool        asked = true;
+        for (int attempt = 1; attempt <= e.retries; attempt++) {
+            reply_head(spent, 429, "Too Many Requests", TEXT_TYPE);
+            asked = asked && thrown(spent, "").empty();
+        }
+        reply_head(spent, 429, "Too Many Requests", TEXT_TYPE);
+        piece(spent, "slow down");
+        law(asked && thrown(spent, "") == "http://e/v1 answers 429 slow down",
+            "an endpoint is asked again as many times as it takes, then fails with what it said");
+
+        reply_asked refused = reply_ask(e, ask, {});
+        reply_head(refused, 401, "Unauthorized", JSON_TYPE);
+        piece(refused, "{\"error\":{\"message\":\"bad key\"}}");
+        law(thrown(refused, "") == "http://e/v1 answers 401 bad key -> set endpoints key <name> <key>",
+            "a status that does not pass fails at once, with the command that fixes it");
+
+        reply_asked cut = reply_ask(e, ask, {});
+        reply_head(cut, 200, "OK", EVENTS_TYPE);
+        piece(cut, hello);
+        law(thrown(cut, "") == "the stream ended before [DONE]", "a stream that ends before its last event fails");
+
+        reply_asked web = reply_ask(e, ask, {});
+        law(!reply_head(web, 200, "OK", "text/html; charset=utf-8") &&
+                thrown(web, "") == "http://e/v1 answers a web page, not an LLM -> set endpoints url <name> <url>",
+            "a web page is not read, and is no LLM");
+
+        reply_asked silent = reply_ask(e, ask, {});
+        law(thrown(silent, "Connection refused") ==
+                "http://e/v1 does not answer: Connection refused -> set endpoints url <name> <url>",
+            "an endpoint that does not answer fails with why");
+
+        reply_asked broken = reply_ask(e, ask, {});
+        reply_head(broken, 200, "OK", EVENTS_TYPE);
+        law(!piece(broken, "data: {not json\n\n" + hello) && text == "hihi" &&
+                thrown(broken, "") == "http://e/v1 sent an event that does not read: {not json",
+            "an event that does not read ends the reply, no event after it read");
     }
 
     return laws_told();

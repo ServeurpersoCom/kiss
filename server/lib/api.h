@@ -1,11 +1,13 @@
 #pragma once
 // api.h: the client of every endpoint, the twin of api.ts of the page: the
-// model list, and a request streamed in the protocol the endpoint speaks
+// model list, and the request of a reply sent in the protocol the endpoint
+// speaks
 
 #include "engine/engine.h"
 #include "httplib.h"
 #include "lib/protocol.h"
 #include "lib/remote.h"
+#include "lib/reply.h"
 
 #include <atomic>
 #include <functional>
@@ -14,18 +16,6 @@
 #include <string>
 #include <utility>
 #include <vector>
-
-// what a turn, a request or a call the user stopped says
-constexpr const char * TURN_STOPPED = "Stopped";
-
-// an endpoint: a remote server, the protocol it speaks, the times a reply is
-// asked again and the seconds between two of them
-struct endpoint {
-    remote           server;
-    const protocol * speaks  = nullptr;
-    int              retries = 0;
-    double           pause   = 0;
-};
 
 // every endpoint the configuration names, sorted by name
 std::vector<endpoint> api_endpoints(const engine_reader & config);
@@ -59,18 +49,6 @@ std::shared_ptr<httplib::Client> api_client(const remote & r, api_stop & stop, s
 // the headers of an item, then its key
 httplib::Headers remote_headers(const remote & r);
 
-// the events of a stream as its pieces come, its lines ending in LF, CR LF or
-// CR alike: the data lines of each, joined by LF, handed to event once a
-// blank line ends it
-struct api_events {
-    std::string              line;
-    std::vector<std::string> data;
-    bool                     cr = false;
-
-    // false once event answers false, the stream read far enough
-    bool feed(const char * piece, size_t n, const std::function<bool(const std::string &)> & event);
-};
-
 // the ids of the models an endpoint serves; throws why it lists none
 std::vector<std::string> api_models(const endpoint & e, api_stop & stop);
 
@@ -84,11 +62,15 @@ std::pair<endpoint, std::string> api_pick(const std::vector<endpoint> & all,
                                           const std::string &           chosen,
                                           api_stop &                    stop);
 
-// a request streamed, one delta per event, asked again while the endpoint
-// answers a status that passes, as many times as it takes, retrying told the
-// status, the attempt and how many the endpoint takes; throws what goes wrong
-void api_chat(const endpoint &                               e,
-              const api_request &                            r,
-              api_stop &                                     stop,
-              const std::function<void(const api_delta &)> & delta,
-              const std::function<void(int, int, int)> &     retrying);
+// a request of a reply sent, a POST of its body with its headers to the path
+// of the protocol of the endpoint: head takes the status of the answer, what
+// that status says and the type of its body, piece each piece of its body,
+// either ending the request once it answers false; why no answer came, as
+// reply_end takes it; throws what keeps the request from going out
+std::string api_post(const reply_asked &                                                        asked,
+                     api_stop &                                                                 stop,
+                     const std::function<bool(int, const std::string &, const std::string &)> & head,
+                     const std::function<bool(const char *, size_t)> &                          piece);
+
+// the seconds given pass, or fewer once the stop is set
+void api_pause(api_stop & stop, double seconds);

@@ -13,6 +13,11 @@
 #include <utility>
 #include <vector>
 
+// the content types KiSS reads and answers
+constexpr const char * JSON_TYPE   = "application/json";
+constexpr const char * TEXT_TYPE   = "text/plain";
+constexpr const char * EVENTS_TYPE = "text/event-stream";
+
 // between the endpoint and its model in the item of a model: e/m
 constexpr const char * MODEL_SEPARATOR = "/";
 

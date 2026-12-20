@@ -154,13 +154,18 @@ server/lib/conversation.cpp|h
 server/lib/library.cpp|h   the conversations of the server, a file each in conversations/, and
                            what each follower is to apply
 server/lib/sync.cpp|h      the Conversations API: the stream of events and the actions of a page
-server/lib/agent.cpp|h     the agent: a turn per conversation, on its own thread
+server/lib/agent.cpp|h     the agent: the host of the turn of each conversation, on its own
+                           thread, doing the one thing the turn awaits
+server/lib/turn.cpp|h      one turn of the agent as it goes, a machine that starts no thread,
+                           reaches no socket and reads no clock
 server/lib/pulse.cpp|h     the clock of a turn, the twin of pulse.ts of the page
 server/lib/compaction.cpp|h
                            the compaction of a history, which the page runs too
 server/lib/protocol.cpp|h  how an endpoint speaks: a request as a protocol writes it, an event
                            of a stream as it reads it, which the page runs too
-server/lib/api.cpp|h       the client of the endpoints: the model list, a reply streamed
+server/lib/reply.cpp|h     a reply of an endpoint as it is asked: its stream read, its attempts
+server/lib/api.cpp|h       the client of the endpoints: the model list, the request of a reply
+                           sent
 server/lib/mcp.cpp|h       the client of the MCP servers the agent calls
 server/lib/remote.cpp|h    a server an item names: its url, key and headers, and their rules
 server/protocols/          one file per protocol an endpoint speaks: chat, messages, responses,

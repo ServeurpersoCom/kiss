@@ -1,222 +1,52 @@
-// agent.cpp: the agent of the server: a turn per conversation, each on its own
-// thread, writing its answer into the library as it streams
+// agent.cpp: the agent of the server, the host of the turn of each
+// conversation: one thread per turn does the one thing the turn awaits, a
+// round prepared, a request sent, a pause, a tool run, the wait for the user,
+// and hands back what came of it; what a page sends reaches the turn the same
+// way
 
 #include "lib/agent.h"
 
 #include "engine/keychain.h"
-#include "engine/parse.h"
 #include "engine/schema.h"
-#include "engine/seal.h"
 #include "lib/api.h"
 #include "lib/compaction.h"
 #include "lib/json.h"
-#include "lib/library.h"
 #include "lib/log.h"
 #include "lib/mcp.h"
-#include "lib/output.h"
-#include "lib/prompts.h"
 #include "lib/pulse.h"
 #include "lib/quit.h"
 #include "lib/tools.h"
+#include "lib/turn.h"
 
-#include <algorithm>
 #include <condition_variable>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <set>
 
-// the stop of the turn of each conversation
-static std::mutex                                       g_mutex;
-static std::map<std::string, std::shared_ptr<api_stop>> g_turns;
-
-// the kinds of question a turn waits on: a call to grant, a form to fill, the
-// lines of a call the attached pages run
-static const char * const ASK_CALL = "call";
-static const char * const ASK_FORM = "form";
-static const char * const ASK_RUN  = "run";
-
-// a question a turn waits on, its number, and the answer that settles it: a
-// verdict, the response to the form as JSON, or what a page answers as JSON,
-// {"output":...,"ok":...}
-struct question_t {
-    std::mutex              mutex;
-    std::condition_variable settled;
-    std::string             kind;
-    uint64_t                number = 0;
-    std::string             verdict;
+// what a turn met: the servers that failed, as they were named, and the
+// names prefixed or left out, as logged
+struct met_t {
+    std::set<std::string> down;
+    std::set<std::string> renamed;
 };
 
-// the number of the last question asked, so every question of this server
-// has its own and an answer names the one it settles
-static uint64_t g_asked = 0;
+// a turn as it runs: the turn itself, what stops the work done for it, and
+// what its rounds met
+struct running_t {
+    turn     t;
+    api_stop stop;
+    met_t    met;
+};
 
-// the pages attached to this server, which run the config tool of the pages
-static size_t g_pages = 0;
+// the turn of each conversation
+static std::mutex                                        g_mutex;
+static std::map<std::string, std::shared_ptr<running_t>> g_turns;
 
-// the question each turn waits on, by conversation
-static std::map<std::string, std::shared_ptr<question_t>> g_questions;
-
-// the text the user typed in a form of an MCP server, sealed out of every
-// outcome as the keychain seals its secrets
-static words_t g_typed;
-
-// a question settled, the first answer winning, empty when a stop wakes it
-static void answered(const std::shared_ptr<question_t> & q, const std::string & verdict) {
-    std::lock_guard<std::mutex> lock(q->mutex);
-    if (q->verdict.empty()) {
-        q->verdict = verdict;
-    }
-    q->settled.notify_all();
-}
-
-// the question a conversation asks settled, if one stands: woken once its
-// turn stops
-static void settle_question(const std::string & id, const std::string & verdict) {
-    std::shared_ptr<question_t> q;
-    {
-        std::lock_guard<std::mutex> lock(g_mutex);
-        const auto                  it = g_questions.find(id);
-        if (it == g_questions.end()) {
-            return;
-        }
-        q = it->second;
-    }
-    answered(q, verdict);
-}
-
-// why the question of that kind and number does not stand in a conversation,
-// empty when it does, q then the question itself
-static std::string standing(const std::string &           id,
-                            const std::string &           kind,
-                            uint64_t                      number,
-                            std::shared_ptr<question_t> & q) {
-    std::lock_guard<std::mutex> lock(g_mutex);
-    const auto                  it = g_questions.find(id);
-    if (it == g_questions.end()) {
-        return "nothing is asked in this conversation";
-    }
-    if (it->second->number != number) {
-        return "question " + std::to_string(number) + " is not the one asked";
-    }
-    const std::string & k = it->second->kind;
-    if (k != kind) {
-        return k == ASK_CALL ? "the question awaits a verdict" :
-               k == ASK_FORM ? "the question awaits a response" :
-                               "the question awaits an output";
-    }
-    q = it->second;
-    return "";
-}
-
-// the question of the kind and number settled, when it stands: the very
-// question found standing, so an answer never settles one asked after it
-static std::string settle_standing(const std::string & id,
-                                   const std::string & kind,
-                                   uint64_t            number,
-                                   const std::string & answer) {
-    std::shared_ptr<question_t> q;
-    const std::string           why = standing(id, kind, number, q);
-    if (why.empty()) {
-        answered(q, answer);
-    }
-    return why;
-}
-
-// what a page answers a run, as JSON
-static std::string ran(const std::string & output, bool ok) {
-    const json_mut   made = json_new();
-    yyjson_mut_val * out  = yyjson_mut_obj(made.get());
-    yyjson_mut_doc_set_root(made.get(), out);
-    json_put(made.get(), out, "output", output);
-    yyjson_mut_obj_add_bool(made.get(), out, "ok", ok);
-    return json_write(made);
-}
-
-// what a run answers once no page is attached
-static std::string gone() {
-    return ran("No page is attached", false);
-}
-
-std::string agent_grant(const std::string & id, uint64_t question, const std::string & verdict) {
-    return settle_standing(id, ASK_CALL, question, verdict);
-}
-
-std::string agent_fill(const std::string & id, uint64_t question, const std::string & response) {
-    return settle_standing(id, ASK_FORM, question, response);
-}
-
-std::string agent_ran(const std::string & id, uint64_t question, const std::string & output, bool ok) {
-    return settle_standing(id, ASK_RUN, question, ran(output, ok));
-}
-
-void agent_attach() {
-    size_t pages = 0;
-    {
-        std::lock_guard<std::mutex> lock(g_mutex);
-        pages = ++g_pages;
-    }
-    log_info("Agent", "A page attaches, %zu attached", pages);
-}
-
-void agent_detach() {
-    // the runs asked of the pages once the last leaves, the questions
-    // themselves, so none asked after them is settled in their place
-    std::vector<std::shared_ptr<question_t>> left;
-    size_t                                   pages = 0;
-    {
-        std::lock_guard<std::mutex> lock(g_mutex);
-        pages = --g_pages;
-        for (const auto & q : g_questions) {
-            if (!pages && q.second->kind == ASK_RUN) {
-                left.push_back(q.second);
-            }
-        }
-    }
-    log_info("Agent", "A page detaches, %zu attached", pages);
-    for (const std::shared_ptr<question_t> & q : left) {
-        answered(q, gone());
-    }
-}
-
-// whether a page is attached
-static bool attached() {
-    std::lock_guard<std::mutex> lock(g_mutex);
-    return g_pages > 0;
-}
-
-bool agent_busy(const std::string & id) {
-    std::lock_guard<std::mutex> lock(g_mutex);
-    return g_turns.count(id) > 0;
-}
-
-void agent_stop(const std::string & id) {
-    std::shared_ptr<api_stop> stop;
-    {
-        std::lock_guard<std::mutex> lock(g_mutex);
-        const auto                  it = g_turns.find(id);
-        if (it != g_turns.end()) {
-            stop = it->second;
-        }
-    }
-    if (stop) {
-        stop->stop();
-        settle_question(id, "");
-    }
-}
-
-void agent_quit() {
-    std::vector<std::string> ids;
-    {
-        std::lock_guard<std::mutex> lock(g_mutex);
-        for (const auto & t : g_turns) {
-            ids.push_back(t.first);
-        }
-    }
-    for (const std::string & id : ids) {
-        agent_stop(id);
-    }
-}
+// the lock every call of a turn is made under, one at a time, and what tells
+// the thread of a turn that waits for the user that its turn moved
+static std::mutex              g_core;
+static std::condition_variable g_moved;
 
 // what one round reads of the running configuration, as it stands when the
 // round starts: the endpoints, the model chosen, the system prompt, the
@@ -245,13 +75,6 @@ struct setup_t {
 static std::string signature(const remote & r) {
     return r.name + "\n" + r.url + "\n" + r.headers + "\n" + r.value;
 }
-
-// what a turn met: the servers that failed, as they were named, and the
-// names prefixed or left out, as logged
-struct met_t {
-    std::set<std::string> down;
-    std::set<std::string> renamed;
-};
 
 static setup_t setup(api_stop & stop, met_t & met) {
     setup_t               s;
@@ -288,7 +111,7 @@ static setup_t setup(api_stop & stop, met_t & met) {
                 s.tools.push_back(std::move(t));
             }
         }
-        s.pages = attached() && config.get("tools use", AGENT_CLIENT_TOOL).value_or(USE_OFF) != USE_OFF;
+        s.pages = turn_attached() > 0 && config.get("tools use", AGENT_CLIENT_TOOL).value_or(USE_OFF) != USE_OFF;
     });
     words_t named;
     for (const remote & r : servers) {
@@ -342,25 +165,154 @@ static setup_t setup(api_stop & stop, met_t & met) {
     return s;
 }
 
-// a turn as it runs: its conversation, the reply it writes, none for a line
-// that runs alone, what stops it, its pulse, and what it met
-struct turn_t {
-    std::string id;
-    std::string entry;
-    api_stop &  stop;
-    pulse       p;
-    met_t       met;
-};
-
-// the turn of a conversation taken, none while one runs
-static std::shared_ptr<api_stop> take(const std::string & id) {
-    const auto                  stop = std::make_shared<api_stop>();
-    std::lock_guard<std::mutex> lock(g_mutex);
-    if (g_turns.count(id)) {
-        return nullptr;
+// one round as the turn reads it, the endpoint and the model picked, what the
+// endpoint lists of the model when its protocol reads it; throws what keeps
+// the round from being prepared
+static turn_round prepare(running_t & r) {
+    const setup_t     s    = setup(r.stop, r.met);
+    const auto        pick = api_pick(s.endpoints, s.chosen, r.stop);
+    const std::string item = pick.first.server.name + MODEL_SEPARATOR + pick.second;
+    turn_round        made;
+    made.e                = pick.first;
+    made.model            = pick.second;
+    made.system           = s.system;
+    made.tools            = s.tools;
+    made.pages            = s.pages;
+    made.served           = s.served;
+    const auto parameters = s.parameters.find(item);
+    if (parameters != s.parameters.end()) {
+        made.parameters = parameters->second;
     }
-    g_turns[id] = stop;
-    return stop;
+    const auto trigger = s.triggers.find(item);
+    if (trigger != s.triggers.end()) {
+        made.trigger = trigger->second;
+    }
+    const auto preserve = s.preserves.find(item);
+    if (preserve != s.preserves.end()) {
+        made.preserve = preserve->second;
+    }
+    if (made.e.speaks->described) {
+        made.info = api_describe(made.e, made.model, r.stop);
+    }
+    return made;
+}
+
+// what the host did for the turn is over: a turn stopped meanwhile takes the
+// stop, else what came of it, as fed tells the turn
+static void hand(running_t & r, const std::function<void(double now)> & fed) {
+    {
+        std::lock_guard<std::mutex> lock(g_core);
+        if (r.stop.stopped) {
+            turn_stopped(r.t, pulse_now());
+        } else {
+            fed(pulse_now());
+        }
+    }
+    g_moved.notify_all();
+}
+
+// what the host could not do for the turn
+static void fail(running_t & r, uint64_t n, const std::exception & e) {
+    const std::string why = turn_explain(e);
+    hand(r, [&](double now) { turn_failed(r.t, n, now, why); });
+}
+
+// the round the turn awaits, prepared
+static void preparing(running_t & r, uint64_t n) {
+    try {
+        const turn_round made = prepare(r);
+        hand(r, [&](double now) { turn_prepared(r.t, n, now, made); });
+    } catch (const std::exception & e) {
+        fail(r, n, e);
+    }
+}
+
+// the request of the reply the turn awaits, sent, its answer handed as it
+// comes
+static void sending(running_t & r, uint64_t n) {
+    turn &      t = r.t;
+    reply_asked asked;
+    {
+        std::lock_guard<std::mutex> lock(g_core);
+        asked = t.reply;
+    }
+    try {
+        const std::string unanswered = api_post(
+            asked, r.stop,
+            [&](int status, const std::string & said, const std::string & type) {
+                std::lock_guard<std::mutex> lock(g_core);
+                return turn_head(t, n, status, said, type);
+            },
+            [&](const char * piece, size_t size) {
+                std::lock_guard<std::mutex> lock(g_core);
+                return turn_piece(t, n, pulse_now(), piece, size);
+            });
+        hand(r, [&](double now) { turn_ended(t, n, now, unanswered); });
+    } catch (const std::exception & e) {
+        fail(r, n, e);
+    }
+}
+
+// the pause the turn awaits, waited
+static void pausing(running_t & r, uint64_t n) {
+    double seconds = 0;
+    {
+        std::lock_guard<std::mutex> lock(g_core);
+        seconds = r.t.pause;
+    }
+    api_pause(r.stop, seconds);
+    hand(r, [&](double now) { turn_woken(r.t, n, now); });
+}
+
+// the tool the turn awaits, run: its output handed as it comes, then what it
+// answers; a tool of an MCP server gets what the user answers each time it
+// asks them
+static void running(running_t & r, uint64_t n) {
+    turn &      t = r.t;
+    turn_tool   x;
+    std::string id;
+    {
+        std::lock_guard<std::mutex> lock(g_core);
+        x  = t.tool;
+        id = t.id;
+    }
+    const tool_partial partial = [&](const std::string & text) {
+        std::lock_guard<std::mutex> lock(g_core);
+        turn_partial(t, n, text);
+    };
+    if (x.server) {
+        const mcp_answer answer = [&](const std::string & input) {
+            std::unique_lock<std::mutex> lock(g_core);
+            turn_asks(t, n, pulse_now(), input);
+            g_moved.wait(lock, [&] { return t.state != TURN_FILLING || t.awaited != n; });
+            if (t.awaited != n) {
+                throw api_error(TURN_STOPPED);
+            }
+            return t.response;
+        };
+        // a server that does not answer answers its error
+        mcp_outcome out;
+        try {
+            out = mcp_call(*x.server, x.bare, x.args.empty() ? JSON_OBJECT : x.args, r.stop, answer, partial);
+        } catch (const std::exception & e) {
+            out.text = e.what();
+        }
+        hand(r, [&](double now) { turn_served(t, n, now, out); });
+        return;
+    }
+    const tool_tick tick = [&r] {
+        return !r.stop.stopped;
+    };
+    const json_doc doc  = json_read(x.args);
+    yyjson_val *   args = x.args.empty() || !doc ? nullptr : yyjson_doc_get_root(doc.get());
+    try {
+        // the config tool of this server runs its batch in the conversation
+        const tool_outcome out = x.own->suffix == TOOL_CONFIG ? tools_config(args, x.typed, id, tick) :
+                                                                x.own->run(args, x.typed, tick, partial);
+        hand(r, [&](double now) { turn_ran(t, n, now, out); });
+    } catch (const std::exception & e) {
+        fail(r, n, e);
+    }
 }
 
 // the turn of a conversation given back
@@ -369,730 +321,176 @@ static void leave(const std::string & id) {
     g_turns.erase(id);
 }
 
-// the pulse of a turn as every page following its conversation shows it
-static void beat(const turn_t & self) {
-    library_turn(self.id, pulse_json(self.p));
-}
-
-// the reply as the library holds it; a reply gone, its conversation erased,
-// stops the turn
-static conversation_entry reply_of(const turn_t & self) {
-    std::optional<conversation_entry> out;
-    library_each([&](const conversation & c) {
-        if (c.id == self.id) {
-            for (const conversation_entry & e : c.entries) {
-                if (e.id == self.entry) {
-                    out = e;
-                }
-            }
-        }
-    });
-    if (!out) {
-        self.stop.stop();
-        throw api_error(TURN_STOPPED);
-    }
-    return *out;
-}
-
-// the reply grows; a reply gone, its conversation erased, stops the turn
-static void grow(turn_t & self, const std::function<void(conversation_entry &)> & change) {
-    if (!library_grow(self.id, self.entry, change)) {
-        self.stop.stop();
-        throw api_error(TURN_STOPPED);
-    }
-}
-
-// a write of a conversation that failed, told in the log, the turn going on
-// with the conversation as the library holds it
-static void logged(const std::string & id, const std::string & why) {
-    if (!why.empty()) {
-        log_error("Agent", "%s is not written: %s", conversation_shown(id).c_str(), why.c_str());
-    }
-}
-
-// what the user answers a question of a turn, the question made its number
-// and shown to every page following the conversation while it stands, the
-// time it stands taken out of the pulse
-static std::string ask(turn_t & self, yyjson_mut_doc * made, const std::string & kind) {
-    const double asked = pulse_now();
-    const auto   q     = std::make_shared<question_t>();
-    q->kind            = kind;
-    {
-        // a run asked once no page is attached answers at once
-        std::lock_guard<std::mutex> lock(g_mutex);
-        q->number            = ++g_asked;
-        g_questions[self.id] = q;
-        if (kind == ASK_RUN && !g_pages) {
-            q->verdict = gone();
-        }
-    }
-    yyjson_mut_obj_add_uint(made, yyjson_mut_doc_get_root(made), "question", q->number);
-    const std::string question = json_write(made);
-    library_asking(self.id, question);
-    std::string verdict;
-    {
-        std::unique_lock<std::mutex> lock(q->mutex);
-        q->settled.wait(lock, [&] { return !q->verdict.empty() || self.stop.stopped; });
-        verdict = q->verdict;
-    }
-    {
-        std::lock_guard<std::mutex> lock(g_mutex);
-        g_questions.erase(self.id);
-    }
-    library_asking(self.id, "");
-    pulse_held(self.p, pulse_now() - asked);
-    beat(self);
-    if (self.stop.stopped) {
-        throw api_error(TURN_STOPPED);
-    }
-    return verdict;
-}
-
-// the response of the user to a form a tool asks them to fill, an MCP input
-// request, shown under the name of the server that asks
-static std::string fill(turn_t & self, const std::string & server, const std::string & input) {
-    const json_doc   in   = json_read(input);
-    const json_mut   made = json_new();
-    yyjson_mut_val * q    = yyjson_mut_obj(made.get());
-    yyjson_mut_doc_set_root(made.get(), q);
-    yyjson_mut_obj_add_str(made.get(), q, "kind", ASK_FORM);
-    json_put(made.get(), q, "server", server);
-    yyjson_mut_obj_add_val(made.get(), q, "input", yyjson_val_mut_copy(made.get(), yyjson_doc_get_root(in.get())));
-    log_info("Agent", "%s asks the user to fill a form of %s", conversation_shown(self.id).c_str(), server.c_str());
-    return ask(self, made.get(), ASK_FORM);
-}
-
-// what a tool of this server answers, run again with what the user answers
-// each time it asks them to fill a form, until it asks nothing more; one they
-// cancel answers nothing; throws once stopped
-static tool_outcome run_own(turn_t & self, const tool & t, yyjson_val * args, const tool_partial & partial) {
-    const tool_tick tick = [&self] {
-        return !self.stop.stopped;
-    };
-    engine_typed typed;
-    // the config tool of this server runs its batch in the conversation
-    const auto   go = [&] {
-        return t.suffix == TOOL_CONFIG ? tools_config(args, typed, self.id, tick) : t.run(args, typed, tick, partial);
-    };
-    tool_outcome out = go();
-    while (!out.asks.empty() && !self.stop.stopped) {
-        const json_mut   made  = json_new();
-        yyjson_mut_val * input = yyjson_mut_obj(made.get());
-        yyjson_mut_doc_set_root(made.get(), input);
-        tools_form(made.get(), input, out);
-        const std::string form     = json_write(made);
-        const std::string response = fill(self, engine_get("server hostname").value_or(""), form);
-        const json_doc    answered = json_read(response);
-        if (!tools_typed(yyjson_doc_get_root(answered.get()), typed)) {
-            return { false, "The user answered nothing" };
-        }
-        out = go();
-    }
-    if (self.stop.stopped) {
-        throw api_error(TURN_STOPPED);
-    }
-    return out;
-}
-
-// the config tool of the attached pages, as the agent of this server sees it
-static tool client_tool() {
-    tool t;
-    t.suffix      = AGENT_CLIENT_TOOL;
-    t.description = prompts_page_description({
-        { "page", "every KiSS page attached to this server" }
-    });
-    t.input       = prompts_page_input();
-    return t;
-}
-
-// what the attached pages answer the lines of a call each runs on its own
-// configuration, the call shown to every page following the conversation,
-// the first answer winning; once no page is attached it answers so; throws
-// once stopped
-static tool_outcome run_client(turn_t & self, yyjson_val * args) {
-    yyjson_val *     lines = yyjson_obj_get(args, "lines");
-    const json_mut   made  = json_new();
-    yyjson_mut_val * q     = yyjson_mut_obj(made.get());
-    yyjson_mut_doc_set_root(made.get(), q);
-    yyjson_mut_obj_add_str(made.get(), q, "kind", ASK_RUN);
-    json_put(made.get(), q, "lines", json_text(lines));
-    log_info("Agent", "%s asks the pages to run a call", conversation_shown(self.id).c_str());
-    const std::string answer = ask(self, made.get(), ASK_RUN);
-    const json_doc    doc    = json_read(answer);
-    yyjson_val *      root   = yyjson_doc_get_root(doc.get());
-    yyjson_val *      output = yyjson_obj_get(root, "output");
-    return { yyjson_get_bool(yyjson_obj_get(root, "ok")), json_text(output) };
-}
-
-// a call runs and its outcome enters it: a call reaches a tool not off as the
-// configuration stands when it goes, with arguments it reads as an object; a
-// tool in consent asks the user, the turn waiting for a page to answer: once,
-// always, which turns the tool on, or refuse; a tool that asks the user to
-// fill a form, a secret to type or a url to let, gets their response the
-// same way; whether its batch asks the conversation to compact
-static bool call(turn_t & self, size_t r, size_t c, const std::vector<mcp_tool> & served) {
-    const conversation_call called = reply_of(self).rounds[r].calls[c];
-    std::optional<tool>     found;
-    bool                    paged = false;
-    std::optional<remote>   server;
-    // the name its MCP server knows the tool by, the model calling it as served
-    std::string             bare;
-    // the item of tools that sets the tool, and its use
-    std::string             item;
-    std::string             use;
-    const bool              pages = attached();
-    engine_with([&](const engine_reader & config) {
-        for (tool & t : tools_list(config)) {
-            const std::string u = config.get("tools use", t.suffix).value_or(USE_OFF);
-            if (t.suffix == called.name && u != USE_OFF) {
-                item  = t.suffix;
-                found = std::move(t);
-                use   = u;
-            }
-        }
-        const std::string paging = config.get("tools use", AGENT_CLIENT_TOOL).value_or(USE_OFF);
-        if (!found && pages && called.name == AGENT_CLIENT_TOOL && paging != USE_OFF) {
-            paged = true;
-            item  = AGENT_CLIENT_TOOL;
-            use   = paging;
-        }
-        for (const mcp_tool & t : served) {
-            const std::string u = config.get("tools use", t.item).value_or(USE_OFF);
-            if (!found && !paged && !server && t.served == called.name && u != USE_OFF &&
-                config.get("mcp url", t.server)) {
-                server = remote_of(config, "mcp", t.server, BEARER);
-                item   = t.item;
-                use    = u;
-                bare   = t.name;
-            }
-        }
-    });
-    const auto settle = [&](const std::string & args, const std::string & result, bool ok,
-                            const std::vector<conversation_image> & images) {
-        grow(self, [&](conversation_entry & e) {
-            conversation_call & x = e.rounds[r].calls[c];
-            x.args                = args;
-            x.result              = result;
-            x.ok                  = ok;
-            x.images              = images;
-        });
-    };
-    const json_doc doc   = json_read(called.args);
-    yyjson_val *   args  = called.args.empty() ? nullptr : doc ? yyjson_doc_get_root(doc.get()) : nullptr;
-    const bool     known = found || paged || server;
-    if (!known || (!called.args.empty() && !yyjson_is_obj(args))) {
-        settle(JSON_OBJECT, known ? "The arguments are not a JSON object" : "Unknown tool \"" + called.name + "\"",
-               false, {});
-        return false;
-    }
-    if (use != USE_ON) {
-        const json_mut   made = json_new();
-        yyjson_mut_val * q    = yyjson_mut_obj(made.get());
-        yyjson_mut_doc_set_root(made.get(), q);
-        yyjson_mut_obj_add_str(made.get(), q, "kind", ASK_CALL);
-        json_put(made.get(), q, "tool", called.name);
-        json_put(made.get(), q, "args", called.args);
-        log_info("Agent", "%s asks the user for %s", conversation_shown(self.id).c_str(), called.name.c_str());
-        const std::string verdict = ask(self, made.get(), ASK_CALL);
-        log_info("Agent", "%s %s: %s", conversation_shown(self.id).c_str(), called.name.c_str(), verdict.c_str());
-        // a tool turned off while the question stood is refused, whatever the
-        // answer
-        bool off = false;
-        engine_with(
-            [&](const engine_reader & config) { off = config.get("tools use", item).value_or(USE_OFF) == USE_OFF; });
-        if (verdict == VERDICT_REFUSE || off) {
-            settle(called.args, "The user refused the call", false, {});
-            return false;
-        }
-        if (verdict == VERDICT_ALWAYS) {
-            engine_run("set tools use " + quote(item) + " " + USE_ON, ENGINE_ADMIN);
-        }
-    }
-    const std::string refused = found ? tools_check(*found, args) : paged ? tools_check(client_tool(), args) : "";
-    if (!refused.empty()) {
-        settle(called.args, refused, false, {});
-        return false;
-    }
-    grow(self, [&](conversation_entry & e) { e.rounds[r].calls[c].sent = true; });
-    // the call written as sent before it runs, or it does not run
-    const std::string unkept = library_keep(self.id, keychain_known());
-    if (!unkept.empty()) {
-        logged(self.id, unkept);
-        settle(called.args, "The conversation is not written: " + unkept, false, {});
-        return false;
-    }
-    log_info("Agent", "%s calls %s", conversation_shown(self.id).c_str(), called.name.c_str());
-    // the output of the call as it comes, in the call while it runs, so every
-    // page following the conversation shows it; what the call answers takes
-    // its place
-    const tool_partial partial = [&](const std::string & text) {
-        library_grow(self.id, self.entry, [&](conversation_entry & e) { e.rounds[r].calls[c].result += text; });
-    };
-    if (server) {
-        // every text the user types in a form of the server is sealed from
-        // then on
-        const auto answer = [&](const std::string & input) {
-            const std::string           response = fill(self, server->name, input);
-            const json_doc              answered = json_read(response);
-            size_t                      i, n;
-            yyjson_val *                key;
-            yyjson_val *                value;
-            std::lock_guard<std::mutex> lock(g_mutex);
-            yyjson_obj_foreach(yyjson_obj_get(yyjson_doc_get_root(answered.get()), "content"), i, n, key, value) {
-                if (yyjson_is_str(value) && yyjson_get_len(value)) {
-                    g_typed.push_back(yyjson_get_str(value));
-                }
-            }
-            return response;
-        };
-        size_t output = 0, shown = 0;
-        engine_with([&](const engine_reader & config) {
-            output = (size_t) std::stoull(*config.get("tools max-output"));
-            shown  = (size_t) std::stoull(*config.get("tools max-shown"));
-        });
-        mcp_outcome out;
-        try {
-            // whole lines, as many as the call shows, a text the user typed in
-            // a form of the server sealed as it comes too
-            output_lines       live(shown);
-            const tool_partial sealed = [&](const std::string & text) {
-                const std::string lines = live.add(text);
-                if (lines.empty()) {
-                    return;
-                }
-                words_t typed;
-                {
-                    std::lock_guard<std::mutex> lock(g_mutex);
-                    typed = g_typed;
-                }
-                partial(seal_text(lines, typed));
-            };
-            out = mcp_call(*server, bare, called.args.empty() ? JSON_OBJECT : called.args, self.stop, answer, sealed);
-        } catch (const std::exception & e) {
-            if (self.stop.stopped) {
-                throw;
-            }
-            out.text = e.what();
-        }
-        words_t typed;
+// the thread of a turn: the one thing the turn awaits, done, until it awaits
+// nothing; a turn that awaits the user waits here until what a page sends
+// moves it
+static void drive(const std::shared_ptr<running_t> & r) {
+    turn & t = r->t;
+    for (;;) {
+        uint64_t   n = 0;
+        turn_state state;
         {
-            std::lock_guard<std::mutex> lock(g_mutex);
-            typed = g_typed;
-        }
-        // the model reads what the server answers within the budget of a call
-        settle(called.args, seal_text(output_bounded(out.text, output), typed), out.ok, out.images);
-        return false;
-    }
-    if (paged) {
-        const tool_outcome out = run_client(self, args);
-        settle(called.args, out.text, out.ok, {});
-        return false;
-    }
-    const tool_outcome              out = run_own(self, *found, args, partial);
-    std::vector<conversation_image> images;
-    if (!out.image.empty()) {
-        images.push_back({ out.mime, out.image });
-    }
-    settle(called.args, out.text, out.ok, images);
-    return out.compact;
-}
-
-// what went wrong, with the command that fixes it when the endpoint is the
-// cause, its first letter capital unless it opens on a URL
-static std::string explain(const std::exception & e, const api_stop & stop) {
-    if (stop.stopped) {
-        return TURN_STOPPED;
-    }
-    const api_error * a = dynamic_cast<const api_error *>(&e);
-    const std::string s = std::string(e.what()) + (a && !a->fix.empty() ? " -> " + a->fix : "");
-    return starts_with(s, "http") ? s : capital(s);
-}
-
-// the endpoint asked again, the clock running since it first failed
-static void retried(turn_t & self, const endpoint & e, int status, int attempt, int attempts) {
-    log_info("Agent", "%s %s answers %d, attempt %d/%d", conversation_shown(self.id).c_str(), e.server.name.c_str(),
-             status, attempt, attempts);
-    pulse_retry(self.p, e.server.name, status, attempt, attempts, pulse_now());
-    beat(self);
-}
-
-// the summary the steps a request folds go into, streamed into a round of the
-// reply that keeps the steps it does not fold; it runs no call, and one that
-// writes no summary, or that the output limit cuts, fails the turn
-static void summarize(turn_t & self, const endpoint & e, const api_request & req, int kept) {
-    log_info("Agent", "%s compacting, %d steps kept", conversation_shown(self.id).c_str(), kept);
-    pulse_mark(self.p, PHASE_COMPACTING, e.server.name, pulse_now());
-    beat(self);
-    size_t at = 0;
-    grow(self, [&](conversation_entry & x) {
-        conversation_round r;
-        r.kept    = kept;
-        r.folding = true;
-        x.rounds.push_back(r);
-        at = x.rounds.size() - 1;
-    });
-    std::optional<double> usage;
-    bool                  cut = false;
-    api_chat(
-        e, req, self.stop,
-        [&](const api_delta & d) {
-            const double now = pulse_now();
-            if (d.usage) {
-                usage = d.usage;
+            std::unique_lock<std::mutex> lock(g_core);
+            n     = t.awaited;
+            state = t.state;
+            if (state == TURN_GRANTING || state == TURN_FILLING || state == TURN_PAGING) {
+                g_moved.wait(lock, [&] { return t.awaited != n; });
+                continue;
             }
-            cut = cut || d.cut;
-            pulse_chunk(self.p, !d.content.empty() || !d.reasoning.empty(), now);
-            if (d.content.empty() && d.reasoning.empty()) {
+        }
+        switch (state) {
+            case TURN_PREPARING:
+                preparing(*r, n);
+                break;
+            case TURN_STREAMING:
+                sending(*r, n);
+                break;
+            case TURN_PAUSING:
+                pausing(*r, n);
+                break;
+            case TURN_RUNNING:
+                running(*r, n);
+                break;
+            default:
+                leave(t.id);
                 return;
-            }
-            pulse_mark(self.p, PHASE_COMPACTING, e.server.name, now);
-            grow(self, [&](conversation_entry & x) {
-                x.rounds[at].reasoning += d.reasoning;
-                x.rounds[at].text += d.content;
-            });
-            beat(self);
-        },
-        [&](int status, int attempt, int attempts) { retried(self, e, status, attempt, attempts); });
-    pulse_close(self.p, usage);
-    if (cut) {
-        throw api_error("Endpoint " + e.server.name + " cut the summary at its output limit");
+        }
     }
-    if (reply_of(self).rounds[at].text.empty()) {
-        throw api_error("Endpoint " + e.server.name + " wrote no summary");
-    }
-    grow(self, [&](conversation_entry & x) { x.rounds[at].folding = false; });
 }
 
-// one round streamed into the reply, the history first compacted when the
-// last request held as many tokens as the trigger of the model or when asked,
-// a batch of the model asking it; whether it called anything; context, the
-// tokens the last request held once answered, none once unknown; a turn that
-// compacts writes the summary alone, failing when no step lies past the
-// preserved ones
-static bool round(turn_t &                                self,
-                  const std::vector<conversation_entry> & before,
-                  size_t                                  r,
-                  std::optional<double> &                 context,
-                  bool &                                  asked,
-                  bool                                    compact) {
-    self.p.round = (int) r + 1;
-    pulse_mark(self.p, PHASE_PREPARING, "", pulse_now());
-    beat(self);
-    const setup_t     s       = setup(self.stop, self.met);
-    const auto        pick    = api_pick(s.endpoints, s.chosen, self.stop);
-    const endpoint &  e       = pick.first;
-    const std::string model   = pick.second;
-    const std::string item    = e.server.name + MODEL_SEPARATOR + model;
-    // the history as it stands, the reply as the library holds it last
-    const auto        history = [&] {
-        std::vector<conversation_entry> h = before;
-        h.push_back(reply_of(self));
-        return h;
-    };
-    api_request req;
-    req.model         = model;
-    req.system        = s.system;
-    const auto params = s.parameters.find(item);
-    if (params != s.parameters.end()) {
-        req.parameters = params->second;
+// the turn of a conversation taken, none while one runs
+static std::shared_ptr<running_t> take(const std::string & id) {
+    const auto                  r = std::make_shared<running_t>();
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (g_turns.count(id)) {
+        return nullptr;
     }
-    for (const tool & t : s.tools) {
-        req.tools.push_back({ t.suffix, t.description, t.input });
-    }
-    if (s.pages) {
-        const tool t = client_tool();
-        req.tools.push_back({ t.suffix, t.description, t.input });
-    }
-    for (const mcp_tool & t : s.served) {
-        req.tools.push_back({ t.served, t.description, t.input });
-    }
-    if (e.speaks->described) {
-        req.info = api_describe(e, model, self.stop);
-    }
-    const auto trigger = s.triggers.find(item);
-    if (asked || (trigger != s.triggers.end() && context && *context >= trigger->second)) {
-        const auto preserve = s.preserves.find(item);
-        const auto fold     = compaction_folding(history(), preserve == s.preserves.end() ? 0 : preserve->second);
-        if (compact && !fold) {
-            throw api_error("Nothing to compact");
-        }
-        if (fold) {
-            api_request ask = req;
-            ask.messages    = fold->messages;
-            summarize(self, e, ask, fold->kept);
-        }
-    }
-    asked = false;
-    context.reset();
-    if (compact) {
-        return false;
-    }
-    req.messages = compaction_compacted(history());
-    log_info("Agent", "%s round %zu: %s/%s", conversation_shown(self.id).c_str(), r + 1, e.server.name.c_str(),
-             model.c_str());
-    pulse_mark(self.p, PHASE_WAITING, e.server.name, pulse_now());
-    beat(self);
-    // the round as the reply holds it
-    size_t at = 0;
-    grow(self, [&](conversation_entry & x) {
-        x.rounds.emplace_back();
-        at = x.rounds.size() - 1;
-    });
-    // the calls of the round by the index the stream gives them
-    std::map<int, size_t> calls;
-    std::optional<double> usage;
-    // the call the stream writes now
-    std::string           calling;
-    api_chat(
-        e, req, self.stop,
-        [&](const api_delta & d) {
-            const double now = pulse_now();
-            if (d.usage) {
-                usage = d.usage;
-            }
-            if (d.context) {
-                context = d.context;
-            }
-            pulse_chunk(self.p, !d.content.empty() || !d.reasoning.empty() || !d.calls.empty(), now);
-            if (d.content.empty() && d.reasoning.empty() && d.calls.empty() && d.opaque.empty()) {
-                return;
-            }
-            if (!d.reasoning.empty()) {
-                pulse_mark(self.p, PHASE_THINKING, "", now);
-            }
-            if (!d.content.empty()) {
-                pulse_mark(self.p, PHASE_WRITING, "", now);
-            }
-            grow(self, [&](conversation_entry & x) {
-                conversation_round & round = x.rounds[at];
-                round.reasoning += d.reasoning;
-                round.text += d.content;
-                if (!d.opaque.empty()) {
-                    // an item the protocol needs back, after those of the round
-                    if (!round.opaque) {
-                        round.opaque = conversation_opaque{ e.speaks->name, JSON_LIST };
-                    }
-                    std::string & items = round.opaque->items;
-                    items.insert(items.size() - 1, (items == JSON_LIST ? "" : ",") + d.opaque);
-                }
-                for (const api_call_piece & piece : d.calls) {
-                    if (!calls.count(piece.index)) {
-                        conversation_call c;
-                        c.id = "call-" + std::to_string(r) + "-" + std::to_string(piece.index);
-                        round.calls.push_back(c);
-                        calls[piece.index] = round.calls.size() - 1;
-                    }
-                    conversation_call & c = round.calls[calls[piece.index]];
-                    if (!piece.id.empty()) {
-                        c.id = piece.id;
-                    }
-                    c.name += piece.name;
-                    c.args += piece.args;
-                    calling = c.name;
-                }
-            });
-            if (!d.calls.empty()) {
-                pulse_mark(self.p, PHASE_CALLING, calling, now);
-            }
-            beat(self);
-        },
-        [&](int status, int attempt, int attempts) { retried(self, e, status, attempt, attempts); });
-    pulse_close(self.p, usage);
-    const size_t n = reply_of(self).rounds[at].calls.size();
-    for (size_t c = 0; c < n; c++) {
-        if (self.stop.stopped) {
-            throw api_error(TURN_STOPPED);
-        }
-        pulse_mark(self.p, PHASE_RUNNING, reply_of(self).rounds[at].calls[c].name, pulse_now());
-        beat(self);
-        asked = call(self, at, c, s.served) || asked;
-    }
-    return n > 0;
+    g_turns[id] = r;
+    return r;
 }
 
-// one turn, rounds streamed until a round calls nothing, or the summary alone
-// of a turn that compacts; after a stop no call runs, and the reply keeps what
-// settled before it, with what it spent once it streamed anything and the
-// tokens its last request held; the pulse follows the turn chunk by chunk
-static void turn(std::string                     id,
-                 std::string                     entry,
-                 std::vector<conversation_entry> before,
-                 bool                            compact,
-                 std::shared_ptr<api_stop>       stop,
-                 pulse                           p) {
-    turn_t                     self{ id, entry, *stop, p, {} };
-    std::optional<std::string> error;
-    size_t                     r     = 0;
-    // a compaction asked before the next request
-    bool                       asked = compact;
-    // the tokens the last request held once answered, as the last turn kept
-    // them, none once unknown
-    std::optional<double>      context;
-    for (const conversation_entry & e : before) {
-        if (e.role == ROLE_ASSISTANT) {
-            context = e.stats ? e.stats->context : std::nullopt;
-        }
-    }
-    try {
-        int rounds = 0;
-        engine_with([&](const engine_reader & config) { rounds = std::stoi(*config.get("tools max-rounds")); });
-        bool more = true;
-        for (; more && r < (size_t) rounds; r++) {
-            more = round(self, before, r, context, asked, compact);
-        }
-        if (more) {
-            error = "Stopped after " + std::to_string(r) + " tool rounds";
-        }
-    } catch (const std::exception & e) {
-        error = explain(e, *stop);
-    }
-    std::optional<conversation_stats> spent = pulse_stats(self.p, pulse_now());
-    if (spent) {
-        spent->context = context;
-    }
-    // a call stopped once sent keeps what it showed and the line that says it
-    // stopped, within the budget of a call
-    size_t output = 0;
-    engine_with([&](const engine_reader & config) { output = (size_t) std::stoull(*config.get("tools max-output")); });
-    logged(id, library_change(
-                   id,
-                   [&](conversation & c) {
-                       for (conversation_entry & e : c.entries) {
-                           if (e.id == entry) {
-                               for (conversation_round & held : e.rounds) {
-                                   for (conversation_call & call : held.calls) {
-                                       if (call.sent && !call.ok) {
-                                           call.result = output_bounded(conversation_stopped(call.result), output);
-                                           call.ok     = false;
-                                       }
-                                   }
-                               }
-                               e.rounds = conversation_settled(e.rounds);
-                               e.error  = error;
-                               if (spent) {
-                                   e.stats = *spent;
-                               }
-                           }
-                       }
-                       return std::string();
-                   },
-                   keychain_known()));
-    log_info("Agent", "%s %s in %.0f ms", conversation_shown(id).c_str(), error ? error->c_str() : "answered",
-             pulse_now() - self.p.start);
-    library_turn(id, "");
-    leave(id);
+// the turn that runs in a conversation, none when none does
+static std::shared_ptr<running_t> turn_of(const std::string & id) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    const auto                  it = g_turns.find(id);
+    return it == g_turns.end() ? nullptr : it->second;
 }
 
-// the reply a turn writes after the entry from names, a message of the user
-// it answers, or when it compacts, any entry it writes the summary of the
-// history after, the reply holding so, appended with the path up to that
-// entry; the message of what keeps it from it, empty once appended
-static std::string reply(const std::string &                                id,
-                         const std::function<std::string(conversation &)> & from,
-                         bool                                               compact,
-                         std::string &                                      entry,
-                         std::vector<conversation_entry> &                  before) {
-    return library_change(
-        id,
-        [&](conversation & c) {
-            const std::string asked = from(c);
-            const auto        e     = std::find_if(c.entries.begin(), c.entries.end(),
-                                                   [&](const conversation_entry & x) { return x.id == asked; });
-            if (e == c.entries.end() || (!compact && e->role != ROLE_USER)) {
-                return "\"" + asked + "\" is not a message of the user";
-            }
-            c.leaf = asked;
-            before = conversation_path(c);
-            conversation_entry r;
-            r.role             = ROLE_ASSISTANT;
-            r.compaction       = compact;
-            const size_t index = conversation_append(c, asked, r);
-            entry              = c.entries[index].id;
-            c.updated          = c.entries[index].time;
-            return std::string();
-        },
-        keychain_known());
+// every turn that runs
+static std::vector<std::shared_ptr<running_t>> turns() {
+    std::vector<std::shared_ptr<running_t>> all;
+    std::lock_guard<std::mutex>             lock(g_mutex);
+    for (const auto & t : g_turns) {
+        all.push_back(t.second);
+    }
+    return all;
 }
 
-// a line the user typed runs as the config tool of this server runs it, the
-// turn of the conversation while it asks; its output enters after the thread,
-// and the summary of the history after it when it asks to compact
-static void command(std::string id, std::string input, std::shared_ptr<api_stop> stop, pulse p) {
-    turn_t              self{ id, "", *stop, p, {} };
-    std::optional<tool> config;
-    engine_with([&](const engine_reader & reader) {
-        for (tool & t : tools_list(reader)) {
-            if (t.suffix == TOOL_CONFIG) {
-                config = std::move(t);
-            }
-        }
-    });
+// the answer to the question a conversation asks, handed to its turn
+static std::string answer(const std::string & id, const char * kind, uint64_t question, const std::string & said) {
+    const auto r = turn_of(id);
+    if (!r) {
+        return "nothing is asked in this conversation";
+    }
+    std::string why;
+    {
+        std::lock_guard<std::mutex> lock(g_core);
+        why = turn_answered(r->t, kind, question, said, pulse_now());
+    }
+    g_moved.notify_all();
+    return why;
+}
+
+std::string agent_grant(const std::string & id, uint64_t question, const std::string & verdict) {
+    return answer(id, ASK_CALL, question, verdict);
+}
+
+std::string agent_fill(const std::string & id, uint64_t question, const std::string & response) {
+    return answer(id, ASK_FORM, question, response);
+}
+
+std::string agent_ran(const std::string & id, uint64_t question, const std::string & output, bool ok) {
     const json_mut   made = json_new();
-    yyjson_mut_val * args = yyjson_mut_obj(made.get());
-    yyjson_mut_doc_set_root(made.get(), args);
-    json_put(made.get(), args, "lines", input);
-    const std::shared_ptr<yyjson_doc> doc(yyjson_mut_doc_imut_copy(made.get(), nullptr), yyjson_doc_free);
-    conversation_entry                e;
-    e.role       = ROLE_CLI;
-    e.input      = input;
-    bool compact = false;
-    try {
-        const tool_outcome out = run_own(self, *config, yyjson_doc_get_root(doc.get()), nullptr);
-        e.output               = out.text;
-        e.ok                   = out.ok;
-        compact                = out.compact;
-    } catch (const std::exception & err) {
-        e.output = explain(err, *stop);
-    }
-    std::string line;
-    logged(id, library_change(
-                   id,
-                   [&](conversation & c) {
-                       line = c.entries[conversation_append(c, c.leaf, e)].id;
-                       return std::string();
-                   },
-                   keychain_known()));
-    log_info("Agent", "%s ran %s", conversation_shown(id).c_str(), e.ok ? "a line" : "a line that failed");
-    // a line that asks to compact: the summary written after it, as the same
-    // turn of the conversation
-    std::string                     entry;
-    std::vector<conversation_entry> before;
-    if (compact && !stop->stopped && reply(id, [&](conversation &) { return line; }, true, entry, before).empty()) {
-        turn(id, entry, before, true, stop, pulse_start(pulse_now()));
+    yyjson_mut_val * out  = yyjson_mut_obj(made.get());
+    yyjson_mut_doc_set_root(made.get(), out);
+    json_put(made.get(), out, "output", output);
+    yyjson_mut_obj_add_bool(made.get(), out, "ok", ok);
+    return answer(id, ASK_RUN, question, json_write(made));
+}
+
+void agent_attach() {
+    log_info("Agent", "A page attaches, %zu attached", turn_attached(1));
+}
+
+void agent_detach() {
+    const size_t pages = turn_attached(-1);
+    log_info("Agent", "A page detaches, %zu attached", pages);
+    if (pages) {
         return;
     }
-    library_turn(id, "");
-    leave(id);
+    for (const auto & r : turns()) {
+        std::lock_guard<std::mutex> lock(g_core);
+        turn_left(r->t, pulse_now());
+    }
+    g_moved.notify_all();
+}
+
+bool agent_busy(const std::string & id) {
+    return turn_of(id) != nullptr;
+}
+
+// a turn stops: the turn first, so it ends on the stop, then the work done
+// for it, which ends at whatever step it stands
+static void stop(running_t & r) {
+    {
+        std::lock_guard<std::mutex> lock(g_core);
+        turn_stopped(r.t, pulse_now());
+    }
+    r.stop.stop();
+    g_moved.notify_all();
+}
+
+void agent_stop(const std::string & id) {
+    if (const auto r = turn_of(id)) {
+        stop(*r);
+    }
+}
+
+void agent_quit() {
+    for (const auto & r : turns()) {
+        stop(*r);
+    }
 }
 
 std::string agent_command(const std::string & id, const std::string & input) {
-    const auto stop = take(id);
-    if (!stop) {
+    const auto r = take(id);
+    if (!r) {
         return AGENT_BUSY;
     }
-    pulse p = pulse_start(pulse_now());
-    pulse_mark(p, PHASE_RUNNING, TOOL_CONFIG, pulse_now());
-    library_turn(id, pulse_json(p));
-    quit_thread([id, input, stop, p] { command(id, input, stop, p); });
+    {
+        std::lock_guard<std::mutex> lock(g_core);
+        turn_command(r->t, id, input, pulse_now());
+    }
+    quit_thread([r] { drive(r); });
     return "";
 }
 
 std::string agent_answer(const std::string &                                id,
                          const std::function<std::string(conversation &)> & user,
                          bool                                               compact) {
-    const auto stop = take(id);
-    if (!stop) {
+    const auto r = take(id);
+    if (!r) {
         return AGENT_BUSY;
     }
-    std::string                     entry;
-    std::vector<conversation_entry> before;
-    const std::string               why = reply(id, user, compact, entry, before);
+    std::string why;
+    {
+        std::lock_guard<std::mutex> lock(g_core);
+        why = turn_answer(r->t, id, user, compact, pulse_now());
+    }
     if (!why.empty()) {
         leave(id);
         return why;
     }
-    const pulse p = pulse_start(pulse_now());
-    library_turn(id, pulse_json(p));
-    quit_thread([id, entry, before, compact, stop, p] { turn(id, entry, before, compact, stop, p); });
+    quit_thread([r] { drive(r); });
     return "";
 }
