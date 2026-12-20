@@ -426,8 +426,9 @@ Each one is held by a test in `tests/`, and each guarantee checked by mutation.
   refuses the line with its error. `chat model` names an endpoint of the configuration, the model
   left to the endpoint. A model names an endpoint, and holds no parameter its protocol never sends.
 - A save or the startup-config drops what no key takes anymore, a key or a value its key no longer
-  takes, at boot, in a copy and wherever it shows, and a copy says so; a line naming one fails. An
-  item its source no longer serves stays, listed under `! unavailable` until a `no` drops it.
+  takes, at boot, in a copy and wherever it shows, without a word but at boot; a line naming one
+  fails. An item its source no longer serves stays, listed under `! unavailable` until a `no` drops
+  it.
 - A model list answers within its timeout, its body included, so no endpoint holds a batch; every
   endpoint lists at once, one that fails beside the others.
 - A copy from `running-config` warns when no model answers the chat: `chat model` empty with more
