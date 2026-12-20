@@ -508,6 +508,19 @@ describe('the display', () => {
 });
 
 describe('a proxy', () => {
+	it('asks its server again for the route a batch sent again names, one refused going through once the server holds it', async () => {
+		const k = await page();
+		const routes: Record<string, boolean> = {};
+		vi.stubGlobal('fetch', kiss(routes));
+		await k.run('set mcp url kiss http://k/mcp', 'user');
+		const refused = await k.run('set endpoints proxy hf kiss', 'user');
+		expect(refused.text).toContain('% endpoints: ');
+		routes.hf = false;
+		expect((await k.run('set endpoints proxy hf kiss', 'user')).text).toBe(
+			'+ set endpoints proxy hf kiss'
+		);
+	});
+
 	it('sends an endpoint through the route of its name on a KiSS server, the key of the server sent', async () => {
 		const k = await page();
 		const sent: Record<string, Record<string, string>> = {};

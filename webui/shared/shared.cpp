@@ -1,9 +1,12 @@
 // shared.cpp: the C++ the page shares with the server, as the page calls it:
-// the protocols an endpoint speaks and the compaction of a history, the very
-// sources of server/, compiled to WebAssembly; a call takes a text and
-// answers a text, JSON unless said, and holds nothing from one call to the
-// next but the reader of a stream, from the call that opens it to the one
-// that closes it
+// the engine of the CLI, the protocols an endpoint speaks, the compaction of
+// a history, the conversations as a file and the output of a tool within its
+// budget, the very sources of server/, compiled to WebAssembly; a call takes
+// a text and answers a text, JSON unless said. The engine holds its state
+// from one call to the next: the configuration that runs, what the page
+// declared, and what a batch that waits asked and was answered; the rest
+// holds nothing but the reader of a stream, from the call that opens it to
+// the one that closes it
 
 #include "engine/complete.h"
 #include "engine/engine.h"
@@ -354,10 +357,11 @@ __attribute__((export_name("engine_attempt"))) int engine_attempt_call(const cha
         const json_doc doc = json_read(input);
         yyjson_val *   v   = yyjson_doc_get_root(doc.get());
         given(v);
-        // a batch starts on no answer of the sources: what they answered another
-        // batch may no longer hold
+        // a batch starts on no answer of the sources and on nothing verified:
+        // what the network answered another batch may no longer hold
         if (yyjson_is_true(yyjson_obj_get(v, "first"))) {
             g_answers.groups.clear();
+            g_answers.verified.clear();
         }
         engine_typed typed;
         size_t       i, n, j, m;
