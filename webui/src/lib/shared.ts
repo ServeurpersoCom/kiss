@@ -278,11 +278,14 @@ export interface Hosted {
 	reserved?: string;
 }
 
-// what a command the page ran said of its words, or why it refused them
+// what a command the page ran said of its words, or why it refused them; one
+// that misses words says what may follow them, which the engine lists for a
+// line alone and refuses among others, as it does its own
 export interface Said {
 	words: string[];
 	ok: boolean;
 	text: string;
+	misses?: true;
 }
 
 // the items a source of a module serves, or why it serves none

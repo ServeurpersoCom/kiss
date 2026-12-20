@@ -257,9 +257,9 @@ async function said(words: string[], ctx: Context): Promise<Said> {
 		const text = await command.run(ctx, command.parse?.(args));
 		return { words, ok: true, text };
 	} catch (e) {
-		// a command that misses words lists what may follow, as the engine does
+		// a command that misses words says what may follow them
 		if (e instanceof Incomplete)
-			return { words, ok: true, text: comment((command.complete?.(ctx) ?? []).join(SPACE)) };
+			return { words, ok: false, text: (command.complete?.(ctx) ?? []).join(SPACE), misses: true };
 		return { words, ok: false, text: (e as Error).message };
 	}
 }

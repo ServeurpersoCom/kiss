@@ -15,12 +15,20 @@
 // and no other
 using engine_asked = std::pair<std::string, layer>;
 
+// what a command the host runs itself said of its words: held or refused,
+// with its text, or short of words, its text then what may follow them
+struct engine_said {
+    bool        ok = false;
+    std::string text;
+    bool        misses = false;
+};
+
 // what whoever hosts the engine answered a batch so far: the items the
 // sources of a module serve, by what was asked, and what the commands the
-// host runs itself said, by their words, each held or refused
+// host runs itself said, by their words
 struct engine_answers {
     std::map<engine_asked, std::vector<engine_group>>    groups;
-    std::map<words_t, std::pair<bool, std::string>>      hosted;
+    std::map<words_t, engine_said>                       hosted;
     // what the host found of a module it verifies, by module: the
     // configuration it was asked of and why it refuses it, empty when it
     // takes it
@@ -73,6 +81,9 @@ struct context {
     // marks it
     std::string                conversation = {};
     bool                       compact      = false;
+    // whether the batch is one line, the only one where a command of the host
+    // that misses words lists what may follow instead of failing
+    bool                       alone        = false;
 };
 
 // whether the user lets a step do what question says, answered yes under

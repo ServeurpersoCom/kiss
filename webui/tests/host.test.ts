@@ -175,6 +175,11 @@ describe('the engine of the server, hosting the page', () => {
 			'% nothing goes after show title: extra'
 		);
 		expect((await k.run('show title', 'user', scope)).ok).toBe(true);
+		const batch = await k.run('set chat system-prompt blue\ntitle', 'user', scope);
+		expect(batch.text).toBe(
+			'% line 2: "title" misses words, it may go on with: Trip <title>\n% nothing applied'
+		);
+		expect(k.settings.get('chat system-prompt')).toBe('');
 	});
 
 	it('lets the engine forget what a batch stopped while the network answered had asked', async () => {

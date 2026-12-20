@@ -395,8 +395,10 @@ __attribute__((export_name("engine_attempt"))) int engine_attempt_call(const cha
         const engine_role role = json_text(yyjson_obj_get(v, "role")) == "mcp" ? ENGINE_MCP : ENGINE_ADMIN;
         g_answers.hosted.clear();
         yyjson_arr_foreach(yyjson_obj_get(v, "hosted"), i, n, value) {
-            g_answers.hosted[words_of(yyjson_obj_get(value, "words"))] = { yyjson_is_true(yyjson_obj_get(value, "ok")),
-                                                                           json_text(yyjson_obj_get(value, "text")) };
+            g_answers.hosted[words_of(yyjson_obj_get(value, "words"))] = {
+                yyjson_is_true(yyjson_obj_get(value, "ok")), json_text(yyjson_obj_get(value, "text")),
+                yyjson_is_true(yyjson_obj_get(value, "misses"))
+            };
         }
         yyjson_arr_foreach(yyjson_obj_get(v, "verified"), i, n, value) {
             const auto asked = g_asked.find((int) yyjson_get_int(yyjson_obj_get(value, "id")));

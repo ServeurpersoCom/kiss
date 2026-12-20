@@ -215,10 +215,19 @@ std::string engine_hosted(context & ctx, const words_t & words) {
         ctx.wants->commands.push_back(words);
         return "";
     }
-    if (!it->second.first) {
-        fail(it->second.second);
+    const engine_said & said = it->second;
+    if (said.misses) {
+        // as a line of the engine that stops short: listed alone, refused
+        // among others
+        if (!ctx.alone) {
+            fail("\"" + join(words, " ") + "\" misses words, it may go on with: " + said.text);
+        }
+        return comment(said.text);
     }
-    return it->second.second;
+    if (!said.ok) {
+        fail(said.text);
+    }
+    return said.text;
 }
 
 bool engine_copy(context & ctx, const std::string & from, const std::string & to, const layer & values) {
@@ -308,6 +317,7 @@ static engine_result batch(layer &                target,
     layer   draft = target;
     words_t asks;
     context ctx{ draft, role, typed, asks };
+    ctx.alone        = alone;
     ctx.answers      = answers;
     ctx.before       = &target;
     ctx.wants        = wants;
