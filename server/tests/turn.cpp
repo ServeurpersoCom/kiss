@@ -12,7 +12,13 @@
 // a turn stopped while its tool runs keeps the call as stopped, one stopped
 // while it asks withdraws its question and keeps no call; what the host
 // cannot do ends the turn on why; a stop that comes once the turn ended
-// changes nothing
+// changes nothing; an MCP server is asked its era, its handshake and its
+// tools exchange by exchange, once while its session stands, the servers one
+// after the other; a call of its tool is an exchange too, its answer entering
+// the call; a server that does not answer serves nothing and is asked again
+// by the next turn alone; a call a server asks the user about goes again with
+// their responses, each input answered in turn, what they typed sealed out of
+// what the call shows
 
 #include "lib/turn.h"
 
@@ -35,6 +41,18 @@ static const std::string CALL =
     "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"function\":{\"name\":\"config\","
     "\"arguments\":\"{\\\"description\\\":\\\"d\\\",\\\"lines\\\":\\\"show version\\\"}\"}}]}}]}\n\n";
 static const std::string TEXT = "data: {\"choices\":[{\"delta\":{\"content\":\"done\"}}]}\n\n";
+
+// the stream of a call of a tool by its name, with no argument
+static std::string calling(const std::string & name) {
+    return "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"function\":{\"name\":\"" +
+           name + "\",\"arguments\":\"{}\"}}]}}]}\n\n";
+}
+
+// what an MCP server of the test answers: a result, as JSON
+static std::string result(const std::string & json) {
+    return "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":" + json + "}";
+}
+
 static const std::string DONE = "data: [DONE]\n\n";
 
 // the moments of the test, in milliseconds: a turn starts, each thing a host
@@ -85,27 +103,25 @@ int main() {
         return library_follow(page, 0, {});
     };
     // an answer handed whole to the turn: its head, its body, its end
-    const auto answered = [&](turn & t, double now, int status, const char * type, const std::string & body) {
-        const uint64_t    n = t.awaited;
-        const api_headers headers{
-            { TYPE_HEADER, type }
-        };
+    const auto handed = [&](turn & t, double now, int status, const api_headers & headers, const std::string & body) {
+        const uint64_t n = t.awaited;
         turn_head(t, n, status, "", headers);
         turn_piece(t, n, now, body.data(), body.size());
         turn_ended(t, n, now, "");
     };
+    const auto answered = [&](turn & t, double now, int status, const char * type, const std::string & body) {
+        const api_headers headers{
+            { TYPE_HEADER, type }
+        };
+        handed(t, now, status, headers, body);
+    };
     const auto stream = [&](turn & t, double now, const std::string & events) {
         answered(t, now, HTTP_OK, EVENTS_TYPE, events);
-    };
-    // a round whose MCP servers listed nothing
-    const auto prepared = [&](turn & t, double now) {
-        turn_prepared(t, t.awaited, now, {});
     };
 
     {
         turn t;
         open(t, START);
-        prepared(t, START);
         law(t.state == TURN_PICKING && turn_sent(t).method == "GET" && turn_sent(t).url == "http://e/v1/models",
             "a round asks its endpoint for its models, whose protocol reads what it says of them");
         answered(t, START, 401, JSON_TYPE, "{\"error\":{\"message\":\"bad key\"}}");
@@ -119,7 +135,6 @@ int main() {
         engine_run("no chat model", ENGINE_ADMIN);
         turn t;
         open(t, START);
-        prepared(t, START);
         answered(t, START, HTTP_OK, JSON_TYPE, LIST);
         law(t.state == TURN_STREAMING && turn_sent(t).method == "POST" &&
                 turn_sent(t).url == "http://e/v1/chat/completions" &&
@@ -128,7 +143,6 @@ int main() {
         turn_stopped(t, START);
         turn several;
         open(several, START);
-        prepared(several, START);
         law(several.state == TURN_PICKING, "the one model of an endpoint is read from its list at every round");
         answered(several, START, HTTP_OK, JSON_TYPE, "{\"data\":[{\"id\":\"m\"},{\"id\":\"o\"}]}");
         law(several.state == TURN_DONE &&
@@ -141,17 +155,12 @@ int main() {
     {
         engine_run("set tools use config consent", ENGINE_ADMIN);
         turn t;
-        law(open(t, START).empty() && t.state == TURN_PREPARING && t.set.servers.empty() && t.set.chosen == "e/m",
-            "a turn that starts read the configuration, and awaits the tools of its MCP servers");
-        const uint64_t preparing = t.awaited;
-        prepared(t, START + TICK);
-        law(t.state == TURN_STREAMING && t.awaited == preparing + 1 &&
+        law(open(t, START).empty() && t.state == TURN_STREAMING && t.set.chosen == "e/m" &&
                 t.reply.sent.body.find("\"model\":\"m\"") != std::string::npos &&
                 t.reply.sent.body.find("\"name\":\"config\"") != std::string::npos,
             "a round whose endpoint listed its models before sends the request of its model, with its tools");
         const uint64_t streaming = t.awaited;
-        turn_prepared(t, preparing, START + TICK, {});
-        law(t.state == TURN_STREAMING && t.awaited == streaming,
+        law(!turn_head(t, streaming - 1, HTTP_OK, "", {}) && t.state == TURN_STREAMING && t.awaited == streaming,
             "what comes under a number the turn awaits no more changes nothing");
 
         told();
@@ -178,15 +187,13 @@ int main() {
         turn_partial(t, running, "v");
         now += TICK;
         turn_ran(t, running, now, { true, "v1" });
-        law(t.state == TURN_PREPARING && t.round == 1 && answer().rounds[0].calls[0].result == "v1" &&
+        law(t.state == TURN_STREAMING && t.round == 1 && answer().rounds[0].calls[0].result == "v1" &&
                 answer().rounds[0].calls[0].ok == true,
             "what the tool answers enters the call, and the next round goes");
         turn_ran(t, running, now, { false, "late" });
-        law(answer().rounds[0].calls[0].result == "v1" && t.state == TURN_PREPARING,
+        law(answer().rounds[0].calls[0].result == "v1" && t.state == TURN_STREAMING,
             "a tool that answers twice settles its call once");
 
-        now += TICK;
-        prepared(t, now);
         now += TICK;
         stream(t, now, TEXT + DONE);
         const conversation_entry whole = answer();
@@ -202,7 +209,6 @@ int main() {
     {
         turn t;
         open(t, START);
-        prepared(t, START);
         const uint64_t first = t.awaited;
         answered(t, START + TICK, 503, TEXT_TYPE, "");
         law(t.state == TURN_PAUSING && t.pause == t.set.e.pause && t.p.phase == PHASE_RETRYING && t.p.status == 503 &&
@@ -231,11 +237,10 @@ int main() {
         engine_run("set tools use config consent", ENGINE_ADMIN);
         turn t;
         open(t, START);
-        prepared(t, START);
         stream(t, START + TICK, CALL + DONE);
         turn_answered(t, ASK_CALL, t.question.number, VERDICT_REFUSE, START + 2 * TICK);
         const conversation_call refused = answer().rounds[0].calls[0];
-        law(t.state == TURN_PREPARING && !refused.sent && refused.ok == false &&
+        law(t.state == TURN_STREAMING && !refused.sent && refused.ok == false &&
                 refused.result == "The user refused the call",
             "a call the user refuses never reaches its tool, and the next round goes");
         turn_stopped(t, START + 3 * TICK);
@@ -245,7 +250,6 @@ int main() {
         engine_run("set tools use config consent", ENGINE_ADMIN);
         turn t;
         open(t, START);
-        prepared(t, START);
         stream(t, START + TICK, CALL + DONE);
         const uint64_t question = t.question.number;
         turn_stopped(t, START + 2 * TICK);
@@ -263,6 +267,140 @@ int main() {
         turn_failed(t, t.awaited, START + TICK, "No endpoint yet");
         law(t.state == TURN_DONE && answer().error == std::optional<std::string>("No endpoint yet"),
             "what the host cannot do ends the turn on why");
+    }
+
+    // an MCP server of the 2025 era, old, whose url no client reaches, so
+    // nothing but the law answers it; then one that does not answer
+    {
+        const api_headers json{
+            { TYPE_HEADER, JSON_TYPE }
+        };
+        const api_headers session{
+            { TYPE_HEADER,        JSON_TYPE },
+            { MCP_SESSION_HEADER, "s1"      }
+        };
+        const auto sends = [](const turn & t, const std::string & what) {
+            return turn_sent(t).body.find(what) != std::string::npos;
+        };
+        engine_run("set mcp url old http://old:0/mcp", ENGINE_ADMIN);
+        turn t;
+        open(t, START);
+        law(t.state == TURN_LISTING && turn_sent(t).method == "POST" && turn_sent(t).url == "http://old:0/mcp" &&
+                sends(t, "\"method\":\"server/discover\""),
+            "a round asks an MCP server it never listed which era it speaks");
+        handed(t, START, HTTP_OK, json,
+               "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32601,\"message\":\"no\"}}");
+        const bool initializes = t.state == TURN_LISTING && sends(t, "\"method\":\"initialize\"");
+        handed(t, START, HTTP_OK, session, result("{\"protocolVersion\":\"2025-06-18\"}"));
+        const bool initialized = t.state == TURN_LISTING && sends(t, "\"method\":\"notifications/initialized\"") &&
+                                 api_header(turn_sent(t).headers, MCP_SESSION_HEADER) == "s1";
+        handed(t, START, 202, {}, "");
+        const bool lists = t.state == TURN_LISTING && sends(t, "\"method\":\"tools/list\"");
+        handed(t, START, HTTP_OK, json, result("{\"tools\":[{\"name\":\"echo\",\"inputSchema\":{}}]}"));
+        law(initializes && initialized && lists && t.state == TURN_STREAMING &&
+                t.reply.sent.body.find("\"name\":\"echo\"") != std::string::npos,
+            "a server of the 2025 era gets its handshake, then lists its tools, which the request of the round holds");
+
+        engine_run("set tools use old/echo on", ENGINE_ADMIN);
+        stream(t, START + TICK, calling("echo") + DONE);
+        law(t.state == TURN_CALLING && sends(t, "\"method\":\"tools/call\"") && sends(t, "\"name\":\"echo\"") &&
+                api_header(turn_sent(t).headers, MCP_SESSION_HEADER) == "s1" && answer().rounds[0].calls[0].sent,
+            "a call of a tool of an MCP server is written as sent, then asked of its server");
+        answered(t, START + 2 * TICK, HTTP_OK, EVENTS_TYPE,
+                 "data: " + result("{\"content\":[{\"type\":\"text\",\"text\":\"pong\"}]}") + "\n\n");
+        law(t.state == TURN_STREAMING && t.round == 1 && answer().rounds[0].calls[0].result == "pong" &&
+                answer().rounds[0].calls[0].ok == true,
+            "what the server answers enters the call, and the next round goes, a server whose session stands "
+            "listing nothing again");
+
+        stream(t, START + 3 * TICK, calling("echo") + DONE);
+        turn_ended(t, t.awaited, START + 4 * TICK, "Connection refused");
+        const conversation_call failed = answer().rounds[1].calls[0];
+        law(t.state == TURN_LISTING && failed.ok == false &&
+                failed.result == "http://old:0/mcp does not answer: Connection refused" &&
+                sends(t, "\"method\":\"server/discover\""),
+            "a server that does not answer its call answers why, and is asked anew at the next round");
+        turn_ended(t, t.awaited, START + 5 * TICK, "Connection refused");
+        law(t.state == TURN_STREAMING && t.reply.sent.body.find("\"name\":\"echo\"") != std::string::npos,
+            "a server that fails serves the tools it listed last");
+        stream(t, START + 6 * TICK, CALL + DONE);
+        turn_ran(t, t.awaited, START + 7 * TICK, { true, "v1" });
+        law(t.state == TURN_STREAMING && t.round == 3, "a server that failed is not asked again in the turn");
+        turn_stopped(t, START + 8 * TICK);
+        turn next;
+        open(next, START);
+        law(next.state == TURN_LISTING && turn_sent(next).url == "http://old:0/mcp",
+            "a server that failed is asked again by the next turn");
+        turn_stopped(next, START);
+    }
+
+    // a second server, of the 2026-07-28 era, asked once the first one
+    // answered, whose call asks the user for a text
+    {
+        const api_headers json{
+            { TYPE_HEADER, JSON_TYPE }
+        };
+        const auto sends = [](const turn & t, const std::string & what) {
+            return turn_sent(t).body.find(what) != std::string::npos;
+        };
+        engine_run("set mcp url young http://young:0/mcp", ENGINE_ADMIN);
+        turn t;
+        open(t, START);
+        const bool first = t.state == TURN_LISTING && turn_sent(t).url == "http://old:0/mcp";
+        turn_ended(t, t.awaited, START, "Connection refused");
+        law(first && t.state == TURN_LISTING && turn_sent(t).url == "http://young:0/mcp",
+            "the MCP servers of a round are asked one after the other");
+        handed(t, START, HTTP_OK, json, result("{\"supportedVersions\":[\"2026-07-28\"]}"));
+        law(t.state == TURN_LISTING && sends(t, "\"method\":\"tools/list\"") &&
+                sends(t, "\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\"") &&
+                api_header(turn_sent(t).headers, MCP_VERSION_HEADER) == "2026-07-28",
+            "a server of the 2026-07-28 era lists its tools with no handshake, under the envelope of its era");
+        handed(t, START, HTTP_OK, json, result("{\"tools\":[{\"name\":\"ask\",\"inputSchema\":{}}]}"));
+        engine_run("set tools use young/ask on", ENGINE_ADMIN);
+        told();
+        stream(t, START + TICK, calling("ask") + DONE);
+        const std::string form =
+            "{\"method\":\"elicitation/create\",\"params\":{\"mode\":\"form\",\"message\":\"type k\","
+            "\"requestedSchema\":{\"type\":\"object\",\"properties\":{\"k\":{\"type\":\"string\"}}}}}";
+        handed(t, START + 2 * TICK, HTTP_OK, json,
+               result("{\"resultType\":\"input_required\",\"requestState\":\"st\",\"inputRequests\":{\"user\":" + form +
+                      ",\"again\":" + form + "}}"));
+        law(t.state == TURN_FILLING && told().find("\"kind\":\"form\",\"server\":\"young\"") != std::string::npos,
+            "a call its server asks the user about shows them the form, under the name of the server");
+        const uint64_t first_form = t.question.number;
+        turn_answered(t, ASK_FORM, first_form, "{\"action\":\"accept\",\"content\":{\"k\":\"hunter2\"}}",
+                      START + 3 * TICK);
+        law(t.state == TURN_FILLING && t.question.number != first_form,
+            "a server that asks the user several inputs has each answered in turn");
+        turn_answered(t, ASK_FORM, t.question.number, "{\"action\":\"cancel\"}", START + 3 * TICK);
+        law(t.state == TURN_CALLING &&
+                sends(t,
+                      "\"inputResponses\":{\"user\":{\"action\":\"accept\",\"content\":{\"k\":\"hunter2\"}},\"again\":{"
+                      "\"action\":\"cancel\"}}") &&
+                sends(t, "\"requestState\":\"st\""),
+            "the call goes again with every response of the user and the state the server gave");
+        const std::string partial =
+            "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/tools/partial_result\","
+            "\"params\":{\"partialResultToken\":" +
+            std::to_string(t.mcp.token) + ",\"content\":[{\"type\":\"text\",\"text\":\"got hunter2\\n\"}]}}\n\n";
+        const uint64_t    n = t.awaited;
+        const api_headers events{
+            { TYPE_HEADER, EVENTS_TYPE }
+        };
+        turn_head(t, n, HTTP_OK, "", events);
+        turn_piece(t, n, START + 4 * TICK, partial.data(), partial.size());
+        const std::string live = answer().rounds[0].calls[0].result;
+        const std::string last =
+            "data: " + result("{\"content\":[{\"type\":\"text\",\"text\":\"got hunter2 st\"}]}") + "\n\n";
+        turn_piece(t, n, START + 4 * TICK, last.data(), last.size());
+        turn_ended(t, n, START + 4 * TICK, "");
+        const std::string whole = answer().rounds[0].calls[0].result;
+        law(live.find("got ") == 0 && live.find("hunter2") == std::string::npos && whole.find("got ") == 0 &&
+                whole.find(" st") != std::string::npos && whole.find("hunter2") == std::string::npos,
+            "the call shows its partial results as they come, then its result, what the user typed sealed out of "
+            "both");
+        turn_stopped(t, START + 5 * TICK);
+        engine_run("no mcp young\nno mcp old", ENGINE_ADMIN);
     }
 
     fs::remove_all(root);

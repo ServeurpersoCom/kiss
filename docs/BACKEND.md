@@ -155,8 +155,8 @@ server/lib/library.cpp|h   the conversations of the server, a file each in conve
                            what each follower is to apply
 server/lib/sync.cpp|h      the Conversations API: the stream of events and the actions of a page
 server/lib/agent.cpp|h     the agent: the host of the turn of each conversation, on its own
-                           thread, doing the one thing the turn awaits: the tools of the MCP
-                           servers listed, a request sent, a pause, a tool run, the user awaited
+                           thread, doing the one thing the turn awaits: a request sent, a
+                           pause, a tool of the server run, the user awaited
 server/lib/turn.cpp|h      one turn of the agent as it goes, a machine that starts no thread,
                            reaches no socket and reads no clock
 server/lib/pulse.cpp|h     the clock of a turn, the twin of pulse.ts of the page
@@ -169,7 +169,8 @@ server/lib/models.cpp|h    the models of the endpoints: the list of one as it is
                            endpoint and the model chat model names
 server/lib/api.cpp|h       the client of every remote server: the one request a turn or a
                            source has sent, whatever asks it, and what stops it
-server/lib/mcp.cpp|h       the client of the MCP servers the agent calls
+server/lib/mcp.cpp|h       an MCP server as it is asked for its tools or for a call, a machine
+                           whose state names the exchange it awaits, and the session of each
 server/lib/remote.cpp|h    a server an item names: its url, key and headers, their rules, and
                            a request as a host sends it
 server/protocols/          one file per protocol an endpoint speaks: chat, messages, responses,
@@ -191,8 +192,8 @@ server/tests/conversation.cpp
                            same way
 server/tests/protocol.cpp  the laws of the protocols, built and run the same way, each body the very
                            bytes the page writes, as webui/tests/bodies.jsonl holds them for both
-server/tests/mcp.cpp       the laws of lib/mcp.cpp against a server of the test, built and run the
-                           same way
+server/tests/mcp.cpp       the laws of lib/mcp.cpp, its exchanges sent to a server of the test,
+                           built and run the same way
 server/tests/turn.cpp      the laws of lib/turn.cpp, the turn handed by the law what a host would
                            hand it, with no thread, no socket and a clock the law sets
 server/tests/agent.cpp     the laws of lib/agent.cpp, a turn against an endpoint and MCP servers of
@@ -708,11 +709,13 @@ calls the tool by. A server is reached over Streamable HTTP in the era it speaks
 `server/discover` with 2026-07-28 gets the envelope and the headers of that era on every request,
 any other the `initialize` handshake of 2025-06-18 and its session. Its tools are listed once a
 session, kept while its url, key and headers stay, and forgotten once the configuration no longer
-names it. A server that fails goes on serving the tools it listed last, each call answering its
-error, so the tools and the system prompt stay the same from round to round and the endpoint reuses
-its prefill; it is logged once and asked again by the next turn or once its url, key or headers
-change, and a server never listed serves nothing. A prefixed name is logged once a turn, and a tool
-whose prefixed name is taken too, or is no name a model API takes, is left out with an error:
+names it. A round asks the servers that have no session one after the other, each exchange a request
+the turn awaits the answer of, as it awaits its endpoint. A server that fails goes on serving the
+tools it listed last, each call answering its error, so the tools and the system prompt stay the
+same from round to round and the endpoint reuses its prefill; it is logged once and asked again by
+the next turn or once its url, key or headers change, and a server never listed serves nothing. A
+prefixed name is logged once a turn, and a tool whose prefixed name is taken too, or is no name a
+model API takes, is left out with an error:
 
 ```
 [Agent] MCP server exa serves the 3 tools it listed last: https://mcp.exa.ai/mcp does not answer

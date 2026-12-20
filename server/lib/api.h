@@ -1,10 +1,12 @@
 #pragma once
 // api.h: the client of every remote server, the one place of the server
 // that sends a request: what stops a request, a request sent as whoever asks
-// it wrote it, and the model list of an endpoint, asked and waited for
+// it wrote it, and for whoever waits, the model list of an endpoint, the
+// tools of an MCP server and a call of one, each asked and waited for
 
 #include "engine/engine.h"
 #include "httplib.h"
+#include "lib/mcp.h"
 #include "lib/models.h"
 #include "lib/protocol.h"
 #include "lib/remote.h"
@@ -61,3 +63,23 @@ std::vector<std::string> api_models(const endpoint & e, api_stop & stop);
 
 // the seconds given pass, or fewer once the stop is set
 void api_pause(api_stop & stop, double seconds);
+
+// the tools an MCP server serves, the server asked and waited for; throws why
+// it serves none
+std::vector<mcp_tool> mcp_tools(const remote & r, api_stop & stop);
+
+// what the user answers to an input a server asks for before a call goes on,
+// the input as JSON, a form whose fields are text or yes: their response as
+// JSON, {"action":"accept","content":{...}} or {"action":"cancel"}
+using mcp_answer = std::function<std::string(const std::string & input)>;
+
+// a call of a tool of an MCP server, its arguments a JSON object, the server
+// asked and waited for, answer giving what the user answers each time the
+// server asks them, partial taking the partial results a server of the
+// 2026-07-28 era gives while it runs; throws why it did not answer
+mcp_outcome mcp_call(const remote &       r,
+                     const std::string &  name,
+                     const std::string &  args,
+                     api_stop &           stop,
+                     const mcp_answer &   answer,
+                     const tool_partial & partial);

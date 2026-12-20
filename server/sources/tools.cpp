@@ -7,7 +7,7 @@
 #include "engine/keychain.h"
 #include "engine/text.h"
 #include "lib/agent.h"
-#include "lib/mcp.h"
+#include "lib/api.h"
 #include "lib/remote.h"
 
 #include <thread>

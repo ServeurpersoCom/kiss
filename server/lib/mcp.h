@@ -1,17 +1,21 @@
 #pragma once
-// mcp.h: the client of the MCP servers the agent of the server calls, the twin
-// of mcp.ts of the page: Streamable HTTP in the era each server speaks, one
-// session per server, kept with its tool list while its url, key and headers
-// stay; a request that fails closes it, its tool list kept, and the next use
-// connects again
+// mcp.h: the MCP servers the agent of the server calls, as each is asked,
+// nothing of it reaching a socket, the twin of mcp.ts of the page: Streamable
+// HTTP in the era each server speaks, one session per server, kept with its
+// tool list while its url, key and headers stay. A server is asked for its
+// tools or for a call by a machine whose state names the exchange it awaits:
+// whoever hosts it sends the request of that exchange and hands back what
+// comes of it. An exchange that fails closes the session, its tool list kept,
+// and the next use connects again.
 
 #include "engine/text.h"
-#include "lib/api.h"
 #include "lib/conversation.h"
+#include "lib/json.h"
 #include "lib/remote.h"
+#include "lib/reply.h"
 #include "lib/tools.h"
 
-#include <functional>
+#include <cstdint>
 #include <set>
 #include <string>
 #include <vector>
@@ -50,9 +54,6 @@ std::string mcp_prefixed(const std::string & server, const std::string & name);
 // digits, _ and -, TOOL_NAME_MAX at most
 std::string mcp_unique(std::set<std::string> & taken, const std::string & server, const std::string & name);
 
-// the tools a server serves; throws why it serves none
-std::vector<mcp_tool> mcp_tools(const remote & r, api_stop & stop);
-
 // the tools a server listed last while its url, key and headers stay, none
 // from a server never listed
 std::vector<mcp_tool> mcp_kept(const remote & r);
@@ -89,18 +90,103 @@ constexpr const char * MCP_PARTIAL_RESULT  = "notifications/tools/partial_result
 // forgets every server the configuration no longer names, its tools with it
 void mcp_forget(const words_t & named);
 
-// what the user answers to an input a server asks for before a call goes on,
-// the input as JSON, a form whose fields are text or yes: their response as
-// JSON, {"action":"accept","content":{...}} or {"action":"cancel"}
-using mcp_answer = std::function<std::string(const std::string & input)>;
+// a session with a server: what it was opened with, whether it stands, the
+// era the server speaks, its id in the 2025 era, and the tools of the server;
+// a session that fails stops standing and keeps its tools
+struct mcp_session {
+    std::string           signature;
+    bool                  open   = true;
+    bool                  modern = false;
+    std::string           id;
+    std::vector<mcp_tool> tools;
+};
 
-// a call of a tool of a server, its arguments a JSON object, answer giving
-// what the user answers each time the server asks them, partial taking the
-// partial results a server of the 2026-07-28 era gives while it runs; throws
-// why it did not answer
-mcp_outcome mcp_call(const remote &       r,
-                     const std::string &  name,
-                     const std::string &  args,
-                     api_stop &           stop,
-                     const mcp_answer &   answer,
-                     const tool_partial & partial);
+// one exchange with a server: the request it sends, a POST of a JSON-RPC
+// message, whether that message is a notification, which awaits no answer,
+// and what came of it so far: the status it answered, none before its head,
+// the session id the server gave, whether its body is a stream of events,
+// that body when it is none, the events of one that is, and the answer once
+// found, the first event that holds a result or an error
+struct mcp_exchange {
+    remote_request sent;
+    bool           notification = false;
+    int            status       = 0;
+    std::string    given;
+    bool           streamed = false;
+    std::string    all;
+    api_events     events;
+    json_doc       found;
+};
+
+// what a server asked awaits, in the order it goes: its answer to
+// server/discover, which tells its era; in the 2025 era its answer to
+// initialize, then to the notification that follows it; its answer to
+// tools/list, page by page; its answer to tools/call; the response of the
+// user to an input that answer asks for, the call going again with it;
+// nothing once done
+enum mcp_state {
+    MCP_DISCOVERING,
+    MCP_INITIALIZING,
+    MCP_INITIALIZED,
+    MCP_LISTING,
+    MCP_CALLING,
+    MCP_ASKING,
+    MCP_DONE,
+};
+
+// a server as it is asked, for its tools or for a call: what it awaits, the
+// exchange it awaits the answer of, the session it uses or opens, the cursor
+// of the page of the tool list it asks; whether it is asked a call, the name
+// its server knows the tool by, its arguments, the token of its partial
+// results, the inputs the server asks the user for, each by its key, the
+// responses the user gave so far, and the state the server wants back with
+// them; then what came of it once done: the tools of the server, what the
+// call answered
+struct mcp_asked {
+    remote                server;
+    mcp_state             state = MCP_DONE;
+    mcp_exchange          exchange;
+    mcp_session           session;
+    std::string           cursor;
+    bool                  calls = false;
+    std::string           name;
+    std::string           args;
+    uint64_t              token = 0;
+    api_named             inputs;
+    api_named             responses;
+    std::string           held;
+    std::vector<mcp_tool> tools;
+    mcp_outcome           outcome;
+};
+
+// a server asked for its tools: done at once while its session stands, else
+// the session opens first, the era of the server found, its tools listed
+mcp_asked mcp_ask(const remote & r);
+
+// a server asked for a call of a tool, its arguments a JSON object: the call
+// goes at once while its session stands, else the session opens first
+mcp_asked mcp_ask(const remote & r, const std::string & name, const std::string & args);
+
+// the head of the answer to the exchange a server asked awaits: its status,
+// what that status says, its headers; false when its body is not worth
+// reading, a notification the server took
+bool mcp_head(mcp_asked & m, int status, const std::string & said, const api_headers & headers);
+
+// a piece of the body of that answer, partial taking the text of each partial
+// result a call of the 2026-07-28 era names, as it comes; false once the
+// answer is found
+bool mcp_piece(mcp_asked & m, const char * piece, size_t n, const tool_partial & partial);
+
+// the exchange ended, unanswered telling why when no head came: the server
+// awaits its next exchange, or the user, or is done; throws why the server
+// fails, done then, its session closed
+void mcp_end(mcp_asked & m, const std::string & unanswered);
+
+// the input MCP_ASKING awaits the response of the user to, as JSON, a form
+// whose fields are text or yes
+const std::string & mcp_input(const mcp_asked & m);
+
+// the response of the user to that input, as JSON,
+// {"action":"accept","content":{...}} or {"action":"cancel"}: the next input
+// is awaited, or the call goes again with every response
+void mcp_answered(mcp_asked & m, const std::string & response);

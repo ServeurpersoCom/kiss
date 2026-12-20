@@ -1,5 +1,6 @@
 // api.cpp: the client of every remote server: the stop of a request, the
-// request sent, and the model list of an endpoint waited for
+// request sent, and the model list of an endpoint, the tools of an MCP server
+// and a call of one waited for
 
 #include "lib/api.h"
 
@@ -171,6 +172,44 @@ std::vector<std::string> api_models(const endpoint & e, api_stop & stop) {
         out.push_back(m.first);
     }
     return out;
+}
+
+// an MCP server asked, driven until it is done: each exchange it awaits
+// sent, the user answering each input it asks them; throws why it fails
+static void driven(mcp_asked & m, api_stop & stop, const mcp_answer & answer, const tool_partial & partial) {
+    while (m.state != MCP_DONE) {
+        if (m.state == MCP_ASKING) {
+            mcp_answered(m, answer(mcp_input(m)));
+            continue;
+        }
+        const std::string unanswered = api_send(
+            m.exchange.sent, stop,
+            [&](int status, const std::string & said, const api_headers & headers) {
+                return mcp_head(m, status, said, headers);
+            },
+            [&](const char * piece, size_t n) { return mcp_piece(m, piece, n, partial); });
+        if (stop.stopped) {
+            throw api_error(TURN_STOPPED);
+        }
+        mcp_end(m, unanswered);
+    }
+}
+
+std::vector<mcp_tool> mcp_tools(const remote & r, api_stop & stop) {
+    mcp_asked m = mcp_ask(r);
+    driven(m, stop, nullptr, nullptr);
+    return m.tools;
+}
+
+mcp_outcome mcp_call(const remote &       r,
+                     const std::string &  name,
+                     const std::string &  args,
+                     api_stop &           stop,
+                     const mcp_answer &   answer,
+                     const tool_partial & partial) {
+    mcp_asked m = mcp_ask(r, name, args);
+    driven(m, stop, answer, partial);
+    return m.outcome;
 }
 
 void api_pause(api_stop & stop, double seconds) {

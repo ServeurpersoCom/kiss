@@ -1,6 +1,6 @@
-// mcp.cpp: the client of the MCP servers: the era of a server, the tool list
-// page by page, and a call, each answer read as JSON or as the event of its id
-// in a stream of events
+// mcp.cpp: the MCP servers as each is asked: the era of a server, the tool
+// list page by page, and a call, each answer read as JSON or as the event of
+// its id in a stream of events
 //
 // A server that answers server/discover with the 2026-07-28 era speaks it:
 // every request carries the envelope in _meta and the headers of that era,
@@ -13,17 +13,13 @@
 
 #include "engine/run.h"
 #include "engine/text.h"
-#include "lib/http.h"
-#include "lib/json.h"
 #include "lib/log.h"
-#include "lib/tools.h"
 
 #include <algorithm>
 #include <atomic>
 #include <cctype>
 #include <iterator>
 #include <map>
-#include <memory>
 #include <mutex>
 
 static const char * const PROTOCOL_VERSION = "2025-06-18";
@@ -31,26 +27,15 @@ static const char * const MODERN_VERSION   = "2026-07-28";
 // the name this client gives of itself
 static const char * const CLIENT_NAME      = "kiss";
 
+// the first status of an answer that did not go
+static const int HTTP_REFUSED = 300;
+
 // the token of the partial results of the last call
 static std::atomic<uint64_t> g_partials{ 0 };
 
-// takes the method and the params of each notification a stream gives before
-// the answer
-using noted = std::function<void(const std::string & method, yyjson_val * params)>;
-
-// a session: what it was opened with, whether it stands, the era the server
-// speaks, its id in the 2025 era, and the tools of the server; a session that
-// fails stops standing and keeps its tools
-struct session {
-    std::string           signature;
-    bool                  open   = true;
-    bool                  modern = false;
-    std::string           id;
-    std::vector<mcp_tool> tools;
-};
-
-static std::mutex                     g_mutex;
-static std::map<std::string, session> g_sessions;
+// the session of each server, by its name
+static std::mutex                         g_mutex;
+static std::map<std::string, mcp_session> g_sessions;
 
 // what a session is opened with: the url, the headers and the key
 static std::string signature(const remote & r) {
@@ -62,86 +47,12 @@ struct unreached : api_error {
     using api_error::api_error;
 };
 
-// the answer of a request with id: JSON, or the event of that id in a stream
-// of events, each notification before it to heard when there is one; the
-// session id the server gives, if any
-static json_doc post(const remote &           r,
-                     const std::string &      body,
-                     const httplib::Headers & era,
-                     api_stop &               stop,
-                     std::string &            given,
-                     bool                     notification,
-                     const noted &            heard = nullptr) {
-    std::string      path;
-    const auto       client = api_client(r, stop, path);
-    httplib::Request req;
-    req.method  = "POST";
-    req.path    = path;
-    req.headers = remote_headers(r);
-    req.body    = body;
-    req.set_header("Content-Type", JSON_TYPE);
-    req.set_header("Accept", std::string(JSON_TYPE) + ", " + EVENTS_TYPE);
-    for (const auto & h : era) {
-        req.headers.insert(h);
-    }
-    int         status   = 0;
-    bool        streamed = false;
-    std::string all;
-    api_events  events;
-    json_doc    found;
-    req.response_handler = [&](const httplib::Response & res) {
-        status   = res.status;
-        given    = res.get_header_value(MCP_SESSION_HEADER);
-        streamed = starts_with(lower(res.get_header_value("Content-Type")), EVENTS_TYPE);
-        return !(notification && status < httplib::StatusCode::MultipleChoices_300);
-    };
-    // the first event that holds an answer, a result or an error
-    req.content_receiver = [&](const char * piece, size_t n, size_t, size_t) {
-        if (!streamed) {
-            all.append(piece, n);
-            return true;
-        }
-        return events.feed(piece, n, [&](const std::string & event) {
-            json_doc     d      = json_read(event);
-            yyjson_val * root   = d ? yyjson_doc_get_root(d.get()) : nullptr;
-            yyjson_val * method = yyjson_obj_get(root, "method");
-            if (yyjson_obj_get(root, "result") || yyjson_obj_get(root, "error")) {
-                found = d;
-            } else if (heard && yyjson_is_str(method) && !yyjson_obj_get(root, "id")) {
-                heard(yyjson_get_str(method), yyjson_obj_get(root, "params"));
-            }
-            return !found;
-        });
-    };
-    const httplib::Result res = client->send(req);
-    if (stop.stopped) {
-        throw api_error(TURN_STOPPED);
-    }
-    if (status == 0) {
-        throw unreached(r.url + " does not answer: " + httplib::to_string(res.error()));
-    }
-    if (notification && status < httplib::StatusCode::MultipleChoices_300) {
-        return nullptr;
-    }
-    if (found) {
-        return found;
-    }
-    if (status >= httplib::StatusCode::MultipleChoices_300) {
-        throw api_error(r.url + " answers " + std::to_string(status) + " " + trim(all));
-    }
-    json_doc d = json_read(all);
-    if (!d) {
-        throw api_error(r.url + " sent an answer that does not read");
-    }
-    return d;
-}
-
-// the headers of a request of the session after its handshake: those of the
+// the headers of a request of a session after its handshake: those of the
 // 2026-07-28 era, the tool a call names included, or the session id and the
 // version of the 2025 era
-static httplib::Headers era_headers(const session & s, const std::string & method, const std::string & name) {
+static api_headers era_headers(const mcp_session & s, const std::string & method, const std::string & name) {
     if (s.modern) {
-        httplib::Headers h{
+        api_headers h{
             { MCP_VERSION_HEADER, MODERN_VERSION },
             { MCP_METHOD_HEADER,  method         }
         };
@@ -159,28 +70,40 @@ static httplib::Headers era_headers(const session & s, const std::string & metho
     };
 }
 
-// a JSON-RPC request, its result, its params an object, the envelope of the
-// 2026-07-28 era in their _meta when the session speaks it: the version, the
-// client, the forms it shows and the partial results it takes; throws the
-// error the server answers
-static json_doc request(const remote &      r,
-                        const session &     s,
-                        const std::string & method,
-                        const std::string & params,
-                        api_stop &          stop,
-                        std::string &       given,
-                        const std::string & name  = "",
-                        const noted &       heard = nullptr) {
-    const json_mut   doc    = json_new();
-    const json_doc   parsed = json_read(params);
-    yyjson_mut_val * root   = yyjson_mut_obj(doc.get());
+// the server awaits the answer to an exchange: a POST of a body to its url,
+// with the headers of its item, then those of its era
+static void post(mcp_asked & m, mcp_state awaited, const std::string & body, const api_headers & era) {
+    mcp_exchange & x = m.exchange;
+    x                = {};
+    x.sent.method    = "POST";
+    x.sent.url       = m.server.url;
+    x.sent.headers   = remote_carried(m.server);
+    x.sent.headers.emplace(TYPE_HEADER, JSON_TYPE);
+    x.sent.headers.emplace("Accept", std::string(JSON_TYPE) + ", " + EVENTS_TYPE);
+    x.sent.headers.insert(era.begin(), era.end());
+    x.sent.body    = body;
+    x.sent.timeout = m.server.timeout;
+    m.state        = awaited;
+}
+
+// the server awaits the answer to a JSON-RPC request, its params an object,
+// the envelope of the 2026-07-28 era in their _meta when the session speaks
+// it: the version, the client, the forms it shows and the partial results it
+// takes
+static void request(mcp_asked &         m,
+                    mcp_state           awaited,
+                    const std::string & method,
+                    const std::string & params,
+                    const std::string & name = "") {
+    const json_mut   doc  = json_new();
+    yyjson_mut_val * root = yyjson_mut_obj(doc.get());
     yyjson_mut_doc_set_root(doc.get(), root);
     yyjson_mut_obj_add_str(doc.get(), root, "jsonrpc", "2.0");
     yyjson_mut_obj_add_int(doc.get(), root, "id", 1);
     json_put(doc.get(), root, "method", method);
-    yyjson_mut_val * p = yyjson_val_mut_copy(doc.get(), yyjson_doc_get_root(parsed.get()));
+    yyjson_mut_val * p = json_value(doc.get(), params);
     yyjson_mut_obj_add_val(doc.get(), root, "params", p);
-    if (s.modern) {
+    if (m.session.modern) {
         const std::string version = engine_version();
         yyjson_mut_val *  held    = yyjson_mut_obj_get(p, "_meta");
         yyjson_mut_val *  meta    = held ? held : yyjson_mut_obj_add_obj(doc.get(), p, "_meta");
@@ -192,12 +115,42 @@ static json_doc request(const remote &      r,
         yyjson_mut_obj_add_obj(doc.get(), yyjson_mut_obj_add_obj(doc.get(), caps, "elicitation"), MCP_FORM_MODE);
         yyjson_mut_obj_add_obj(doc.get(), caps, MCP_PARTIAL_RESULTS);
     }
-    const std::string body = json_write(doc);
-    json_doc          d    = post(r, body, era_headers(s, method, name), stop, given, false, heard);
-    yyjson_val *      err  = yyjson_obj_get(yyjson_doc_get_root(d.get()), "error");
+    post(m, awaited, json_write(doc), era_headers(m.session, method, name));
+}
+
+// the answer of the exchange that ended, none to a notification the server
+// took; throws why it holds none
+static json_doc answer(const mcp_asked & m, const std::string & unanswered) {
+    const mcp_exchange & x   = m.exchange;
+    const std::string &  url = m.server.url;
+    if (x.status == 0) {
+        throw unreached(url + " does not answer: " + unanswered);
+    }
+    if (x.notification && x.status < HTTP_REFUSED) {
+        return nullptr;
+    }
+    if (x.found) {
+        return x.found;
+    }
+    if (x.status >= HTTP_REFUSED) {
+        throw api_error(url + " answers " + std::to_string(x.status) + " " + trim(x.all));
+    }
+    json_doc d = json_read(x.all);
+    if (!d) {
+        throw api_error(url + " sent an answer that does not read");
+    }
+    return d;
+}
+
+// the result of the request that ended, by its method; throws the error the
+// server answers
+static json_doc result(const mcp_asked & m, const std::string & method, const std::string & unanswered) {
+    json_doc     d   = answer(m, unanswered);
+    yyjson_val * err = yyjson_obj_get(yyjson_doc_get_root(d.get()), "error");
     if (err) {
         yyjson_val * message = yyjson_obj_get(err, "message");
-        throw api_error(r.url + " " + method + ": " + (yyjson_is_str(message) ? yyjson_get_str(message) : "error"));
+        throw api_error(m.server.url + " " + method + ": " +
+                        (yyjson_is_str(message) ? yyjson_get_str(message) : "error"));
     }
     return d;
 }
@@ -205,18 +158,13 @@ static json_doc request(const remote &      r,
 // whether a server speaks the 2026-07-28 era: its answer to server/discover
 // offers it; a server that answers anything else, or an error, speaks the
 // 2025 era, while one that does not answer at all is not reached
-static bool speaks_modern(const remote & r, api_stop & stop) {
-    session     probe{ signature(r), true, true, "", {} };
-    std::string given;
-    json_doc    d;
+static bool speaks_modern(const mcp_asked & m, const std::string & unanswered) {
+    json_doc d;
     try {
-        d = request(r, probe, "server/discover", JSON_OBJECT, stop, given);
+        d = result(m, "server/discover", unanswered);
     } catch (const unreached &) {
         throw;
     } catch (const std::exception &) {
-        if (stop.stopped) {
-            throw;
-        }
         return false;
     }
     size_t       i, n;
@@ -230,56 +178,67 @@ static bool speaks_modern(const remote & r, api_stop & stop) {
     return false;
 }
 
-// the session of a server, opened and listed when it has none or the item
-// changed
-static session opened(const remote & r, api_stop & stop) {
-    {
-        std::lock_guard<std::mutex> lock(g_mutex);
-        const auto                  it = g_sessions.find(r.name);
-        if (it != g_sessions.end() && it->second.open && it->second.signature == signature(r)) {
-            return it->second;
-        }
-    }
-    session     s{ signature(r), true, speaks_modern(r, stop), "", {} };
-    std::string given;
-    if (!s.modern) {
-        request(r, s, "initialize",
-                std::string("{\"protocolVersion\":\"") + PROTOCOL_VERSION +
-                    "\",\"capabilities\":{},\"clientInfo\":{\"name\":\"" + CLIENT_NAME + "\",\"version\":\"" +
-                    engine_version() + "\"}}",
-                stop, given);
-        s.id = given;
-        post(r, "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}", era_headers(s, "", ""), stop, given,
-             true);
-    }
-    for (std::string cursor;;) {
-        const json_doc d =
-            request(r, s, "tools/list", cursor.empty() ? JSON_OBJECT : "{\"cursor\":" + cursor + "}", stop, given);
-        yyjson_val * result = yyjson_obj_get(yyjson_doc_get_root(d.get()), "result");
-        size_t       i, n;
-        yyjson_val * t;
-        yyjson_arr_foreach(yyjson_obj_get(result, "tools"), i, n, t) {
-            yyjson_val * schema = yyjson_obj_get(t, "inputSchema");
-            s.tools.push_back({ r.name,
-                                json_text(yyjson_obj_get(t, "name")),
-                                json_text(yyjson_obj_get(t, "description")),
-                                schema ? json_write(schema) : JSON_OBJECT,
-                                {},
-                                {} });
-        }
-        yyjson_val * next = yyjson_obj_get(result, "nextCursor");
-        if (!yyjson_is_str(next)) {
-            break;
-        }
-        cursor = json_write(next);
-    }
-    log_info("MCP", "Server %s serves %zu tools in the %s era", r.name.c_str(), s.tools.size(),
-             s.modern ? MODERN_VERSION : PROTOCOL_VERSION);
-    std::lock_guard<std::mutex> lock(g_mutex);
-    g_sessions[r.name] = s;
-    return s;
+// the server is asked the page of its tool list its cursor names
+static void list(mcp_asked & m) {
+    request(m, MCP_LISTING, "tools/list", m.cursor.empty() ? JSON_OBJECT : "{\"cursor\":" + m.cursor + "}");
 }
 
+// the server is asked the call: the tool, its arguments, the token of its
+// partial results in the 2026-07-28 era, and once the user answered what the
+// server asked them, their responses with the state it gave
+static void call(mcp_asked & m) {
+    const json_mut   doc  = json_new();
+    yyjson_mut_val * root = yyjson_mut_obj(doc.get());
+    yyjson_mut_doc_set_root(doc.get(), root);
+    json_put(doc.get(), root, "name", m.name);
+    const json_doc parsed = json_read(m.args);
+    yyjson_mut_obj_add_val(
+        doc.get(), root, "arguments",
+        parsed ? yyjson_val_mut_copy(doc.get(), yyjson_doc_get_root(parsed.get())) : yyjson_mut_obj(doc.get()));
+    if (m.session.modern) {
+        yyjson_mut_obj_add_uint(doc.get(), yyjson_mut_obj_add_obj(doc.get(), root, "_meta"), MCP_PARTIAL_TOKEN,
+                                m.token);
+    }
+    if (!m.responses.empty()) {
+        yyjson_mut_val * responses = yyjson_mut_obj_add_obj(doc.get(), root, "inputResponses");
+        for (const auto & r : m.responses) {
+            yyjson_mut_obj_add(responses, yyjson_mut_strncpy(doc.get(), r.first.data(), r.first.size()),
+                               json_value(doc.get(), r.second));
+        }
+    }
+    if (!m.held.empty()) {
+        yyjson_mut_obj_add_val(doc.get(), root, "requestState", json_value(doc.get(), m.held));
+    }
+    request(m, MCP_CALLING, "tools/call", json_write(doc), m.name);
+}
+
+// the session stands: the call goes, or the tools of the server are there
+static void opened(mcp_asked & m) {
+    if (m.calls) {
+        call(m);
+        return;
+    }
+    m.tools = m.session.tools;
+    m.state = MCP_DONE;
+}
+
+// the session of the server, when it stands as the server is named now; else
+// one opens, the server first asked which era it speaks, as that era asks
+static void start(mcp_asked & m) {
+    {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        const auto                  it = g_sessions.find(m.server.name);
+        if (it != g_sessions.end() && it->second.open && it->second.signature == signature(m.server)) {
+            m.session = it->second;
+            opened(m);
+            return;
+        }
+    }
+    m.session = { signature(m.server), true, true, "", {} };
+    request(m, MCP_DISCOVERING, "server/discover", JSON_OBJECT);
+}
+
+// the session of a server stops standing, its tools kept
 static void drop(const std::string & name) {
     std::lock_guard<std::mutex> lock(g_mutex);
     const auto                  it = g_sessions.find(name);
@@ -311,15 +270,6 @@ std::string mcp_unique(std::set<std::string> & taken, const std::string & server
     return valid && taken.insert(served).second ? served : "";
 }
 
-std::vector<mcp_tool> mcp_tools(const remote & r, api_stop & stop) {
-    try {
-        return opened(r, stop).tools;
-    } catch (...) {
-        drop(r.name);
-        throw;
-    }
-}
-
 void mcp_forget(const words_t & named) {
     std::lock_guard<std::mutex> lock(g_mutex);
     for (auto it = g_sessions.begin(); it != g_sessions.end();) {
@@ -335,7 +285,7 @@ std::vector<mcp_tool> mcp_kept(const remote & r) {
 
 // why KiSS does not answer an input a server asks for, empty when it does: a
 // form whose fields are text or yes, as the page answers it
-static std::string unanswered(yyjson_val * input) {
+static std::string unanswerable(yyjson_val * input) {
     yyjson_val *      params = yyjson_obj_get(input, "params");
     const std::string method = json_text(yyjson_obj_get(input, "method"));
     const std::string mode   = json_text(yyjson_obj_get(params, "mode"));
@@ -358,95 +308,196 @@ static std::string unanswered(yyjson_val * input) {
     return "";
 }
 
-mcp_outcome mcp_call(const remote &       r,
-                     const std::string &  name,
-                     const std::string &  args,
-                     api_stop &           stop,
-                     const mcp_answer &   answer,
-                     const tool_partial & partial) {
+// the page of the tool list the server answered: its tools, then the next
+// page while it names one, else the session opened is kept
+static void listed(mcp_asked & m, yyjson_val * page) {
+    size_t       i, n;
+    yyjson_val * t;
+    yyjson_arr_foreach(yyjson_obj_get(page, "tools"), i, n, t) {
+        yyjson_val * schema = yyjson_obj_get(t, "inputSchema");
+        m.session.tools.push_back({ m.server.name,
+                                    json_text(yyjson_obj_get(t, "name")),
+                                    json_text(yyjson_obj_get(t, "description")),
+                                    schema ? json_write(schema) : JSON_OBJECT,
+                                    {},
+                                    {} });
+    }
+    yyjson_val * next = yyjson_obj_get(page, "nextCursor");
+    if (yyjson_is_str(next)) {
+        m.cursor = json_write(next);
+        list(m);
+        return;
+    }
+    log_info("MCP", "Server %s serves %zu tools in the %s era", m.server.name.c_str(), m.session.tools.size(),
+             m.session.modern ? MODERN_VERSION : PROTOCOL_VERSION);
+    {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        g_sessions[m.server.name] = m.session;
+    }
+    opened(m);
+}
+
+// what the server answered the call: the inputs it asks the user for first,
+// each one KiSS answers, with the state it wants back, or its text, its
+// images and its error flag
+static void called(mcp_asked & m, yyjson_val * answered) {
+    if (json_text(yyjson_obj_get(answered, "resultType")) == "input_required") {
+        yyjson_val * inputs = yyjson_obj_get(answered, "inputRequests");
+        if (!yyjson_obj_size(inputs)) {
+            throw api_error(m.server.url + " asks for input and names none");
+        }
+        m.inputs.clear();
+        m.responses.clear();
+        size_t       i, n;
+        yyjson_val * key;
+        yyjson_val * input;
+        yyjson_obj_foreach(inputs, i, n, key, input) {
+            const std::string why = unanswerable(input);
+            if (!why.empty()) {
+                throw api_error(m.server.url + " " + why);
+            }
+            m.inputs.emplace_back(json_text(key), json_write(input));
+        }
+        yyjson_val * state = yyjson_obj_get(answered, "requestState");
+        m.held             = state ? json_write(state) : "";
+        m.state            = MCP_ASKING;
+        return;
+    }
+    m.outcome.ok = !yyjson_is_true(yyjson_obj_get(answered, "isError"));
+    size_t       i, n;
+    yyjson_val * part;
+    yyjson_arr_foreach(yyjson_obj_get(answered, "content"), i, n, part) {
+        const std::string type = json_text(yyjson_obj_get(part, "type"));
+        if (type == "text") {
+            m.outcome.text += (m.outcome.text.empty() ? "" : "\n") + json_text(yyjson_obj_get(part, "text"));
+        } else if (type == "image") {
+            m.outcome.images.push_back(
+                { json_text(yyjson_obj_get(part, "mimeType")), json_text(yyjson_obj_get(part, "data")) });
+        }
+    }
+    m.state = MCP_DONE;
+}
+
+// what the exchange that ended leads to, by what the server awaited
+static void follow(mcp_asked & m, const std::string & unanswered) {
+    switch (m.state) {
+        case MCP_DISCOVERING:
+            m.session.modern = speaks_modern(m, unanswered);
+            if (m.session.modern) {
+                list(m);
+                break;
+            }
+            request(m, MCP_INITIALIZING, "initialize",
+                    std::string("{\"protocolVersion\":\"") + PROTOCOL_VERSION +
+                        "\",\"capabilities\":{},\"clientInfo\":{\"name\":\"" + CLIENT_NAME + "\",\"version\":\"" +
+                        engine_version() + "\"}}");
+            break;
+        case MCP_INITIALIZING:
+            result(m, "initialize", unanswered);
+            m.session.id = m.exchange.given;
+            post(m, MCP_INITIALIZED, "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}",
+                 era_headers(m.session, "", ""));
+            m.exchange.notification = true;
+            break;
+        case MCP_INITIALIZED:
+            answer(m, unanswered);
+            list(m);
+            break;
+        case MCP_LISTING:
+            {
+                const json_doc d = result(m, "tools/list", unanswered);
+                listed(m, yyjson_obj_get(yyjson_doc_get_root(d.get()), "result"));
+                break;
+            }
+        case MCP_CALLING:
+            {
+                const json_doc d = result(m, "tools/call", unanswered);
+                called(m, yyjson_obj_get(yyjson_doc_get_root(d.get()), "result"));
+                break;
+            }
+        default:
+            break;
+    }
+}
+
+mcp_asked mcp_ask(const remote & r) {
+    mcp_asked m;
+    m.server = r;
+    start(m);
+    return m;
+}
+
+mcp_asked mcp_ask(const remote & r, const std::string & name, const std::string & args) {
+    mcp_asked m;
+    m.server = r;
+    m.calls  = true;
+    m.name   = name;
+    m.args   = args;
+    m.token  = ++g_partials;
+    start(m);
+    return m;
+}
+
+bool mcp_head(mcp_asked & m, int status, const std::string &, const api_headers & headers) {
+    mcp_exchange & x = m.exchange;
+    x.status         = status;
+    x.given          = api_header(headers, MCP_SESSION_HEADER);
+    x.streamed       = starts_with(lower(api_header(headers, TYPE_HEADER)), EVENTS_TYPE);
+    return !(x.notification && status < HTTP_REFUSED);
+}
+
+// a notification a stream gives before the answer: the text blocks of a
+// partial result of the call, when it names the token of the call
+static void heard(const mcp_asked & m, const std::string & method, yyjson_val * params, const tool_partial & partial) {
+    yyjson_val * named = yyjson_obj_get(params, MCP_PARTIAL_TOKEN);
+    if (!partial || method != MCP_PARTIAL_RESULT || !yyjson_is_uint(named) || yyjson_get_uint(named) != m.token) {
+        return;
+    }
+    size_t       i, n;
+    yyjson_val * part;
+    yyjson_arr_foreach(yyjson_obj_get(params, "content"), i, n, part) {
+        if (json_text(yyjson_obj_get(part, "type")) == "text") {
+            partial(json_text(yyjson_obj_get(part, "text")));
+        }
+    }
+}
+
+bool mcp_piece(mcp_asked & m, const char * piece, size_t n, const tool_partial & partial) {
+    mcp_exchange & x = m.exchange;
+    if (!x.streamed) {
+        x.all.append(piece, n);
+        return true;
+    }
+    return x.events.feed(piece, n, [&](const std::string & event) {
+        json_doc     d      = json_read(event);
+        yyjson_val * root   = d ? yyjson_doc_get_root(d.get()) : nullptr;
+        yyjson_val * method = yyjson_obj_get(root, "method");
+        if (yyjson_obj_get(root, "result") || yyjson_obj_get(root, "error")) {
+            x.found = d;
+        } else if (m.state == MCP_CALLING && yyjson_is_str(method) && !yyjson_obj_get(root, "id")) {
+            heard(m, yyjson_get_str(method), yyjson_obj_get(root, "params"), partial);
+        }
+        return !x.found;
+    });
+}
+
+void mcp_end(mcp_asked & m, const std::string & unanswered) {
     try {
-        const session    s = opened(r, stop);
-        std::string      given;
-        const json_mut   doc  = json_new();
-        yyjson_mut_val * root = yyjson_mut_obj(doc.get());
-        yyjson_mut_doc_set_root(doc.get(), root);
-        json_put(doc.get(), root, "name", name);
-        const json_doc parsed = json_read(args);
-        yyjson_mut_obj_add_val(
-            doc.get(), root, "arguments",
-            parsed ? yyjson_val_mut_copy(doc.get(), yyjson_doc_get_root(parsed.get())) : yyjson_mut_obj(doc.get()));
-        // the text blocks of each partial result of this call, as they come
-        const uint64_t token = ++g_partials;
-        const noted    heard = [&](const std::string & method, yyjson_val * params) {
-            yyjson_val * named = yyjson_obj_get(params, MCP_PARTIAL_TOKEN);
-            if (!partial || method != MCP_PARTIAL_RESULT || !yyjson_is_uint(named) || yyjson_get_uint(named) != token) {
-                return;
-            }
-            size_t       i, n;
-            yyjson_val * part;
-            yyjson_arr_foreach(yyjson_obj_get(params, "content"), i, n, part) {
-                if (json_text(yyjson_obj_get(part, "type")) == "text") {
-                    partial(json_text(yyjson_obj_get(part, "text")));
-                }
-            }
-        };
-        if (s.modern) {
-            yyjson_mut_obj_add_uint(doc.get(), yyjson_mut_obj_add_obj(doc.get(), root, "_meta"), MCP_PARTIAL_TOKEN,
-                                    token);
-        }
-        for (;;) {
-            const std::string body   = json_write(doc);
-            const json_doc    d      = request(r, s, "tools/call", body, stop, given, name, heard);
-            yyjson_val *      result = yyjson_obj_get(yyjson_doc_get_root(d.get()), "result");
-            if (json_text(yyjson_obj_get(result, "resultType")) == "input_required") {
-                // the call again, with what the user answered to each input
-                yyjson_val * inputs = yyjson_obj_get(result, "inputRequests");
-                if (!yyjson_obj_size(inputs)) {
-                    throw api_error(r.url + " asks for input and names none");
-                }
-                yyjson_mut_obj_remove_key(root, "inputResponses");
-                yyjson_mut_obj_remove_key(root, "requestState");
-                yyjson_mut_val * responses = yyjson_mut_obj_add_obj(doc.get(), root, "inputResponses");
-                size_t           i, n;
-                yyjson_val *     key;
-                yyjson_val *     input;
-                yyjson_obj_foreach(inputs, i, n, key, input) {
-                    const std::string why = unanswered(input);
-                    if (!why.empty()) {
-                        throw api_error(r.url + " " + why);
-                    }
-                    const std::string response = answer(json_write(input));
-                    const json_doc    answered = json_read(response);
-                    // the key copied into the call, as the answer it holds:
-                    // the answer of the server it comes from is gone before
-                    // the call goes again
-                    yyjson_mut_obj_add(responses,
-                                       yyjson_mut_strncpy(doc.get(), yyjson_get_str(key), yyjson_get_len(key)),
-                                       yyjson_val_mut_copy(doc.get(), yyjson_doc_get_root(answered.get())));
-                }
-                yyjson_val * state = yyjson_obj_get(result, "requestState");
-                if (state) {
-                    yyjson_mut_obj_add_val(doc.get(), root, "requestState", yyjson_val_mut_copy(doc.get(), state));
-                }
-                continue;
-            }
-            mcp_outcome out;
-            out.ok = !yyjson_is_true(yyjson_obj_get(result, "isError"));
-            size_t       i, n;
-            yyjson_val * part;
-            yyjson_arr_foreach(yyjson_obj_get(result, "content"), i, n, part) {
-                const std::string type = json_text(yyjson_obj_get(part, "type"));
-                if (type == "text") {
-                    out.text += (out.text.empty() ? "" : "\n") + json_text(yyjson_obj_get(part, "text"));
-                } else if (type == "image") {
-                    out.images.push_back(
-                        { json_text(yyjson_obj_get(part, "mimeType")), json_text(yyjson_obj_get(part, "data")) });
-                }
-            }
-            return out;
-        }
+        follow(m, unanswered);
     } catch (...) {
-        drop(r.name);
+        drop(m.server.name);
+        m.state = MCP_DONE;
         throw;
+    }
+}
+
+const std::string & mcp_input(const mcp_asked & m) {
+    return m.inputs[m.responses.size()].second;
+}
+
+void mcp_answered(mcp_asked & m, const std::string & response) {
+    m.responses.emplace_back(m.inputs[m.responses.size()].first, response);
+    if (m.responses.size() == m.inputs.size()) {
+        call(m);
     }
 }

@@ -1,15 +1,14 @@
 // agent.cpp: the agent of the server, the host of the turn of each
-// conversation: one thread per turn does the one thing the turn awaits, the
-// tools of the MCP servers listed, a request sent, a pause, a tool run, the
-// wait for the user, and hands back what came of it; what a page sends
-// reaches the turn the same way
+// conversation: one thread per turn does the one thing the turn awaits, a
+// request sent, a pause, a tool of this server run, the wait for the user,
+// and hands back what came of it; what a page sends reaches the turn the same
+// way
 
 #include "lib/agent.h"
 
 #include "lib/api.h"
 #include "lib/json.h"
 #include "lib/log.h"
-#include "lib/mcp.h"
 #include "lib/pulse.h"
 #include "lib/quit.h"
 #include "lib/tools.h"
@@ -19,14 +18,11 @@
 #include <map>
 #include <memory>
 #include <mutex>
-#include <set>
 
-// a turn as it runs: the turn itself, what stops the work done for it, and
-// the MCP servers that failed in it, as they were named
+// a turn as it runs: the turn itself, and what stops the work done for it
 struct running_t {
-    turn                  t;
-    api_stop              stop;
-    std::set<std::string> down;
+    turn     t;
+    api_stop stop;
 };
 
 // the turn of each conversation
@@ -37,44 +33,6 @@ static std::map<std::string, std::shared_ptr<running_t>> g_turns;
 // the thread of a turn that waits for the user that its turn moved
 static std::mutex              g_core;
 static std::condition_variable g_moved;
-
-// a server as it is named: its name, url, headers and key
-static std::string signature(const remote & r) {
-    return r.name + "\n" + r.url + "\n" + r.headers + "\n" + r.value;
-}
-
-// the tools the MCP servers of a round list, those of each server in turn; a
-// server that fails serves the tools it listed last, each call answering its
-// error, and is not asked again in the turn, the turn holding it as it was
-// named, so a new url, key or header tries it again; a failure logs once a
-// turn
-static std::vector<mcp_tool> list(running_t & r, const std::vector<remote> & servers) {
-    std::vector<mcp_tool> listed;
-    for (const remote & server : servers) {
-        std::vector<mcp_tool> tools;
-        if (r.down.count(signature(server))) {
-            tools = mcp_kept(server);
-        } else {
-            try {
-                tools = mcp_tools(server, r.stop);
-            } catch (const std::exception & e) {
-                if (r.stop.stopped) {
-                    throw;
-                }
-                r.down.insert(signature(server));
-                tools = mcp_kept(server);
-                if (tools.empty()) {
-                    log_error("Agent", "MCP server %s serves no tool: %s", server.name.c_str(), e.what());
-                } else {
-                    log_error("Agent", "MCP server %s serves the %zu tools it listed last: %s", server.name.c_str(),
-                              tools.size(), e.what());
-                }
-            }
-        }
-        listed.insert(listed.end(), tools.begin(), tools.end());
-    }
-    return listed;
-}
 
 // what the host did for the turn is over: a turn stopped meanwhile takes the
 // stop, else what came of it, as fed tells the turn
@@ -94,21 +52,6 @@ static void hand(running_t & r, const std::function<void(double now)> & fed) {
 static void fail(running_t & r, uint64_t n, const std::exception & e) {
     const std::string why = turn_explain(e);
     hand(r, [&](double now) { turn_failed(r.t, n, now, why); });
-}
-
-// the tools of the MCP servers the turn awaits, listed
-static void preparing(running_t & r, uint64_t n) {
-    std::vector<remote> servers;
-    {
-        std::lock_guard<std::mutex> lock(g_core);
-        servers = r.t.set.servers;
-    }
-    try {
-        const std::vector<mcp_tool> listed = list(r, servers);
-        hand(r, [&](double now) { turn_prepared(r.t, n, now, listed); });
-    } catch (const std::exception & e) {
-        fail(r, n, e);
-    }
 }
 
 // the request the turn awaits the answer of, sent, its answer handed as it
@@ -144,9 +87,8 @@ static void pausing(running_t & r, uint64_t n) {
     hand(r, [&](double now) { turn_woken(r.t, n, now); });
 }
 
-// the tool the turn awaits, run: its output handed as it comes, then what it
-// answers; a tool of an MCP server gets what the user answers each time it
-// asks them
+// the tool of this server the turn awaits, run: its output handed as it
+// comes, then what it answers
 static void running(running_t & r, uint64_t n) {
     turn &      t = r.t;
     turn_tool   x;
@@ -160,26 +102,6 @@ static void running(running_t & r, uint64_t n) {
         std::lock_guard<std::mutex> lock(g_core);
         turn_partial(t, n, text);
     };
-    if (x.server) {
-        const mcp_answer answer = [&](const std::string & input) {
-            std::unique_lock<std::mutex> lock(g_core);
-            turn_asks(t, n, pulse_now(), input);
-            g_moved.wait(lock, [&] { return t.state != TURN_FILLING || t.awaited != n; });
-            if (t.awaited != n) {
-                throw api_error(TURN_STOPPED);
-            }
-            return t.response;
-        };
-        // a server that does not answer answers its error
-        mcp_outcome out;
-        try {
-            out = mcp_call(*x.server, x.bare, x.args.empty() ? JSON_OBJECT : x.args, r.stop, answer, partial);
-        } catch (const std::exception & e) {
-            out.text = e.what();
-        }
-        hand(r, [&](double now) { turn_served(t, n, now, out); });
-        return;
-    }
     const tool_tick tick = [&r] {
         return !r.stop.stopped;
     };
@@ -219,11 +141,10 @@ static void drive(const std::shared_ptr<running_t> & r) {
             }
         }
         switch (state) {
-            case TURN_PREPARING:
-                preparing(*r, n);
-                break;
+            case TURN_LISTING:
             case TURN_PICKING:
             case TURN_STREAMING:
+            case TURN_CALLING:
                 sending(*r, n);
                 break;
             case TURN_PAUSING:

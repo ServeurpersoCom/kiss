@@ -8,10 +8,9 @@
 // a server that answers what does not read serves nothing; a server that
 // fails keeps the tools it listed last, each call failing
 
-#include "lib/mcp.h"
-
 #include "httplib.h"
 #include "laws.h"
+#include "lib/api.h"
 #include "yyjson.h"
 
 #include <cstdio>
@@ -217,8 +216,8 @@ int main() {
     bool failed = false;
     try {
         mcp_call(r, "a", "{}", stop, none, nullptr);
-    } catch (const std::exception &) {
-        failed = true;
+    } catch (const std::exception & e) {
+        failed = std::string(e.what()).find(r.url + " answers 503") == 0;
     }
     bool unlisted = false;
     try {
@@ -226,7 +225,8 @@ int main() {
     } catch (const std::exception &) {
         unlisted = true;
     }
-    law(failed && unlisted && mcp_kept(r).size() == 2, "a server that fails keeps the tools it listed last");
+    law(failed && unlisted && mcp_kept(r).size() == 2,
+        "a server that fails tells the status it answers, and keeps the tools it listed last");
     remote moved = r;
     moved.url += "/moved";
     law(mcp_kept(moved).empty(), "a server named anew keeps none of the tools of its old name");
