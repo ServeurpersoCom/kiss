@@ -1,10 +1,10 @@
 import type { ConfigReader } from './engine.js';
 
-// the keychain of the page: the one place the value of a key is read, as the
-// header of a request leaves, and the one list of every secret the page has
-// known, which the seal reads <removed> in what leaves the memory of the page,
-// the request to the model, a conversation stored or exported; a secret goes
-// out where it must, and nothing kept or sent to the model holds it
+// the keychain of the page: the one place the page reads the value of a key,
+// as the header of a request to the KiSS server it attaches to leaves, and the
+// one list of every secret the page has known, which the seal reads <removed>
+// in what the page answers that server; the core seals what it stores and
+// sends to a model with its own
 
 // where a key goes when nothing else says: Header, or Header: Scheme
 export const BEARER = 'Authorization: Bearer';

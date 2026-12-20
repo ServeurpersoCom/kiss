@@ -1,6 +1,5 @@
 import type { Module } from '../engine/engine.js';
-import { endpoints, listModels } from '../lib/api.js';
-import { routed } from '../lib/mcp.js';
+import { models, routed } from '../lib/servers.js';
 
 export default {
 	name: 'endpoints',
@@ -15,15 +14,9 @@ export default {
 	},
 	// every endpoint lists its models
 	async check(config) {
-		const failures = await Promise.all(
-			endpoints(config).map((e) =>
-				listModels(e).then(
-					() => null,
-					(err: Error) => `endpoints ${e.name}: ${err.message}`
-				)
-			)
-		);
-		const failed = failures.filter((f) => f !== null);
-		return failed.length ? failed.join(', ') : null;
+		const failed = (await models(config)).filter((e) => e.error);
+		return failed.length
+			? failed.map((e) => `endpoints ${e.endpoint}: ${e.error}`).join(', ')
+			: null;
 	}
 } satisfies Module;

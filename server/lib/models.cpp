@@ -57,8 +57,11 @@ api_named models_end(const models_asked & a, const std::string & unanswered) {
     }
     api_named      out;
     const json_doc doc = json_read(a.body);
-    size_t         i, n;
-    yyjson_val *   m;
+    if (!doc) {
+        throw api_error(e.server.url + " sent a model list that does not read");
+    }
+    size_t       i, n;
+    yyjson_val * m;
     yyjson_arr_foreach(yyjson_obj_get(yyjson_doc_get_root(doc.get()), "data"), i, n, m) {
         yyjson_val * id = yyjson_obj_get(m, "id");
         if (yyjson_is_str(id)) {

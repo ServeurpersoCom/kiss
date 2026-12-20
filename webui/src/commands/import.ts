@@ -36,7 +36,7 @@ export default {
 				.filter((l) => l)
 				.join(NEWLINE);
 		}
-		const { added, skipped } = await ctx.conversations.unpack(text);
+		const { added, skipped } = ctx.conversations.unpack(text);
 		if (!added.length && !skipped.length) throw new Error('the file holds no conversation');
 		const line = (id: string, title: string) =>
 			shown(id) + titled(title, (v) => ctx.schema.quote(v));

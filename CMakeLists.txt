@@ -116,7 +116,7 @@ add_executable(protocol_test server/tests/protocol.cpp server/protocols/chat.cpp
                server/protocols/responses.cpp server/lib/protocol.cpp server/lib/reply.cpp
                server/lib/conversation.cpp server/engine/parse.cpp server/engine/seal.cpp server/engine/text.cpp)
 target_include_directories(protocol_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/server)
-target_compile_definitions(protocol_test PRIVATE BODIES="${CMAKE_CURRENT_SOURCE_DIR}/webui/tests/bodies.jsonl")
+target_compile_definitions(protocol_test PRIVATE BODIES="${CMAKE_CURRENT_SOURCE_DIR}/server/tests/bodies.jsonl")
 target_link_libraries(protocol_test PRIVATE yyjson)
 add_custom_command(TARGET protocol_test POST_BUILD COMMAND protocol_test)
 
@@ -130,11 +130,11 @@ add_custom_command(TARGET protocol_test POST_BUILD COMMAND protocol_test)
 # machine of the server and a POSIX shell answering alike; engine_test, the
 # engine, twins of the laws of the page; http_test, the admission of a
 # request, against the server listening on loopback; compaction_test, the
-# compaction of a history, the twins of those of the page
+# compaction of a history
 foreach(test mcp turn agent actions place engine http compaction)
     add_executable(${test}_test server/tests/${test}.cpp)
     target_link_libraries(${test}_test PRIVATE kiss)
     add_custom_command(TARGET ${test}_test POST_BUILD COMMAND ${test}_test)
 endforeach()
-target_compile_definitions(agent_test PRIVATE COMPACTION="${CMAKE_CURRENT_SOURCE_DIR}/webui/tests/compaction.jsonl"
-                                              COMPACT="${CMAKE_CURRENT_SOURCE_DIR}/webui/tests/compact.jsonl")
+target_compile_definitions(agent_test PRIVATE COMPACTION="${CMAKE_CURRENT_SOURCE_DIR}/server/tests/compaction.jsonl"
+                                              COMPACT="${CMAKE_CURRENT_SOURCE_DIR}/server/tests/compact.jsonl")

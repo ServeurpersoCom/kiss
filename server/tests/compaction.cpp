@@ -1,5 +1,5 @@
 // compaction.cpp: the laws of the compaction of a history, run as the build
-// ends, the twins of compaction.test.ts of the page: the model reads every
+// ends: the model reads every
 // step without a summary, the commands left out; from the last summary, its
 // kept steps first, across the summary before it; a summary folds the steps
 // but the preserved ones, sending the very prefix the model last read, and

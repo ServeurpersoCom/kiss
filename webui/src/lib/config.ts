@@ -15,8 +15,6 @@ export const storeName = (name: string): string =>
 // engine
 // between the endpoint and the model id in the name of a model: prod/qwen3:8b
 export const MODEL_SEPARATOR = '/';
-// a tool name as every model API takes it
-export const TOOL_NAME_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 // between the MCP server and its tool in the item that sets the tool:
 // exa/web_search_exa
 export const TOOL_SEPARATOR = '/';
@@ -62,10 +60,6 @@ export const titled = (title: string, quote: (value: string) => string): string 
 // the page that a site writes over it: set lines both
 export const FACTORY_FILE = 'factory client.conf';
 export const SITE_CONFIG_URL = 'client.conf';
-
-// mcp: a connection, its handshake and tool list, within MCP_CONNECT_TIMEOUT_MS,
-// so a server that answers no more never holds a turn for longer
-export const MCP_CONNECT_TIMEOUT_MS = 5000;
 
 // agent
 export const TITLE_LENGTH = 60;

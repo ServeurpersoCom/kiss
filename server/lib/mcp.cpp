@@ -155,10 +155,18 @@ static json_doc result(const mcp_asked & m, const std::string & method, const st
     return d;
 }
 
+// what a server says of itself in the result that opens its session, as JSON,
+// nothing when it says nothing
+static std::string says(yyjson_val * opened) {
+    yyjson_val * info = yyjson_obj_get(opened, "serverInfo");
+    return info ? json_write(info) : "";
+}
+
 // whether a server speaks the 2026-07-28 era: its answer to server/discover
-// offers it; a server that answers anything else, or an error, speaks the
-// 2025 era, while one that does not answer at all is not reached
-static bool speaks_modern(const mcp_asked & m, const std::string & unanswered) {
+// offers it, with what the server says of itself; a server that answers
+// anything else, or an error, speaks the 2025 era, while one that does not
+// answer at all is not reached
+static bool speaks_modern(mcp_asked & m, const std::string & unanswered) {
     json_doc d;
     try {
         d = result(m, "server/discover", unanswered);
@@ -167,11 +175,12 @@ static bool speaks_modern(const mcp_asked & m, const std::string & unanswered) {
     } catch (const std::exception &) {
         return false;
     }
+    yyjson_val * discovered = yyjson_obj_get(yyjson_doc_get_root(d.get()), "result");
     size_t       i, n;
     yyjson_val * v;
-    yyjson_arr_foreach(yyjson_obj_get(yyjson_obj_get(yyjson_doc_get_root(d.get()), "result"), "supportedVersions"), i,
-                       n, v) {
+    yyjson_arr_foreach(yyjson_obj_get(discovered, "supportedVersions"), i, n, v) {
         if (yyjson_is_str(v) && std::string(yyjson_get_str(v)) == MODERN_VERSION) {
+            m.session.says = says(discovered);
             return true;
         }
     }
@@ -212,10 +221,15 @@ static void call(mcp_asked & m) {
     request(m, MCP_CALLING, "tools/call", json_write(doc), m.name);
 }
 
-// the session stands: the call goes, or the tools of the server are there
+// the session stands: the call goes, or the request read as it is, or the
+// tools of the server are there
 static void opened(mcp_asked & m) {
     if (m.calls) {
         call(m);
+        return;
+    }
+    if (!m.method.empty()) {
+        request(m, MCP_READING, m.method, JSON_OBJECT);
         return;
     }
     m.tools = m.session.tools;
@@ -234,7 +248,7 @@ static void start(mcp_asked & m) {
             return;
         }
     }
-    m.session = { signature(m.server), true, true, "", {} };
+    m.session = { signature(m.server), true, true, "", "", {} };
     request(m, MCP_DISCOVERING, "server/discover", JSON_OBJECT);
 }
 
@@ -393,8 +407,11 @@ static void follow(mcp_asked & m, const std::string & unanswered) {
                         engine_version() + "\"}}");
             break;
         case MCP_INITIALIZING:
-            result(m, "initialize", unanswered);
-            m.session.id = m.exchange.given;
+            {
+                const json_doc d = result(m, "initialize", unanswered);
+                m.session.says   = says(yyjson_obj_get(yyjson_doc_get_root(d.get()), "result"));
+                m.session.id     = m.exchange.given;
+            }
             post(m, MCP_INITIALIZED, "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}",
                  era_headers(m.session, "", ""));
             m.exchange.notification = true;
@@ -413,6 +430,13 @@ static void follow(mcp_asked & m, const std::string & unanswered) {
             {
                 const json_doc d = result(m, "tools/call", unanswered);
                 called(m, yyjson_obj_get(yyjson_doc_get_root(d.get()), "result"));
+                break;
+            }
+        case MCP_READING:
+            {
+                const json_doc d = result(m, m.method, unanswered);
+                m.result         = json_write(yyjson_obj_get(yyjson_doc_get_root(d.get()), "result"));
+                m.state          = MCP_DONE;
                 break;
             }
         default:
@@ -434,6 +458,14 @@ mcp_asked mcp_ask(const remote & r, const std::string & name, const std::string 
     m.name   = name;
     m.args   = args;
     m.token  = ++g_partials;
+    start(m);
+    return m;
+}
+
+mcp_asked mcp_read(const remote & r, const std::string & method) {
+    mcp_asked m;
+    m.server = r;
+    m.method = method;
     start(m);
     return m;
 }

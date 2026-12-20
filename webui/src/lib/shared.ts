@@ -1,12 +1,12 @@
-import type { Delta, Message, Protocol, Reader } from './types.js';
+import type { Outcome } from './types.js';
 import wasm from '../../shared/shared.wasm?inline';
 
 // the C++ the page shares with the server, the very sources of server/
-// compiled to WebAssembly: the engine of the CLI, the protocols an endpoint
-// speaks, the compaction of a history, the conversations as a file and the
-// output of a tool within its budget; a call hands a text over and reads the
-// text it answers, JSON unless said; none of them waits, so the page calls
-// each as a function of its own
+// compiled to WebAssembly: the engine of the CLI, the conversations and the
+// turns of the agent that answers in them; a call hands a text over and reads
+// the text it answers, JSON unless said; none of them waits, reaches a
+// network or reads a clock, so the page calls each as a function of its own,
+// gives it the moment, and does itself what a turn awaits
 
 // a call of a text: where it sits and its bytes, 1 once answered, 0 once it
 // failed, the answer then saying why
@@ -20,27 +20,37 @@ interface Core extends WebAssembly.Exports {
 	free(at: number): void;
 	answer(): number;
 	answered(): number;
-	names: Call;
-	headers: Call;
-	body: Call;
-	reader_open: Call;
-	reader_read(reader: number, at: number, size: number): number;
-	bounded(budget: number, at: number, size: number): number;
-	reader_close(reader: number): void;
-	compacted: Call;
-	folding: Call;
 	engine_boot: Call;
 	engine_attempt: Call;
 	engine_values: Call;
 	engine_complete: Call;
-	engine_redact: Call;
 	engine_lines: Call;
 	engine_keys: Call;
-	conversations: Call;
 	engine_path: Call;
 	engine_extend: Call;
 	engine_forget: Call;
 	engine_choose: Call;
+	library_open: Call;
+	follow(over: number, now: number): number;
+	act(now: number, seed: bigint, at: number, size: number): number;
+	turns: Call;
+	leave: Call;
+	ask: Call;
+	head(doing: number, at: number, size: number): number;
+	piece(doing: number, now: number, at: number, size: number): number;
+	ended(doing: number, now: number, at: number, size: number): number;
+	woken(doing: number, now: number): number;
+	kept(doing: number, now: number): number;
+	held(doing: number, ms: number): number;
+	ran(doing: number, now: number, at: number, size: number): number;
+	owed: Call;
+	written: Call;
+	retitle: Call;
+	conversations: Call;
+	pack: Call;
+	unpack: Call;
+	served: Call;
+	logged: Call;
 }
 
 // the system the module is built for, which the page gives it none of: no
@@ -87,9 +97,8 @@ function answer(): string {
 	return decoder.decode(new Uint8Array(core.memory.buffer, core.answer(), core.answered()));
 }
 
-// a text handed to a call for as long as it runs, then what the call returns
-function hand(text: string, run: Call): number {
-	const given = encoder.encode(text);
+// bytes handed to a call for as long as it runs, then what the call returns
+function hand(given: Uint8Array, run: Call): number {
 	const at = core.malloc(given.length);
 	new Uint8Array(core.memory.buffer).set(given, at);
 	try {
@@ -99,71 +108,11 @@ function hand(text: string, run: Call): number {
 	}
 }
 
-// what a call answers a text, throwing why it failed
-function call(run: Call, text: string): string {
-	if (!hand(text, run)) throw new Error(answer());
+// what a call answers a text, or bytes, throwing why it failed
+function call(run: Call, text: string | Uint8Array = ''): string {
+	const given = typeof text === 'string' ? encoder.encode(text) : text;
+	if (!hand(given, run)) throw new Error(answer());
 	return answer();
-}
-
-// what the shared code names
-const names: {
-	protocols: Pick<Protocol, 'name' | 'path' | 'models' | 'described' | 'key' | 'last'>[];
-	compaction: { trigger: string; preserve: string };
-} = JSON.parse(call(core.names, ''));
-
-// a reader of one stream, closed once the stream is read
-function reader(protocol: string): Reader {
-	const opened = hand(protocol, core.reader_open);
-	const read = (data: string): Delta | undefined => {
-		const delta = call((at, size) => core.reader_read(opened, at, size), data);
-		return delta ? JSON.parse(delta) : undefined;
-	};
-	return Object.assign(read, { close: () => core.reader_close(opened) });
-}
-
-// the protocols of KiSS, the first the one an endpoint speaks unless set
-export const protocols: readonly Protocol[] = names.protocols.map((p) => ({
-	...p,
-	headers: (headers) =>
-		JSON.parse(call(core.headers, JSON.stringify({ protocol: p.name, headers }))),
-	body: (request) => JSON.parse(call(core.body, JSON.stringify({ protocol: p.name, request }))),
-	reader: () => reader(p.name)
-}));
-
-// the keys of a model that KiSS reads itself, never sent
-export const TRIGGER = names.compaction.trigger;
-export const PRESERVE = names.compaction.preserve;
-
-// the history as the model reads it: once a request holds as many tokens as
-// the trigger of its model, the steps the model reads but the preserved last
-// ones fold into a summary, a round of the turn the next request reads
-// instead of them
-export function compacted(messages: readonly Message[]): Message[] {
-	return JSON.parse(call(core.compacted, JSON.stringify(messages)));
-}
-
-// what a summary of the history asks the model, the steps it folds then the
-// ask, and how many steps it keeps; none when the steps it reads fold none
-// past the preserved ones
-export function folding(
-	messages: readonly Message[],
-	preserve: number
-): { messages: Message[]; kept: number } | null {
-	return JSON.parse(call(core.folding, JSON.stringify({ messages, preserve })));
-}
-
-// a text as a tool returns it within a budget of bytes counted as UTF-8:
-// whole when it fits, else its head, the line that counts the bytes hidden,
-// and its tail, the three within the budget, so a text cut already comes back
-// as it is
-export function bounded(text: string, budget: number): string {
-	return call((at, size) => core.bounded(budget, at, size), text);
-}
-
-// a file of conversations read as the server reads one, throwing where it
-// goes wrong
-export function refused(file: string): void {
-	call(core.conversations, file);
 }
 
 // a configuration the page keeps for the engine: its lines and when it was
@@ -174,10 +123,9 @@ export interface Kept {
 }
 
 // what the page gives the engine with a call: the configurations it keeps, by
-// name, and its conversations, newest first
+// name
 export interface Given {
 	kept: Record<string, Kept>;
-	conversations: { id: string; title: string; updated: number; pinned: boolean }[];
 }
 
 // what the user is asked: a secret to type, or with yes a url to let or a
@@ -206,7 +154,6 @@ export interface Attempt {
 	asks: Ask[];
 	written: Record<string, string>;
 	erased: string[];
-	forgotten: string[];
 }
 
 // a key the page declares of its own, as a module of the page writes it: css
@@ -341,21 +288,16 @@ export const engine = {
 	// by stored key, a secret as it is, and the items of each module
 	// and the reset value of each key that has one
 	values(): Snapshot {
-		return JSON.parse(call(core.engine_values, ''));
+		return JSON.parse(call(core.engine_values));
 	},
 	// every key the engine reads, those the page declared among them
 	keys(): Read[] {
-		return JSON.parse(call(core.engine_keys, ''));
+		return JSON.parse(call(core.engine_keys));
 	},
 	// the lines that set a configuration, its secrets as they are
 	lines(config: string): string[] {
 		const text = call(core.engine_lines, config);
 		return text ? text.split('\n') : [];
-	},
-	// the lines of a model as the page keeps them, the value of every secret
-	// they write removed
-	redact(text: string): string {
-		return call(core.engine_redact, text);
 	},
 	// the words that may complete a line being typed, from the items the page
 	// knows its modules serve, by module, and what it offers after each command
@@ -382,5 +324,187 @@ export const engine = {
 	// the path of the command a line spells, none when it spells none
 	path(text: string): string[] {
 		return JSON.parse(call(core.engine_path, text));
+	}
+};
+
+// a request of the core as the page sends it: its method, its url, relative
+// to the page when the configuration writes it so, its headers, its body, and
+// the seconds its server is given to answer
+export interface Sent {
+	method: string;
+	url: string;
+	headers: Record<string, string>;
+	body: string;
+	timeout: number;
+}
+
+// what a turn awaits of the page, by its conversation: send, the request it
+// awaits the answer of; pause, the seconds it waits; keep, the conversations
+// stored; run, the config tool of the page with its arguments, the line of
+// the user when it runs alone; each under the number the page hands back what
+// came of it by; wait, the answer of the user, which an action brings; leave,
+// nothing more, the turn done
+export type Awaited = { id: string } & (
+	| { does: 'send'; doing: number; request: Sent }
+	| { does: 'pause'; doing: number; seconds: number }
+	| { does: 'keep'; doing: number }
+	| { does: 'run'; doing: number; args: string; line: boolean }
+	| { does: 'wait' }
+	| { does: 'leave' }
+);
+
+// a server the page asks outside any turn, as it stands: the exchange it
+// awaits, under the number the page hands back what comes of it by, with its
+// request; or what came of it: the models an endpoint lists, with the
+// endpoint and the model chat model names when asked so, unset telling why a
+// turn would have none; the tools an MCP server serves, what it says of
+// itself and the result of the request read; or why it fails, with the status
+// it answered and the tools it listed last
+export interface Server {
+	doing?: number;
+	request?: Sent;
+	models?: string[];
+	endpoint?: string;
+	model?: string;
+	unset?: string;
+	tools?: string[];
+	says?: { title?: string; description?: string };
+	result?: unknown;
+	error?: string;
+	status?: number;
+}
+
+// what the page asks a server outside any turn: the models of an endpoint,
+// the endpoint chat model names, the tools of an MCP server, or a request of
+// one read as it is; of the configuration a batch asked the page of when of
+// numbers it, else of the one that runs
+export type Asked = (
+	{ models: string } | { chat: true } | { tools: string } | { read: string; method: string }
+) & {
+	of?: number;
+};
+
+// a conversation as a line names it
+export interface Named {
+	id: string;
+	title: string;
+}
+
+// a tool of an MCP server as a model of the page sees it: its server, its
+// name, the name it is served under, empty once left out, and the item of
+// tools that sets it
+interface Offered {
+	server: string;
+	name: string;
+	served: string;
+	item: string;
+}
+
+// the core of the server as the page hosts it: its library holds the
+// conversations of the browser, its actions change them as those of a KiSS
+// server do, and its turns answer in them, each awaiting one thing of the
+// page at a time; now is the moment a call is made at, in milliseconds since
+// the epoch
+export const host = {
+	// the conversations the browser kept, each as the file of one; those that
+	// do not read, and why
+	open(files: readonly string[]): string[] {
+		return JSON.parse(call(core.library_open, JSON.stringify(files))).skipped;
+	},
+	// the events a page that follows the conversations applies, one JSON object
+	// per line: every conversation when it starts over, then what changed since
+	// it last asked
+	follow(over: boolean, now: number): string {
+		return call(() => core.follow(Number(over), now));
+	},
+	// an action of the user, as a KiSS server takes it; the status that keeps
+	// it from being applied, none once applied, and why, the conversation a
+	// line opened or went in, and the modules whose keys it changed
+	act(
+		name: string,
+		body: object,
+		now: number,
+		seed: bigint
+	): { status: number; why: string; created: string; changed: string[] } {
+		return JSON.parse(
+			call((at, size) => core.act(now, seed, at, size), JSON.stringify({ name, body }))
+		);
+	},
+	turns(): Awaited[] {
+		return JSON.parse(call(core.turns));
+	},
+	// the page does nothing more for the turn of a conversation, which is done
+	leave(id: string): void {
+		call(core.leave, id);
+	},
+	ask(asked: Asked): Server {
+		return JSON.parse(call(core.ask, JSON.stringify(asked)));
+	},
+	// the head of the answer to what the page sent; whether its body is worth
+	// reading
+	head(doing: number, status: number, said: string, headers: Record<string, string>): boolean {
+		const head = JSON.stringify({ status, said, headers });
+		return JSON.parse(call((at, size) => core.head(doing, at, size), head));
+	},
+	// a piece of its body; whether the rest is worth reading
+	piece(doing: number, now: number, piece: Uint8Array): boolean {
+		return JSON.parse(call((at, size) => core.piece(doing, now, at, size), piece));
+	},
+	// the answer ended, unanswered telling why when no head came; a server
+	// asked outside any turn as it stands then
+	ended(doing: number, now: number, unanswered: string): Server | undefined {
+		const stands = call((at, size) => core.ended(doing, now, at, size), unanswered);
+		return stands ? JSON.parse(stands) : undefined;
+	},
+	woken(doing: number, now: number): void {
+		call(() => core.woken(doing, now));
+	},
+	kept(doing: number, now: number): void {
+		call(() => core.kept(doing, now));
+	},
+	// the time the user took on what the page asked them itself while it ran
+	// its tool for a turn
+	held(doing: number, ms: number): void {
+		call(() => core.held(doing, ms));
+	},
+	ran(doing: number, now: number, outcome: Outcome): void {
+		call((at, size) => core.ran(doing, now, at, size), JSON.stringify(outcome));
+	},
+	// the files the library owes, each the file of one conversation, its text
+	// null once the conversation is gone, taken
+	owed(): { id: string; text: string | null }[] {
+		return JSON.parse(call(core.owed));
+	},
+	// how the page stored the file of a conversation, why empty once it holds
+	// it
+	written(id: string, why: string): void {
+		call(core.written, JSON.stringify({ id, why }));
+	},
+	retitle(id: string, title: string): void {
+		call(core.retitle, JSON.stringify({ id, title }));
+	},
+	// the conversations of the page, newest first
+	conversations(): Named[] {
+		return JSON.parse(call(core.conversations));
+	},
+	// the conversations the ids name as one file, as they settled, every
+	// secret sealed
+	pack(ids: readonly string[]): string {
+		return call(core.pack, JSON.stringify(ids));
+	},
+	// a file of conversations read whole, throwing where it goes wrong: those
+	// whose id is new added, those already here skipped
+	unpack(file: string): { added: Named[]; skipped: Named[] } {
+		return JSON.parse(call(core.unpack, file));
+	},
+	// the tools a model of the page sees under a configuration, from what
+	// each of its MCP servers listed last: those of the page, then those of
+	// the servers
+	served(of?: number): { own: string[]; tools: Offered[] } {
+		return JSON.parse(call(core.served, of === undefined ? '' : String(of)));
+	},
+	// what the core logged as an error since the page last took it
+	logged(): string[] {
+		return JSON.parse(call(core.logged)).lines;
 	}
 };

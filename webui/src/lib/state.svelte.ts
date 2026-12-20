@@ -1,40 +1,13 @@
-import type { Assistant, Conversation } from './types.js';
-import type { Grant, Library, Verdict } from '../engine/engine.js';
+import type { Grant, Library, Role, Verdict } from '../engine/engine.js';
 import { app, pose as posing, type Asking, type Posed } from './app.svelte.js';
 import { REFUSE } from '../engine/engine.js';
-import {
-	CONFIG_EXTENSION,
-	FILE_EXTENSION,
-	JSON_TYPE,
-	SLASH,
-	SPACE,
-	TEXT_TYPE,
-	TITLE_LENGTH,
-	capital
-} from './config.js';
-import { deleteConversations, listConversations, putConversations } from './db.js';
-import { prune } from './drafts.js';
-import { turn } from './agent.js';
-import {
-	TURN_STOPPED,
-	append,
-	cut,
-	drop,
-	fresh,
-	latest,
-	named,
-	newest,
-	parse,
-	path,
-	serialize,
-	stored,
-	uuid
-} from './conversation.js';
-import { EndpointError } from './api.js';
-import { locked } from './mcp.js';
-import { redact, run, settings } from '../engine/host.js';
+import { CONFIG_EXTENSION, FILE_EXTENSION, JSON_TYPE, SLASH, SPACE, TEXT_TYPE } from './config.js';
+import { mirror, run, settings } from '../engine/host.js';
 import { engine } from './shared.js';
-import { held, pulse, type Pulse } from './pulse.js';
+import * as local from './local.js';
+import { locked, offered } from './servers.js';
+import { display } from '../rendering/display.svelte.js';
+import type { Pulse } from './pulse.js';
 import {
 	ATTACH,
 	DETACH,
@@ -42,21 +15,16 @@ import {
 	act,
 	attached,
 	follow as attaching,
+	home,
 	serve,
 	turnOf
 } from './sync.js';
 
 export { app };
 
-// what stops each turn, by conversation
-const controllers = new Map<string, AbortController>();
-// the clock of each turn, by conversation, read at every frame of the screen
-// and never through the state of the page
-const pulses = new Map<string, Pulse>();
-
-// the clock of the turn a conversation answers now, on the page or on its
-// server, if any
-export const pulseOf = (id: string): Pulse | undefined => pulses.get(id) ?? turnOf(id);
+// the clock of the turn a conversation answers now, if any, read at every
+// frame of the screen and never through the state of the page
+export const pulseOf = (id: string): Pulse | undefined => turnOf(id);
 
 // whether the model answers in the open conversation now
 export const answering = (): boolean => !!app.current && app.current.id in app.replies;
@@ -69,50 +37,66 @@ const PAGE = '';
 export const askOf = (id: string | undefined): Posed | undefined =>
 	app.asks.find((q) => q.from === id || q.from === PAGE);
 
-// the conversation as it settled, even while the model answers: a call not
-// sent yet never reaches the database, one running reaches it as stopped; a
-// conversation deleted meanwhile stays deleted, and an attached page writes
-// none: the server writes its own
-async function save(conversation: Conversation): Promise<void> {
-	if (attached() || !app.conversations.some((c) => c.id === conversation.id)) return;
-	const snapshot = $state.snapshot(conversation) as Conversation;
-	await putConversations([{ ...snapshot, entries: stored(snapshot.entries) }]);
-}
-
 // the conversation named by the URL hash, or none
 function follow(): void {
 	const id = location.hash.slice(1);
 	app.current = app.conversations.find((c) => c.id === id) ?? null;
 }
 
-// the conversations of the browser beside those opened while they load, the
-// one the URL names open; a page attached meanwhile shows those of its server
-async function load(): Promise<void> {
-	const stored = await listConversations();
-	if (attached()) return;
-	const opened = app.conversations;
-	app.conversations = [...opened, ...stored.filter((c) => !opened.some((o) => o.id === c.id))].sort(
-		newest
-	);
-	prune(app.conversations.map((c) => c.id));
-	follow();
-}
-
 // the lines the model of the server runs on the page, with the rights of a
 // model, its questions asked in the conversation of its turn and answered no
 // once the run stops
 function serving(id: string, lines: string, signal: AbortSignal) {
-	const grant = granting(id);
 	signal.addEventListener('abort', () => refuse(id), { once: true });
-	return run(lines, 'llm', { ...reach(id), signal, grant });
+	return ran(lines, 'llm', { ...reach(id), signal, grant: granting(id) });
 }
 
-// a detached page shows the conversations of the browser, now and each time
-// it detaches; an attached one shows those of its server as they come, and
-// runs the lines its server asks
+// the lines the config tool of the page runs for a turn of its own, with the
+// rights of the model that called it or of the user who typed them, in the
+// conversation of the turn, which a title names; their questions are asked
+// there and answered no once the turn stops, the time the user takes on them
+// leaving its clock
+function lining(
+	id: string,
+	lines: string,
+	role: Role,
+	signal: AbortSignal,
+	spent: (ms: number) => void
+) {
+	signal.addEventListener('abort', () => refuse(id), { once: true });
+	const conversation = {
+		id,
+		get title() {
+			return app.conversations.find((c) => c.id === id)?.title ?? '';
+		},
+		set title(title: string) {
+			local.retitle(id, title);
+		}
+	};
+	return run(lines, role, {
+		...reach(id, spent),
+		signal,
+		conversation,
+		grant: granting(id, spent)
+	});
+}
+
+// once the turns of the page moved: the thread reads the item of each tool by
+// the name its round served it under, and a page a turn kept from attaching
+// attaches once that turn left
+function moved(): void {
+	display.items = offered(settings).items;
+	attaching(settings);
+}
+
+// the page follows the conversations the browser keeps, once they entered its
+// core, unless it is attached to a server, whose lines it runs
 export async function restore(): Promise<void> {
-	serve({ load, run: serving });
-	if (!attached()) await load();
+	serve({ run: serving });
+	local.serve({ run: lining, changed: mirror, moved });
+	await local.load();
+	home();
+	follow();
 	addEventListener('hashchange', follow);
 }
 
@@ -127,26 +111,18 @@ export function newChat(): void {
 	app.current = null;
 }
 
+// what an action of the user tells when it does not go through
+const failed = (e: Error): void => console.error(e.message);
+
 // pinned atop the sidebar, or back under its day
 export async function pin(id: string): Promise<void> {
 	const conversation = app.conversations.find((c) => c.id === id);
-	if (!conversation) return;
-	if (attached()) return void (await act('pin', { id, pinned: !conversation.pinned }));
-	if (conversation.pinned) delete conversation.pinned;
-	else conversation.pinned = true;
-	await save(conversation);
+	if (conversation) await act('pin', { id, pinned: !conversation.pinned }).catch(failed);
 }
 
-// out of the list first: no save reaches the database after the delete; the
-// turns of the conversations deleted stop, their questions are answered no, and
-// their drafts go
+// the conversations go, their turns stopping
 export async function remove(ids: readonly string[]): Promise<void> {
-	if (attached()) return void (await act('erase', { ids }));
-	for (const id of ids) stop(id);
-	app.conversations = app.conversations.filter((c) => !ids.includes(c.id));
-	prune(app.conversations.map((c) => c.id));
-	if (app.current && ids.includes(app.current.id)) newChat();
-	await deleteConversations(ids);
+	await act('erase', { ids }).catch(failed);
 }
 
 // the browser saves a file, conversations as JSON, a configuration as text; it
@@ -179,65 +155,26 @@ export function choose(): Promise<string | null> {
 	});
 }
 
-// the conversations of the page as a batch reaches them; a file unpacks whole,
-// those of its conversations already here are skipped, the others written in
-// one transaction, never opened: the conversation shown stays as it is
-const library: Library = {
-	list: () => app.conversations,
-	pack: serialize,
-	async unpack(text) {
-		const found = fresh(parse(text), app.conversations);
-		await putConversations(found.added);
-		app.conversations = [...found.added, ...app.conversations].sort(newest);
-		return found;
-	},
-	find: (prefix) => named(app.conversations, prefix),
-	remove
-};
-
-// the open conversation, created on the first line, named by a message and
-// left without a title by a command
-function current(title: string): Conversation {
-	if (app.current) return app.current;
-	app.conversations.unshift({
-		id: uuid(),
-		title: cut(title, TITLE_LENGTH),
-		updated: Date.now(),
-		entries: [],
-		leaf: null
-	});
-	const conversation = app.conversations[0];
-	app.current = conversation;
-	history.pushState(null, '', '#' + conversation.id);
-	return conversation;
-}
-
-// what went wrong, with the command that fixes it when the endpoint is the
-// cause, as the page tells it, its first letter capital
-function explain(error: Error): string {
-	if (error.name === 'AbortError') return TURN_STOPPED;
-	if (error instanceof EndpointError && error.fix)
-		return capital(`${error.message} -> ${error.fix}`);
-	return capital(error.message);
-}
-
-// a line typed in the open conversation, after the entry the thread ends on;
-// whether it went through
-export async function send(text: string): Promise<boolean> {
-	if (attached()) return remote(text);
-	const conversation = current(text.startsWith(SLASH) ? '' : text);
-	return enter(conversation, conversation.leaf, text);
-}
+// the conversations the browser keeps, as a batch of the page reaches them
+const library: Library = local.library;
 
 // whether a CLI line is one an attached page runs itself
 function own(input: string): boolean {
 	return PAGE_COMMANDS.includes(engine.path(input).join(SPACE));
 }
 
+// a batch the page runs itself, the conversations it changed told to whoever
+// follows them
+async function ran(...batch: Parameters<typeof run>) {
+	const result = await run(...batch);
+	local.tend();
+	return result;
+}
+
 // a line the page runs itself, in no conversation, what it says going to the
 // console; whether it went through
 async function page(input: string): Promise<boolean> {
-	const result = await run(input, 'user', reach(PAGE));
+	const result = await ran(input, 'user', reach(PAGE));
 	if (!result.ok) console.error(result.text);
 	return result.ok;
 }
@@ -246,36 +183,34 @@ async function page(input: string): Promise<boolean> {
 // does it
 export const toggle = (): Promise<boolean> => page(attached() ? DETACH : ATTACH);
 
-// a line of an attached page, in the open conversation of the server or
-// opening one: a message goes to its agent, a command runs on the server,
-// except one the page runs itself; whether it went through
-async function remote(text: string): Promise<boolean> {
+// a line typed in the open conversation, or opening one: a message goes to the
+// agent of the server the page follows, a command runs on it, except one an
+// attached page runs itself; whether it went through
+export async function send(text: string): Promise<boolean> {
 	const id = app.current?.id;
 	const cli = text.startsWith(SLASH);
 	const input = text.slice(SLASH.length);
-	if (cli && own(input)) return page(input);
+	if (cli && attached() && own(input)) return page(input);
 	try {
 		const body = cli ? { input } : { text };
 		const sent = await act(cli ? 'command' : 'send', id ? { id, ...body } : body);
 		if (!id && sent.id) open(sent.id);
 		return true;
 	} catch (e) {
-		console.error((e as Error).message);
+		failed(e as Error);
 		return false;
 	}
 }
 
 // every MCP server that takes no request without the right key asks the user
 // for it, as the line set mcp key <name> does, again while the key is wrong,
-// until the user gives none; the line runs on the page, in the open
-// conversation of a detached page, in none on an attached one
+// until the user gives none; the line runs on the page, in no conversation
 export async function unlock(): Promise<void> {
 	const given = new Set<string>();
 	for (;;) {
 		const name = (await locked(settings)).find((n) => !given.has(n));
 		if (name === undefined) return;
-		const line = `set mcp key ${name}`;
-		if (!(await (attached() ? page(line) : send(SLASH + line)))) given.add(name);
+		if (!(await page(`set mcp key ${name}`))) given.add(name);
 	}
 }
 
@@ -284,160 +219,58 @@ export async function unlock(): Promise<void> {
 // text left as it was enters nothing
 export async function edit(id: string, text: string): Promise<void> {
 	const entry = app.current?.entries.find((e) => e.id === id);
-	if (!app.current || entry?.role !== 'user' || entry.text === text) return;
-	if (answering()) return;
-	if (attached()) return void (await act('edit', { id: app.current.id, entry: id, text }));
-	await enter(app.current, entry.parent, text);
+	if (!app.current || entry?.role !== 'user' || entry.text === text || answering()) return;
+	await act('edit', { id: app.current.id, entry: id, text }).catch(failed);
 }
 
 // the model answers a message of the user again, the answer entering as a
 // version beside those it had: from the message itself or from an answer to
-// it; a summary writes itself again from the entry it follows, an answer that
-// follows none, its command dismissed at the root, writing nothing
+// it; a summary writes itself again from the entry it follows
 export async function retry(id: string): Promise<void> {
-	const entry = app.current?.entries.find((e) => e.id === id);
-	if (!app.current || !entry || answering()) return;
-	if (attached()) return void (await act('retry', { id: app.current.id, entry: id }));
-	if (entry.role === 'user') await answer(app.current, id);
-	if (entry.role === 'assistant' && entry.parent) {
-		await answer(app.current, entry.parent, !!entry.compaction);
-	}
+	if (!app.current || answering()) return;
+	await act('retry', { id: app.current.id, entry: id }).catch(failed);
 }
 
 // a slash command leaves the open conversation: the model never reads one, so
-// its history stays as it was, even while it answers; a conversation left with
-// no entry goes with it
+// its history stays as it was; a conversation left with no entry goes with it
 export async function dismiss(id: string): Promise<void> {
-	const entry = app.current?.entries.find((e) => e.id === id);
-	if (!app.current || entry?.role !== 'cli') return;
-	if (attached()) return void (await act('drop', { id: app.current.id, entry: id }));
-	drop(app.current, id);
-	if (app.current.entries.length) await save(app.current);
-	else await remove([app.current.id]);
+	if (app.current) await act('drop', { id: app.current.id, entry: id }).catch(failed);
 }
 
 // another version shows, as it was last written in
 export async function browse(id: string): Promise<void> {
 	if (!app.current || answering()) return;
-	if (attached()) return void (await act('browse', { id: app.current.id, entry: id }));
-	app.current.leaf = latest(app.current, id);
-	await save(app.current);
-}
-
-// a line entering a conversation after an entry: a line starting with / runs
-// on the CLI as the user, the model writing a summary after it when it asks
-// for one, anything else goes to the model
-async function enter(
-	conversation: Conversation,
-	parent: string | null,
-	text: string
-): Promise<boolean> {
-	if (text.startsWith(SLASH)) {
-		const input = text.slice(SLASH.length);
-		const result = await run(input, 'user', { ...reach(conversation.id), conversation });
-		const line = append(conversation, parent, {
-			role: 'cli',
-			input: redact(input),
-			output: result.text,
-			ok: result.ok
-		});
-		await save(conversation);
-		if (result.compact) await answer(conversation, line.id, true);
-		return result.ok;
-	}
-	// a conversation with no title yet takes it from its first message
-	if (!conversation.title) conversation.title = cut(text, TITLE_LENGTH);
-	const user = append(conversation, parent, { role: 'user', text });
-	await answer(conversation, user.id);
-	return true;
-}
-
-// the model answers an entry from the path up to it, the very prefix it read
-// for any answer it gave the entry before, or writes the summary of the
-// history after it, compacting it, the entry it writes holding so; the
-// conversation dates from that answer, and is saved before the model answers
-// and once it is done; each conversation answers on its own, beside the others
-async function answer(conversation: Conversation, from: string, compact = false): Promise<void> {
-	const { id } = conversation;
-	conversation.leaf = from;
-	const before = path(conversation);
-	const entry = append(conversation, from, {
-		role: 'assistant',
-		rounds: [],
-		...(compact ? { compaction: true as const } : {})
-	});
-	conversation.updated = entry.time;
-	const reply = entry as Assistant;
-	const p = pulse(performance.now());
-	pulses.set(id, p);
-	app.replies[id] = reply;
-	const controller = new AbortController();
-	controllers.set(id, controller);
-	// the model calls the CLI with its own rights, its batches aborted with the
-	// turn and titling the conversation it answers in, its questions coming
-	// from it
-	const { signal } = controller;
-	const grant = granting(id);
-	const tools = {
-		signal,
-		cli: (lines: string) => run(lines, 'llm', { ...reach(id), signal, conversation, grant }),
-		redact,
-		grant,
-		secret: reach(id).secret,
-		confirm: reach(id).confirm,
-		keep: () => save(conversation)
-	};
-	try {
-		await save(conversation);
-		await turn(before, reply, tools, signal, p, compact);
-	} catch (e) {
-		reply.error = explain(e as Error);
-	} finally {
-		delete app.replies[id];
-		controllers.delete(id);
-		pulses.delete(id);
-		await save(conversation);
-		// the server a page attaches to while it answered, followed now
-		attaching(settings);
-	}
+	await act('browse', { id: app.current.id, entry: id }).catch(failed);
 }
 
 // asks the user of a conversation to let the model make a change
 const granting =
-	(id: string) =>
+	(id: string, spent?: (ms: number) => void) =>
 	(request: Grant): Promise<Verdict> =>
-		pose(id, (settle) => ({ kind: 'grant', request, settle }));
-
-// a question to the user from a conversation; the time it stands leaves the
-// clock of the turn that asks
-function pose<T>(from: string, ask: (settle: (answer: T) => void) => Asking): Promise<T> {
-	return posing(from, ask, (ms) => {
-		const p = pulses.get(from);
-		if (p) held(p, ms);
-	});
-}
+		posing(id, (settle) => ({ kind: 'grant', request, settle }), spent);
 
 // what a batch of the page reaches from a conversation: the conversations, and
 // the questions it may ask the user: the value of a secret key, whether the
-// file offered is saved, the text of a file picked, whether a command goes on
-function reach(from: string) {
+// file offered is saved, the text of a file picked, whether a command goes on;
+// spent takes the time each stood
+function reach(from: string, spent?: (ms: number) => void) {
+	const pose = <T>(ask: (settle: (answer: T) => void) => Asking): Promise<T> =>
+		posing(from, ask, spent);
 	return {
 		conversations: library,
 		secret: (key: string, note?: string): Promise<string | null> =>
-			pose(from, (settle) => ({ kind: 'secret', key, note, settle })),
+			pose((settle) => ({ kind: 'secret', key, note, settle })),
 		offer: (name: string, text: string): Promise<boolean> =>
-			pose(from, (settle) => ({ kind: 'offer', name, text, settle })),
-		pick: (): Promise<string | null> => pose(from, (settle) => ({ kind: 'pick', settle })),
+			pose((settle) => ({ kind: 'offer', name, text, settle })),
+		pick: (): Promise<string | null> => pose((settle) => ({ kind: 'pick', settle })),
 		confirm: (question: string): Promise<boolean> =>
-			pose(from, (settle) => ({ kind: 'confirm', question, settle }))
+			pose((settle) => ({ kind: 'confirm', question, settle }))
 	};
 }
 
-// the turn of a conversation aborts, and every question it asks is answered no
+// the turn of a conversation stops
 export function stop(id: string): void {
-	if (attached()) void act('stop', { id });
-	controllers.get(id)?.abort();
-	refuse(id);
+	void act('stop', { id }).catch(failed);
 }
 
 // every question a conversation asks the page answered no

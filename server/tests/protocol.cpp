@@ -4,8 +4,7 @@
 // user message of their images for a model that sees, none for one whose
 // list says it does not; it reads a delta, pieces of calls by their index,
 // the count of the endpoint, an error, and the end; messages and responses
-// write, from one history, the very bytes their twins of the page write,
-// and read their streams into text, thinking, calls, the items they need
+// write, from one history, the very bytes tests/bodies.jsonl holds, and read their streams into text, thinking, calls, the items they need
 // back, the count and the end; a reply asked of an endpoint sends its key
 // and the headers of its protocol, gives a delta per event until the last,
 // is asked again while the endpoint answers a status that passes, as many
@@ -101,9 +100,8 @@ int main() {
     law(read("[DONE]")->end, "[DONE] ends the stream");
 
     {
-        // one history with every kind of round, written as tests/agent.test.ts
-        // of the page writes it; webui/tests/bodies.jsonl holds what both
-        // write, a line per body
+        // one history with every kind of round; tests/bodies.jsonl holds what
+        // each protocol writes of it, a line per body
         conversation_entry look;
         look.role = ROLE_USER;
         look.text = "look";

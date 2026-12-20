@@ -1,7 +1,6 @@
 import type { Module } from '../engine/engine.js';
-import { aggregate, forget, routed } from '../lib/mcp.js';
+import { offered, routed, served } from '../lib/servers.js';
 import { display } from '../rendering/display.svelte.js';
-import { tools } from '../lib/tools.js';
 import { follow } from '../lib/sync.js';
 
 export default {
@@ -15,18 +14,24 @@ export default {
 	verify(config, before, source) {
 		return routed('mcp', config, before, source);
 	},
-	// every server connects as soon as the configuration names it, so the first
-	// round that needs its tools finds them listed, the thread reading the item
-	// of each tool by the name it was called by, and one no longer named is
-	// forgotten; the page follows its backend wherever it goes
+	// every server is asked its tools as soon as the configuration names it, so
+	// the first round that needs them finds them listed, the thread reading the
+	// item of each tool by the name it was called by; the page follows its
+	// backend wherever it goes
 	apply(config) {
-		forget(config);
-		void aggregate(config, tools, new Map()).then(({ items }) => (display.items = items));
+		void served(config).then(
+			() => (display.items = offered(config).items),
+			(e: Error) => console.error(e.message)
+		);
 		follow(config);
 	},
 	// every server answers with its tools, each under a name the model takes
 	async check(config) {
-		const { problems } = await aggregate(config, tools, new Map());
+		const failed = (await served(config)).filter((s) => s.error);
+		const problems = [
+			...failed.map((s) => `mcp ${s.server}: ${s.error}`),
+			...offered(config).problems
+		];
 		return problems.length ? problems.join(', ') : null;
 	}
 } satisfies Module;

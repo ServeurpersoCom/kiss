@@ -1,7 +1,7 @@
 #pragma once
-// remote.h: a server an item of a module names, the twin of remote.ts of the
-// page: its url, the header that carries its key, its headers, its seconds,
-// and the rules every such module holds
+// remote.h: a server an item of a module names: its url, the header that
+// carries its key, its headers, its seconds, and the rules every such module
+// holds
 
 #include "engine/engine.h"
 #include "lib/protocol.h"
@@ -35,7 +35,9 @@ struct remote_request {
 };
 
 // the item of a module, its key placed as its auth-header says, else as
-// fallback says
+// fallback says; on a host that gives the module a proxy key, an item that
+// sets it names the route of its name on the KiSS server the proxy names, at
+// proxy/<name> beside the MCP of that server, with its key and its headers
 remote remote_of(const engine_reader & config,
                  const std::string &   module,
                  const std::string &   name,

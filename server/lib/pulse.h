@@ -1,6 +1,6 @@
 #pragma once
-// pulse.h: the clock of one turn of the agent, the twin of pulse.ts of the
-// page: the phase the turn is in and since when, the endpoint asked again,
+// pulse.h: the clock of one turn of the agent, as a page shows it: the phase
+// the turn is in and since when, the endpoint asked again,
 // the tokens of the round streamed now and what the rounds ended spent; the
 // time the user takes on a question is taken out of it, so it measures the
 // system alone

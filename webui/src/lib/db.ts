@@ -1,8 +1,11 @@
-import type { Conversation } from './types.js';
 import { DB_NAME, DB_STORE, DB_VERSION, storeName } from './config.js';
-import { secrets } from '../engine/keychain.js';
-import { seal } from '../engine/seal.js';
-import { newest } from './conversation.js';
+
+// the conversations of the page in the browser, one record each, held as the
+// file of a KiSS server holds one: the core hands the page that file, sealed,
+// and reads it back as the page opens
+
+// what a file of conversations opens on, naming what it holds
+const MARK = { kiss: 'conversations' };
 
 // one IndexedDB connection for the whole page, opened on first use and
 // opened again after a failure
@@ -26,43 +29,34 @@ function open(): Promise<IDBDatabase> {
 	return dbPromise;
 }
 
-// one request in its own transaction, settled once the transaction commits
-function tx<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+// one transaction, settled once it commits: all of it or none
+function tx<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => T): Promise<T> {
 	return open().then(
 		(db) =>
 			new Promise((resolve, reject) => {
 				const t = db.transaction(DB_STORE, mode);
-				const req = fn(t.objectStore(DB_STORE));
-				t.oncomplete = () => resolve(req.result);
-				t.onerror = t.onabort = () => reject(t.error ?? req.error);
-			})
-	);
-}
-
-// newest first
-export async function listConversations(): Promise<Conversation[]> {
-	const all = await tx<Conversation[]>('readonly', (s) => s.getAll());
-	return all.sort(newest);
-}
-
-// writes in one transaction: all of them or none
-function write(each: (store: IDBObjectStore) => void): Promise<void> {
-	return open().then(
-		(db) =>
-			new Promise((resolve, reject) => {
-				const t = db.transaction(DB_STORE, 'readwrite');
-				each(t.objectStore(DB_STORE));
-				t.oncomplete = () => resolve();
+				const made = run(t.objectStore(DB_STORE));
+				t.oncomplete = () => resolve(made);
 				t.onerror = t.onabort = () => reject(t.error);
 			})
 	);
 }
 
-// conversations stored as the keychain seals them, no secret kept
-export function putConversations(conversations: readonly Conversation[]): Promise<void> {
-	return write((s) => conversations.forEach((c) => s.put(JSON.parse(seal(c, secrets())))));
+// every conversation the browser keeps, each as the file of one
+export async function listConversations(): Promise<string[]> {
+	const all = await tx('readonly', (s) => s.getAll() as IDBRequest<object[]>);
+	return all.result.map((c) => JSON.stringify({ ...MARK, conversations: [c] }));
 }
 
-export function deleteConversations(ids: readonly string[]): Promise<void> {
-	return write((s) => ids.forEach((id) => s.delete(id)));
+// the files the core owes stored in one transaction: the conversation of each
+// written, one whose file is none removed
+export function keepConversations(
+	owed: readonly { id: string; text: string | null }[]
+): Promise<void> {
+	return tx('readwrite', (s) => {
+		for (const f of owed) {
+			if (f.text === null) s.delete(f.id);
+			else s.put(JSON.parse(f.text).conversations[0]);
+		}
+	});
 }

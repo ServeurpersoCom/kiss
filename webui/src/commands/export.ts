@@ -1,5 +1,5 @@
-import type { Conversation } from '../lib/types.js';
 import type { Command, Context } from '../engine/engine.js';
+import type { Named } from '../lib/shared.js';
 import {
 	CONFIG_EXTENSION,
 	CONVERSATION,
@@ -36,12 +36,12 @@ function configFile(ctx: Context, config: string, minute: string): File {
 // the conversations, named after the minute, or one, named after its title
 function packed(ctx: Context, plan: Plan, minute: string): File {
 	const all = ctx.conversations?.list() ?? [];
-	let list: readonly Conversation[] = all;
-	if (plan === null) {
-		const here = all.find((c) => c.id === ctx.conversation?.id);
-		if (!here) throw new Error('no conversation here');
-		list = [here];
-	} else if (plan !== CONVERSATIONS) list = [ctx.conversations!.find(plan)];
+	let list: Named[] = all;
+	if (plan !== CONVERSATIONS) {
+		const named = all.find((c) => c.id === (plan ?? ctx.conversation?.id));
+		if (!named) throw new Error('no conversation here');
+		list = [named];
+	}
 	if (!list.length) throw new Error('no conversation yet');
 	const title =
 		plan === CONVERSATIONS
@@ -50,7 +50,7 @@ function packed(ctx: Context, plan: Plan, minute: string): File {
 	const name = fileName(title, FILE_EXTENSION);
 	const n = list.length;
 	const told = `exported ${n} ${n === 1 ? 'conversation' : 'conversations'} to ${name}`;
-	return { name, text: ctx.conversations!.pack(list), told };
+	return { name, text: ctx.conversations!.pack(list.map((c) => c.id)), told };
 }
 
 export default {

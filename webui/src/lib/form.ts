@@ -1,5 +1,4 @@
-import type { InputRequest } from '@modelcontextprotocol/client';
-import type { ToolContext } from './types.js';
+import type { InputRequest } from './types.js';
 import { learn } from '../engine/keychain.js';
 import { NEWLINE } from './config.js';
 
@@ -19,7 +18,10 @@ const [ACCEPT, CANCEL] = ACTIONS;
 // fields confirmed together by one answer where the first stands; an input
 // other than a form of such fields is none KiSS answers
 export async function fill(
-	ctx: Pick<ToolContext, 'secret' | 'confirm'>,
+	ctx: {
+		secret(key: string, note: string): Promise<string | null>;
+		confirm(question: string): Promise<boolean>;
+	},
 	server: string,
 	input: InputRequest
 ): Promise<object> {

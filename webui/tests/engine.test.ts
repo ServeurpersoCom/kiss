@@ -1,27 +1,32 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Server, createMcpHandler } from '@modelcontextprotocol/server';
 import type { Conversation } from '../src/lib/types.js';
-import type { Grant, Library, Verdict } from '../src/engine/engine.js';
-import { append, fresh, named, parse, serialize } from '../src/lib/conversation.js';
+import type { Grant, Verdict } from '../src/engine/engine.js';
 import { NEWLINE, TITLE_LENGTH, localTime, storeName } from '../src/lib/config.js';
 import { ALWAYS, ONCE, REFUSE, always, answers } from '../src/engine/engine.js';
+import { listed as models, mcp } from './servers.js';
 
 type Engine = typeof import('../src/engine/host.js');
+type Local = typeof import('../src/lib/local.js');
+
+// the browser database stays out: the conversations live in the page alone
+vi.mock('../src/lib/db.js', () => ({
+	listConversations: async () => [],
+	keepConversations: async () => {}
+}));
+
+// the page as the server of its own conversations, as the page loaded last
+// holds it
+let local: Local;
 
 // a page load: the engine starts over what the browser keeps, below a site
 // configuration
 async function page(site = ''): Promise<Engine> {
 	vi.resetModules();
 	const engine = await import('../src/engine/host.js');
+	local = await import('../src/lib/local.js');
 	engine.defaults(site);
 	engine.start();
 	return engine;
-}
-
-function models(ids: string[]): Response {
-	return new Response(JSON.stringify({ data: ids.map((id) => ({ id })) }), {
-		headers: { 'content-type': 'application/json' }
-	});
 }
 
 // a KiSS server at http://k/mcp that publishes its routes, each by name with
@@ -32,24 +37,17 @@ function kiss(
 	sent: Record<string, Record<string, string>> = {},
 	ids = ['m']
 ) {
-	const handler = createMcpHandler(() => {
-		const s = new Server(
-			{ name: 'k', version: '1' },
-			{ capabilities: { resources: {}, tools: {} } }
-		);
-		s.setRequestHandler('tools/list', () => ({ tools: [] }));
-		s.setRequestHandler('resources/list', () => ({
-			resources: Object.entries(routes).map(([name, keyed]) => ({
+	const server = mcp({
+		resources: () =>
+			Object.entries(routes).map(([name, keyed]) => ({
 				uri: `kiss:proxy/${name}`,
 				name,
 				_meta: { 'kiss/keyed': keyed }
 			}))
-		}));
-		return s;
 	});
 	return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
 		const req = new Request(input, init);
-		if (new URL(req.url).pathname.endsWith('/mcp')) return handler.fetch(req);
+		if (new URL(req.url).pathname.endsWith('/mcp')) return server.answer(req);
 		sent[req.url] = (init?.headers ?? {}) as Record<string, string>;
 		return models(ids);
 	});
@@ -149,7 +147,7 @@ describe('a batch', () => {
 		// which of the two ends first
 		const order: number[] = [];
 		const slow = k.run('import', 'user', file.scope).then(() => order.push(1));
-		await vi.waitFor(() => expect(file.unpack).toHaveBeenCalled());
+		await vi.waitFor(() => expect(file.pick).toHaveBeenCalled());
 		const set = k.run('set chat system-prompt blue', 'llm').then(() => order.push(2));
 		await set;
 		file.release();
@@ -189,7 +187,9 @@ describe('a model list', () => {
 		const r = k.run('show models', 'user');
 		await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
 		release();
-		expect((await r).text).toBe('! endpoints a down\n! endpoints b\n! b/m\n! b/org/n');
+		expect((await r).text).toBe(
+			'! endpoints a http://a/v1 does not answer: down -> /set endpoints url <name> <url>\n! endpoints b\n! b/m\n! b/org/n'
+		);
 	});
 
 	it('that never answers frees the queue after its timeout', async () => {
@@ -197,7 +197,7 @@ describe('a model list', () => {
 		vi.stubGlobal('fetch', held().fetch);
 		await k.run('set endpoints url a http://a/v1\nset endpoints timeout a 0.1', 'user');
 		expect((await k.run('show models', 'user')).text).toBe(
-			'! endpoints a http://a/v1 does not answer within 0.1 s'
+			'! endpoints a http://a/v1 does not answer: nothing within 0.1 s -> /set endpoints url <name> <url>'
 		);
 		expect((await k.run('set chat system-prompt blue', 'user')).ok).toBe(true);
 	});
@@ -215,7 +215,7 @@ describe('a model list', () => {
 		vi.stubGlobal('fetch', fetch);
 		await k.run('set endpoints url a http://a/v1\nset endpoints timeout a 0.1', 'user');
 		expect((await k.run('show models', 'user')).text).toContain(
-			'http://a/v1 does not answer within 0.1 s'
+			'http://a/v1 sent a model list that does not read'
 		);
 		expect((await k.run('set chat system-prompt blue', 'user')).ok).toBe(true);
 	});
@@ -261,30 +261,13 @@ describe('a batch that asks the user', () => {
 		const r = k.run('export conversations', 'user', { conversations: all.conversations, offer });
 		await vi.waitFor(() => expect(offered).toHaveLength(1));
 		clock.mockReturnValue(Date.UTC(2026, 9, 14, 0, 39));
-		list.unshift(talk('cd34-2', 'two', 2));
+		local.library.unpack(file([talk('cd34-2', 'two', 2)]));
 		save(true);
 		const told = (await r).text;
 		clock.mockRestore();
 		expect(offered).toHaveLength(1);
 		expect(told).toBe(`! exported 1 conversation to ${offered[0].split(NEWLINE)[0]}`);
 		expect(offered[0]).not.toContain('cd34-2');
-	});
-
-	it('erases what its question named, never what came since', async () => {
-		const k = await page();
-		const list = [talk('ab12-1', 'one', 2), talk('cd34-2', 'two', 1)];
-		const all = shelf(list);
-		const q = pending();
-		const r = k.run('erase conversations', 'user', {
-			conversations: all.conversations,
-			confirm: q.confirm
-		});
-		await vi.waitFor(() => expect(q.asked).toHaveLength(1));
-		list.splice(0, 1, talk('ef56-3', 'three', 3));
-		q.answer(true);
-		expect((await r).text).toBe('- ab12-1 one\n- cd34-2 two');
-		expect(q.asked).toEqual(['Erase 2 conversations?']);
-		expect(list.map((c) => c.id)).toEqual(['ef56-3']);
 	});
 
 	it('applies nothing when the user says no', async () => {
@@ -394,8 +377,6 @@ describe('a secret', () => {
 		const shown = (await k.run('show running-config', 'user')).text;
 		expect(shown).toContain('! endpoints key u is set');
 		expect(shown).not.toContain('sk-user');
-		expect(k.redact('set endpoints key u sk-user')).toBe('set endpoints key u <removed>');
-		expect(k.redact('set endpoints key u "sk-user')).toBe('set endpoints key u <removed>');
 	});
 });
 
@@ -894,13 +875,6 @@ describe('the firewall', () => {
 		expect((await k.run('set mcp key a', 'llm')).text).toBe('% nobody is here to give mcp key a');
 	});
 
-	it('keeps the line that asks as written, and removes a value written out of view', async () => {
-		const k = await page();
-		expect(k.redact('set mcp key a')).toBe('set mcp key a');
-		expect(k.redact('set mcp key a sk-x\nshow mcp')).toBe('set mcp key a <removed>\nshow mcp');
-		expect(k.redact('set mcp url a http://a/mcp')).toBe('set mcp url a http://a/mcp');
-	});
-
 	it('takes the mark of a secret removed for no value, the asking line named', async () => {
 		const k = await page();
 		await k.run('set mcp url a http://a/mcp\nset mcp key a sk-a', 'user');
@@ -918,53 +892,46 @@ describe('the firewall', () => {
 	});
 });
 
-// the conversations of a page, packed and unpacked for real, and a user who
-// saves every file offered, picks the file given and answers every question
-// to confirm alike, the questions kept
+// conversations as a file holds them
+const file = (list: Conversation[]): string =>
+	JSON.stringify({ kiss: 'conversations', conversations: list });
+
+// the conversations given as those the page holds, and a user who saves every
+// file offered, picks the file given and answers every question to confirm
+// alike, the questions kept
 function shelf(list: Conversation[], picked: string | null = null, yes = true) {
 	const offered: { name: string; text: string }[] = [];
 	const asked: string[] = [];
-	const conversations: Library = {
-		list: () => list,
-		pack: serialize,
-		async unpack(text) {
-			const found = fresh(parse(text), list);
-			list.unshift(...found.added);
-			return found;
-		},
-		find: (prefix) => named(list, prefix),
-		async remove(ids) {
-			list.splice(0, list.length, ...list.filter((c) => !ids.includes(c.id)));
-		}
-	};
+	const held = local.library.list().map((c) => c.id);
+	if (held.length) local.act('erase', { ids: held });
+	local.library.unpack(file(list));
 	return {
 		offered,
 		asked,
-		conversations,
+		conversations: local.library,
 		offer: async (name: string, text: string) => (offered.push({ name, text }), true),
 		pick: async () => picked,
 		confirm: async (question: string) => (asked.push(question), yes)
 	};
 }
 
-// a user who picks a file of one conversation, which enters the page only
-// once released: the batch that imports it holds the queue until then
+// a user who picks a file of one conversation once released: the batch that
+// imports it waits for them until then
 function importing() {
-	const all = shelf([], serialize([talk('ab12-1', 'one', 1)]));
+	const all = shelf([]);
 	let release = () => {};
 	const gate = new Promise<void>((resolve) => (release = resolve));
-	const unpack = vi.fn(async (text: string) => {
+	const pick = vi.fn(async () => {
 		await gate;
-		return all.conversations.unpack(text);
+		return file([talk('ab12-1', 'one', 1)]);
 	});
-	return { scope: { ...all, conversations: { ...all.conversations, unpack } }, unpack, release };
+	return { scope: { ...all, pick }, pick, release };
 }
 
 // a conversation titled, holding one message
 function talk(id: string, title: string, updated: number): Conversation {
-	const c: Conversation = { id, title, updated, entries: [], leaf: null };
-	append(c, null, { role: 'user', text: title });
-	return c;
+	const said = { role: 'user' as const, text: title, id: `${id}-u`, parent: null, time: updated };
+	return { id, title, updated, entries: [said], leaf: said.id };
 }
 
 describe('an erase', () => {
@@ -1050,7 +1017,9 @@ describe('the conversations', () => {
 		expect((await k.run('export conversations', 'llm', s)).text).toMatch(
 			/^! exported 2 conversations to conversations \d{4}-\d\d-\d\d \d\d-\d\d\.json$/
 		);
-		expect(s.offered.map((o) => parse(o.text).map((c) => c.id))).toEqual([
+		const ids = (text: string): string[] =>
+			(JSON.parse(text) as { conversations: Conversation[] }).conversations.map((c) => c.id);
+		expect(s.offered.map((o) => ids(o.text))).toEqual([
 			['ab34-1'],
 			['ab12-2'],
 			['ab12-2', 'ab34-1']
@@ -1094,16 +1063,16 @@ describe('the conversations', () => {
 	it('import the conversations of a file beside the others, or run a configuration whole', async () => {
 		const k = await page();
 		const here = talk('aaaaaaaa-1', 'Here', 1);
-		const file = serialize([talk('bbbbbbbb-2', 'New', 2), here]);
+		const both = file([talk('bbbbbbbb-2', 'New', 2), here]);
 		const list = [here];
-		expect((await k.run('import', 'llm', shelf(list, file))).text).toBe(
+		expect((await k.run('import', 'llm', shelf(list, both))).text).toBe(
 			['+ bbbbbbbb New', '! aaaaaaaa Here is already here'].join(NEWLINE)
 		);
-		expect(list.map((c) => c.id)).toEqual(['bbbbbbbb-2', 'aaaaaaaa-1']);
+		expect(local.library.list().map((c) => c.id)).toEqual(['bbbbbbbb-2', 'aaaaaaaa-1']);
 		expect((await k.run('import', 'llm', shelf(list, '{"kiss":"save"}'))).text).toBe(
 			'% file.kiss: not conversations'
 		);
-		expect(list).toHaveLength(2);
+		expect(local.library.list()).toHaveLength(1);
 		expect((await k.run('import', 'llm', shelf(list))).text).toBe('% the user picked no file');
 		const conf = 'set chat system-prompt "from a file"\n! a note\n set display tool-calls open\n';
 		expect((await k.run('import', 'user', shelf(list, conf))).text).toContain(
@@ -1116,7 +1085,7 @@ describe('the conversations', () => {
 		expect((await k.run('import', 'user', shelf(list, '! only a note\n'))).text).toBe(
 			'% the file holds no line'
 		);
-		expect((await k.run('import', 'user', shelf(list, serialize([])))).text).toBe(
+		expect((await k.run('import', 'user', shelf(list, file([])))).text).toBe(
 			'% the file holds no conversation'
 		);
 		expect((await k.run('set display tool-calls open', 'user')).text).toBe('! no change');
@@ -1295,8 +1264,18 @@ describe('a copy', () => {
 		);
 		await k.run('set endpoints url a http://a/v1\nset endpoints url b http://b/v1', 'user');
 		expect((await k.run('copy running-config a', 'user')).text).toBe(
-			'! copied running-config to a\n! chat model is not set -> /show models, then /set chat model <endpoint/model>'
+			'! copied running-config to a\n! chat model is not set -> /set chat model <endpoint/model>'
 		);
+		// one endpoint that lists several models leaves the choice to the user too
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => models(['m', 'n']))
+		);
+		await k.run('no endpoints b', 'user');
+		expect((await k.run('copy running-config a', 'user')).text).toBe(
+			'! copied running-config to a\n! chat model is not set -> /set chat model <endpoint/model>'
+		);
+		await k.run('set endpoints url b http://b/v1', 'user');
 		await k.run('set chat model b/x', 'user');
 		expect((await k.run('copy running-config a', 'user')).text).toBe(
 			'! copied running-config to a\n! b does not serve x -> /show models'

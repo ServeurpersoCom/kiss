@@ -97,14 +97,16 @@ struct turn_round {
 // the tool a call reaches: a tool of this server, which the host runs, with
 // what the user typed when it runs again, or a tool of an MCP server, by the
 // name that server knows it by, or the tool of the pages, which they run
-// themselves; its arguments as the call wrote them, the item of tools that
-// sets it
+// themselves; its arguments as the call wrote them, and as the conversation
+// keeps them, those of a config tool with the value of every secret their
+// lines write removed, and the item of tools that sets it
 struct turn_tool {
     std::optional<tool>   own;
     std::optional<remote> server;
     std::string           bare;
     bool                  paged = false;
     std::string           args;
+    std::string           kept;
     std::string           item;
     engine_typed          typed;
 };
@@ -224,6 +226,10 @@ void turn_kept(turn & t, uint64_t n, double now);
 // the output it gives so far, then what it answered
 void turn_partial(turn & t, uint64_t n, const std::string & text);
 void turn_ran(turn & t, uint64_t n, double now, const tool_outcome & out);
+
+// the time the user took on what the host itself asked them while it ran the
+// tool TURN_RUNNING awaits, out of the clock of the turn
+void turn_held(turn & t, uint64_t n, double ms);
 
 // what the host did for the turn failed, whatever it awaited: the turn ends
 // on why

@@ -1,8 +1,8 @@
 import type { Module } from '../engine/engine.js';
-import { NAME } from '../lib/config.js';
+import { NAME, TOOL_SEPARATOR } from '../lib/config.js';
 import { display } from '../rendering/display.svelte.js';
-import { mcpItem, served } from '../lib/mcp.js';
-import { tools } from '../lib/tools.js';
+import { served } from '../lib/servers.js';
+import { host } from '../lib/shared.js';
 
 // every setting of a tool, the tool named as the item: one of KiSS by its
 // name, one of an MCP server by the server and its name, exa/search, whatever
@@ -25,12 +25,12 @@ export default {
 	},
 	// the tools of KiSS, then those of every MCP server, each by its item
 	async items(ctx) {
-		const mcp = await served(ctx.running, new Map());
+		const mcp = await served(ctx.running, ctx.signal);
 		return [
-			{ group: NAME, names: tools.map((t) => t.name) },
+			{ group: NAME, names: host.served(ctx.running.asked).own },
 			...mcp.map((s) => ({
 				group: `mcp ${s.server}`,
-				names: (s.tools ?? []).map((t) => mcpItem(s.server, t.name)),
+				names: (s.tools ?? []).map((name) => s.server + TOOL_SEPARATOR + name),
 				...(s.error ? { error: s.error } : {})
 			}))
 		];

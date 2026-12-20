@@ -13,7 +13,6 @@
 		"test": "vitest run"
 	},
 	"devDependencies": {
-		"@modelcontextprotocol/server": "^2.4.0",
 		"@sveltejs/vite-plugin-svelte": "^7.3.1",
 		"happy-dom": "^21.0.4",
 		"prettier": "^3.9.10",
@@ -25,7 +24,6 @@
 		"vitest": "^5.0.5"
 	},
 	"dependencies": {
-		"@modelcontextprotocol/client": "^2.4.0",
 		"katex": "^0.19.1",
 		"lowlight": "^3.3.0",
 		"rehype-highlight": "^7.0.2",

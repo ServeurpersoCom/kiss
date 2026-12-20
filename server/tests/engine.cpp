@@ -8,8 +8,8 @@
 // lets it, whatever line opens it, while the administrator opens it at once;
 // a key of the administrator, where commands and the tools on files run, moves
 // by no line of an MCP client, the administrator moving it at once; the mask of
-// a secret is no value; a dotted key, no, and show running-config all answer as
-// on the page; a batch whose sender left while its sources answered applies
+// a secret is no value; the lines a host keeps hold no value of a secret they
+// write; a dotted key, no, and show running-config all answer as on the page; a batch whose sender left while its sources answered applies
 // nothing
 
 #include "engine/engine.h"
@@ -220,6 +220,14 @@ int main() {
             engine_run("show running-config | include key", ENGINE_ADMIN).text.find("server key is set") !=
                 std::string::npos,
         "the secret the mask hides stays set");
+
+    // the lines a host keeps of those a model or a user wrote
+    law(engine_redact("set mcp key a") == "set mcp key a" &&
+            engine_redact("set mcp key a sk-x\nshow mcp") == "set mcp key a <removed>\nshow mcp" &&
+            engine_redact("set mcp url a http://a/mcp") == "set mcp url a http://a/mcp" &&
+            engine_redact("set mcp key a \"sk") == "set mcp key a <removed>",
+        "the lines kept hold no value of a secret they write, the line that asks for one kept as written, one that "
+        "does not read cut where a value may open");
 
     // the words of the page, twins of its laws
     law(admin("set chat.model x") == "% unknown key \"chat.model\", did you mean chat model",

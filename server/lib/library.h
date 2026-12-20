@@ -129,5 +129,6 @@ constexpr int LIBRARY_PROTOCOL = 1;
 // question or null, why its file is not written, or null once it is, and
 // what an entry a turn writes grew by: the text a string gained, a round or a
 // call that came, the items its protocol keeps, whole, a call whole once its
-// outcome came; it waits up to wait_ms for a change, nothing when none came
+// outcome came; it waits up to wait_ms for a change, a host with no thread
+// waiting none, nothing when none came
 std::string library_follow(library_follower & f, int wait_ms, const words_t & secrets, double now);

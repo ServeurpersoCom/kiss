@@ -337,7 +337,7 @@ static std::string turn_of(const held & h, library_held & mine) {
 
 std::string library_follow(library_follower & f, int wait_ms, const words_t & secrets, double now) {
     std::unique_lock<std::mutex> lock(g_mutex);
-    if (f.started) {
+    if (f.started && wait_ms > 0) {
         g_changed.wait_for(lock, std::chrono::milliseconds(wait_ms), [&] { return g_version != f.seen; });
     }
     f.seen = g_version;

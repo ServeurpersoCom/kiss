@@ -7,8 +7,9 @@
 // not stand are refused each by its status, changing nothing; an edit enters
 // beside the message it edits, the same text entering nothing; browse brings
 // a version back; a retry answers again beside the answer; a line runs as the
-// config tool runs it, and leaves with its conversation once dropped; a
-// conversation takes one turn at a time; pin, stop and erase apply
+// config tool runs it, is kept without the value of a secret it writes, and
+// leaves with its conversation once dropped; a conversation takes one turn at
+// a time; pin, stop and erase apply
 
 #include "lib/actions.h"
 
@@ -138,6 +139,10 @@ int main() {
             line->entries[0].input == "show version" && line->entries[0].ok == true &&
             line->entries[0].output.find("KiSS") != std::string::npos,
         "a line runs as the config tool runs it, in a conversation it opens, its output entering after the thread");
+    const action_done secret = run("command", "{\"input\":\"set endpoints key e sk-typed\"}");
+    settled(secret.created);
+    law(held(secret.created) && held(secret.created)->entries[0].input == "set endpoints key e <removed>",
+        "a line is kept without the value of a secret it writes");
     law(run("retry", "{\"id\":" + quoted(typed.created) + ",\"entry\":" + quoted(line->entries[0].id) + "}").status ==
                 ACTION_MALFORMED &&
             run("drop", named + "}").status == ACTION_MALFORMED &&

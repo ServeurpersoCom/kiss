@@ -158,16 +158,15 @@ server/lib/store.cpp|h     the files of the conversations, one each in conversat
 server/lib/sync.cpp|h      the Conversations API: the stream of events of a page, and its actions
                            as they come over HTTP
 server/lib/actions.cpp|h   the actions of the user of a page on the conversations, reaching no
-                           socket
+                           socket, which the page runs too
 server/lib/agent.cpp|h     the agent: the host of the turns, each on its own thread, doing the
                            one thing its turn awaits: a request sent, a pause, the file of the
                            conversation written, a tool of the server run, the user awaited
 server/lib/turns.cpp|h     the turns of the conversations, one at most in each, held for the
-                           host that runs them
+                           host that runs them, the server or a page
 server/lib/turn.cpp|h      one turn of the agent as it goes, a machine that starts no thread,
-                           reaches no socket and reads no clock
-server/lib/pulse.cpp|h     the clock of a turn, its moments those its host gives it, the twin of
-                           pulse.ts of the page
+                           reaches no socket and reads no clock, which the page runs too
+server/lib/pulse.cpp|h     the clock of a turn, its moments those its host gives it
 server/lib/clock.cpp|h     the one clock of the server: the time of the machine, never going back
 server/lib/random.cpp|h    the chance of the server: the seed a turn derives its ids from, the id
                            of what enters outside a turn
@@ -175,7 +174,8 @@ server/lib/compaction.cpp|h
                            the compaction of a history, which the page runs too
 server/lib/protocol.cpp|h  how an endpoint speaks: a request as a protocol writes it, an event
                            of a stream as it reads it, which the page runs too
-server/lib/reply.cpp|h     a reply of an endpoint as it is asked: its stream read, its attempts
+server/lib/reply.cpp|h     a reply of an endpoint as it is asked: its stream read, its attempts,
+                           which the page runs too, as the two below
 server/lib/models.cpp|h    the models of the endpoints: the list of one as it is asked, the
                            endpoint and the model chat model names
 server/lib/api.cpp|h       the client of every remote server: the one request a turn or a
@@ -204,7 +204,7 @@ server/tests/conversation.cpp
                            the laws of lib/conversation.cpp, lib/library.cpp and lib/store.cpp,
                            built and run the same way
 server/tests/protocol.cpp  the laws of the protocols, built and run the same way, each body the very
-                           bytes the page writes, as webui/tests/bodies.jsonl holds them for both
+                           bytes server/tests/bodies.jsonl holds
 server/tests/mcp.cpp       the laws of lib/mcp.cpp, its exchanges sent to a server of the test,
                            built and run the same way
 server/tests/turn.cpp      the laws of lib/turn.cpp, the turn handed by the law what a host would
@@ -214,7 +214,7 @@ server/tests/actions.cpp   the laws of lib/actions.cpp and lib/turns.cpp, with n
 server/tests/agent.cpp     the laws of lib/agent.cpp, a turn against an endpoint and MCP servers of
                            the test, built and run the same way
 server/tests/compaction.cpp
-                           the laws of lib/compaction.cpp, twins of those of the page, built and run
+                           the laws of lib/compaction.cpp, built and run
                            the same way
 server/tests/place.cpp     the laws of lib/place.cpp, this machine and a POSIX shell answering the
                            same, built and run the same way
@@ -686,7 +686,7 @@ model wrote the call and keeps it in its context, so a result never echoes it.
 
 ### The agent
 
-The server runs the agent of KiSS itself, the twin of the one of the page, with no browser open: a
+The server runs the agent of KiSS itself, the one a detached page runs too, with no browser open: a
 message a page sends, `POST /conversations/send`, starts a turn on its own thread, which answers
 round by round, each round reading the running configuration as it stands, until a round calls
 nothing or `tools max-rounds` is reached. The modules it reads are those of the page: `endpoints`,
@@ -704,8 +704,8 @@ model, else asks for it.
 It compacts a history as the page does, by the same source, from the same `compaction` texts of the
 prompts.json of the page, which it embeds: once a request held `models compaction-trigger-tokens`, the steps but the
 last `compaction-preserve-steps` fold into a summary round of the turn before the next request,
-the summary asking the very prefix the endpoint cached. Both agents send the very bytes for the same
-history, a law of `agent_test` reading the golden `webui/tests/compaction.jsonl` the page writes.
+the summary asking the very prefix the endpoint cached, a law of `agent_test` reading the bytes it
+sends from the golden `server/tests/compaction.jsonl`.
 
 `compact` folds the history at once, as the page does. The engine knows no conversation, so the
 config tool of the agent runs its batch in one and the batch hands the request back, as `copy` hands
@@ -714,7 +714,7 @@ holding `compaction` that a retry writes again after whatever it follows, and a 
 folds the history before its next request. A summary the output limit cuts fails its turn, every
 protocol telling the cut: `finish_reason` length, `stop_reason` max_tokens or `response.incomplete`.
 The console and every MCP client run without a conversation, so `compact` refuses there. The summary
-of a line sends the bytes of the page too, read from the golden `webui/tests/compact.jsonl`.
+of a line sends the bytes the golden `server/tests/compact.jsonl` holds.
 
 The agent calls the tools of the server directly, each by its own name, `bash`, `view`, `config`, as
 a router names its interfaces: `forge_server_bash` is how a client sees it, and the configuration of

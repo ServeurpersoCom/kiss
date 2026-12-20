@@ -1,13 +1,11 @@
-// host.cpp: the folder of the configurations and the library of the engine as
-// the page hosts them: nothing reaches a file, the page stores what a batch
-// leaves here
+// host.cpp: the folder of the configurations of the engine as the page hosts
+// it: nothing reaches a file, the page stores what a batch leaves here
 
 #include "host.h"
 
 #include "engine/engine.h"
 #include "engine/folder.h"
 #include "engine/text.h"
-#include "lib/library.h"
 #include "lib/log.h"
 
 #include <algorithm>
@@ -15,13 +13,11 @@
 #include <cstdio>
 
 static std::map<std::string, host_kept> g_kept;
-static std::vector<conversation>        g_conversations;
 static host_taken                       g_taken;
 static std::vector<std::string>         g_logged;
 
-void host_give(const std::map<std::string, host_kept> & kept, const std::vector<conversation> & conversations) {
-    g_kept          = kept;
-    g_conversations = conversations;
+void host_give(const std::map<std::string, host_kept> & kept) {
+    g_kept = kept;
 }
 
 host_taken host_take() {
@@ -77,21 +73,6 @@ std::vector<folder_entry> folder_list() {
         out.push_back({ kv.first, kv.second.date });
     }
     return out;
-}
-
-void library_each(const std::function<void(const conversation &)> & read) {
-    for (const conversation & c : g_conversations) {
-        read(c);
-    }
-}
-
-void library_remove(const words_t & ids) {
-    for (const std::string & id : ids) {
-        g_conversations.erase(std::remove_if(g_conversations.begin(), g_conversations.end(),
-                                             [&](const conversation & c) { return c.id == id; }),
-                              g_conversations.end());
-        g_taken.forgotten.push_back(id);
-    }
 }
 
 std::vector<engine_group> host_sourced(const engine_reader &) {

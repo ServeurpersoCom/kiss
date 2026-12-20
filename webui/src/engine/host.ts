@@ -32,7 +32,6 @@ import {
 	type Attempt,
 	type Declaration,
 	type Group as Served,
-	type Given,
 	type Hosted,
 	type Kept,
 	type Said,
@@ -112,24 +111,17 @@ const saves = (): string[] => Object.keys(folder()).filter((name) => name !== ST
 const bare = (line: string): string =>
 	line.startsWith(ERROR_PREFIX) ? line.slice(ERROR_PREFIX.length) : line;
 
-// the conversations of the page as the engine reads them
-const listed = (scope: Scope): Given['conversations'] =>
-	(scope.conversations?.list() ?? []).map((c) => ({
-		id: c.id,
-		title: c.title,
-		updated: c.updated,
-		pinned: Boolean(c.pinned)
-	}));
-
 // the running configuration as the engine holds it now
 let now: Snapshot = { values: {}, names: {}, resets: {} };
 
 const stored = (key: string, name?: string) => (name === undefined ? key : `${key} ${name}`);
 
-// a configuration read from what the engine gives of it; an item no layer
+// a configuration read from what the engine gives of it, under the number the
+// engine asked the page of it by, none for the one that runs; an item no layer
 // names yet reads the reset value of the key
-function reading(of: () => Snapshot): ConfigReader {
+function reading(of: () => Snapshot, asked?: number): ConfigReader {
 	return {
+		asked,
 		get(key: string, name?: string): Value | undefined {
 			const value = this.reveal(key, name);
 			return value !== undefined && secret.has(key) ? REMOVED : value;
@@ -153,7 +145,7 @@ hold(() =>
 
 // the modules of the page mirror the running configuration, those named, into
 // the page
-function apply(names: readonly string[]): void {
+export function mirror(names: readonly string[]): void {
 	now = engine.values();
 	for (const m of modules) if (names.includes(m.name)) m.apply?.(settings);
 }
@@ -173,8 +165,7 @@ let site = '';
 function boot(opens: string, kept = folder()): string[] {
 	let skipped: string[];
 	try {
-		const held = { kept, conversations: [] };
-		skipped = engine.boot(factoryText, site, __KISS_VERSION__, held, declared, hosted);
+		skipped = engine.boot(factoryText, site, __KISS_VERSION__, { kept }, declared, hosted);
 	} catch (e) {
 		throw new Error([FACTORY_FILE, (e as Error).message].join(NEWLINE));
 	}
@@ -184,7 +175,7 @@ function boot(opens: string, kept = folder()): string[] {
 			.filter((k) => k.kind === 'secret')
 			.map((k) => `${k.module} ${k.name}`)
 	);
-	apply(modules.map((m) => m.name));
+	mirror(modules.map((m) => m.name));
 	return skipped.filter((l) => l.startsWith(opens)).map((l) => l.slice(opens.length));
 }
 
@@ -277,7 +268,7 @@ async function checks(): Promise<string[]> {
 // user, who chose every url in it, those of the running configuration for the
 // model; empty when it takes it
 async function verified(asked: Verify, role: Role): Promise<{ id: number; text: string }> {
-	const draft = reading(() => asked);
+	const draft = reading(() => asked, asked.id);
 	const module = modules.find((m) => m.name === asked.module)!;
 	const source = role === 'user' ? draft : settings;
 	const why = await module.verify!(draft, settings, source).catch((e: Error) => e.message);
@@ -330,9 +321,8 @@ async function asked(
 	return null;
 }
 
-// the browser keeps what a batch wrote and drops what it erased, and the
-// conversations it forgot go
-async function kept(attempt: Attempt, scope: Scope): Promise<void> {
+// the browser keeps what a batch wrote and drops what it erased
+function kept(attempt: Attempt): void {
 	const all = folder();
 	for (const [name, text] of Object.entries(attempt.written))
 		all[name] = { text, date: Date.now() };
@@ -344,7 +334,6 @@ async function kept(attempt: Attempt, scope: Scope): Promise<void> {
 			throw new Error('the browser refuses to store the configurations');
 		}
 	}
-	if (attempt.forgotten.length) await scope.conversations?.remove(attempt.forgotten);
 }
 
 // one batch: every attempt runs whole inside the engine, and between two of
@@ -362,16 +351,13 @@ export async function run(text: string, role: Role, scope: Scope = {}): Promise<
 	// what the engine asked the page and still waits for, by number: a batch
 	// that stops before it answers lets the engine forget it
 	let owed: number[] = [];
-	// the conversations as the batch found them: what a question named is what
-	// its yes acts on, whatever came since
-	const conversations = listed(scope);
 	try {
 		for (;;) {
 			scope.signal?.throwIfAborted();
 			const attempt = engine.attempt(
 				text,
 				SENDER[role],
-				{ kept: folder(), conversations },
+				{ kept: folder() },
 				typed,
 				answers,
 				scope.conversation?.id ?? '',
@@ -397,7 +383,7 @@ export async function run(text: string, role: Role, scope: Scope = {}): Promise<
 							modules.find((m) => m.name === asked.module)!,
 							{
 								...ctx,
-								running: reading(() => asked)
+								running: reading(() => asked, asked.id)
 							}
 						)
 					}))
@@ -424,11 +410,11 @@ export async function run(text: string, role: Role, scope: Scope = {}): Promise<
 					scope.signal?.throwIfAborted();
 				}
 				try {
-					await kept(attempt, scope);
+					kept(attempt);
 				} catch (e) {
 					return failed((e as Error).message);
 				}
-				apply(attempt.changed);
+				mirror(attempt.changed);
 				const before = scope.conversation?.title;
 				if (scope.conversation && title.value !== undefined && title.value !== before) {
 					if (before) lines.push(`${GONE_PREFIX}title ${schema.quote(before)}`);
@@ -446,10 +432,6 @@ export async function run(text: string, role: Role, scope: Scope = {}): Promise<
 		if (owed.length) engine.forget(owed);
 	}
 }
-
-// the lines of a model as the page keeps them, the value of every secret they
-// write removed
-export const redact = (text: string): string => engine.redact(text);
 
 // the words that may complete the line, for tab completion, from the items the
 // modules are known to serve and what each command of the page offers

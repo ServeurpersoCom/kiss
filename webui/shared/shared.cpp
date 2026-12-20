@@ -1,25 +1,28 @@
 // shared.cpp: the C++ the page shares with the server, as the page calls it:
-// the engine of the CLI, the protocols an endpoint speaks, the compaction of
-// a history, the conversations as a file and the output of a tool within its
-// budget, the very sources of server/, compiled to WebAssembly; a call takes
-// a text and answers a text, JSON unless said. The engine holds its state
-// from one call to the next: the configuration that runs, what the page
-// declared, and what a batch that waits asked and was answered; the rest
-// holds nothing but the reader of a stream, from the call that opens it to
-// the one that closes it
+// the engine of the CLI, the conversations and the turns of the agent that
+// answers in them, the very sources of server/, compiled to WebAssembly; a
+// call takes a text and answers a text, JSON unless said. Nothing here
+// reaches a network, a clock or a store: the page gives the moment and the
+// chance with a call, and does itself the one thing each turn awaits, a
+// request sent, a pause, the conversations stored, its own tool run, handing
+// back what came of it. The state held from one call to the next is that of
+// the server: the configuration that runs, the conversations, their turns,
+// and what a batch that waits asked and was answered
 
 #include "engine/complete.h"
 #include "engine/engine.h"
+#include "engine/keychain.h"
 #include "engine/near.h"
 #include "engine/parse.h"
 #include "engine/run.h"
 #include "engine/schema.h"
 #include "host.h"
-#include "lib/compaction.h"
+#include "lib/actions.h"
 #include "lib/json.h"
-#include "lib/output.h"
+#include "lib/library.h"
 #include "lib/prompts.h"
 #include "lib/protocol.h"
+#include "lib/turns.h"
 
 #include <map>
 #include <set>
@@ -43,10 +46,6 @@ std::string prompts_page_json() {
 // what the last call answers, or why it failed
 static std::string g_answer;
 
-// the readers of the streams being read, each under the number that opened it
-static std::map<int, std::function<std::optional<api_delta>(const std::string &)>> g_readers;
-static int                                                                         g_opened = 0;
-
 // a call answers what run makes of its text, 1, or why run threw, 0
 template <typename F> static int answering(const char * text, size_t size, F && run) {
     try {
@@ -58,76 +57,6 @@ template <typename F> static int answering(const char * text, size_t size, F && 
         g_answer = e.what();
     }
     return 0;
-}
-
-// a request as the page writes it: its messages as a conversation holds
-// them, its tools, the parameters of its model, what its endpoint lists of it
-static api_request request_of(yyjson_val * v) {
-    api_request r;
-    r.model    = json_text(yyjson_obj_get(v, "model"));
-    r.system   = json_text(yyjson_obj_get(v, "system"));
-    r.messages = conversation_entries(yyjson_obj_get(v, "messages"));
-    r.info     = json_write(yyjson_obj_get(v, "info"));
-    size_t       i, n;
-    yyjson_val * x;
-    yyjson_val * value;
-    yyjson_arr_foreach(yyjson_obj_get(v, "tools"), i, n, x) {
-        r.tools.push_back({ json_text(yyjson_obj_get(x, "name")), json_text(yyjson_obj_get(x, "description")),
-                            json_write(yyjson_obj_get(x, "input")) });
-    }
-    yyjson_obj_foreach(yyjson_obj_get(v, "parameters"), i, n, x, value) {
-        r.parameters.emplace_back(json_text(x), json_write(value));
-    }
-    return r;
-}
-
-// what one event of a stream tells, as the page reads it: only what it holds
-static std::string delta_json(const api_delta & delta) {
-    const json_mut   doc = json_new();
-    yyjson_mut_doc * d   = doc.get();
-    yyjson_mut_val * o   = yyjson_mut_obj(d);
-    yyjson_mut_doc_set_root(d, o);
-    if (!delta.content.empty()) {
-        json_put(d, o, "content", delta.content);
-    }
-    if (!delta.reasoning.empty()) {
-        json_put(d, o, "reasoning", delta.reasoning);
-    }
-    if (!delta.calls.empty()) {
-        yyjson_mut_val * calls = yyjson_mut_obj_add_arr(d, o, "calls");
-        for (const api_call_piece & piece : delta.calls) {
-            yyjson_mut_val * c = yyjson_mut_arr_add_obj(d, calls);
-            yyjson_mut_obj_add_int(d, c, "index", piece.index);
-            if (!piece.id.empty()) {
-                json_put(d, c, "id", piece.id);
-            }
-            if (!piece.name.empty()) {
-                json_put(d, c, "name", piece.name);
-            }
-            if (!piece.args.empty()) {
-                json_put(d, c, "args", piece.args);
-            }
-        }
-    }
-    if (!delta.opaque.empty()) {
-        yyjson_mut_obj_add_val(d, o, "opaque", json_value(d, delta.opaque));
-    }
-    if (delta.usage) {
-        yyjson_mut_obj_add_real(d, o, "usage", *delta.usage);
-    }
-    if (delta.context) {
-        yyjson_mut_obj_add_real(d, o, "context", *delta.context);
-    }
-    if (delta.cut) {
-        yyjson_mut_obj_add_true(d, o, "cut");
-    }
-    if (delta.end) {
-        yyjson_mut_obj_add_true(d, o, "end");
-    }
-    if (delta.error) {
-        json_put(d, o, "error", *delta.error);
-    }
-    return json_write(d);
 }
 
 // where the answer of the last call sits, and its bytes
@@ -222,10 +151,9 @@ static int                         g_asking = 0;
 static engine_answers g_answers;
 
 // what the page keeps, as it gives it with a call: its configurations by
-// name, its conversations, newest first
+// name
 static void given(yyjson_val * v) {
     std::map<std::string, host_kept> kept;
-    std::vector<conversation>        conversations;
     size_t                           i, n;
     yyjson_val *                     key;
     yyjson_val *                     value;
@@ -233,15 +161,7 @@ static void given(yyjson_val * v) {
         kept[json_text(key)] = { json_text(yyjson_obj_get(value, "text")),
                                  yyjson_get_num(yyjson_obj_get(value, "date")) };
     }
-    yyjson_arr_foreach(yyjson_obj_get(v, "conversations"), i, n, value) {
-        conversation c;
-        c.id      = json_text(yyjson_obj_get(value, "id"));
-        c.title   = json_text(yyjson_obj_get(value, "title"));
-        c.updated = yyjson_get_num(yyjson_obj_get(value, "updated"));
-        c.pinned  = yyjson_is_true(yyjson_obj_get(value, "pinned"));
-        conversations.push_back(c);
-    }
-    host_give(kept, conversations);
+    host_give(kept);
 }
 
 static words_t words_of(yyjson_val * list) {
@@ -454,7 +374,6 @@ __attribute__((export_name("engine_attempt"))) int engine_attempt_call(const cha
                                yyjson_mut_strncpy(d, w.second.data(), w.second.size()));
         }
         words_put(d, o, "erased", taken.erased);
-        words_put(d, o, "forgotten", taken.forgotten);
         return json_write(d);
     });
 }
@@ -524,12 +443,6 @@ __attribute__((export_name("engine_lines"))) int engine_lines(const char * text,
     });
 }
 
-// the lines of a model as the page keeps them, the value of every secret they
-// write removed
-__attribute__((export_name("engine_redact"))) int engine_redact_call(const char * text, size_t size) {
-    return answering(text, size, [](const std::string & input) { return engine_redact(input); });
-}
-
 // the words that may complete a line being typed, from the items the page
 // knows its modules serve, by module
 __attribute__((export_name("engine_complete"))) int engine_complete_call(const char * text, size_t size) {
@@ -552,22 +465,6 @@ __attribute__((export_name("engine_complete"))) int engine_complete_call(const c
         yyjson_mut_doc_set_root(out.get(), o);
         words_put(out.get(), o, "words", engine_complete(json_text(yyjson_obj_get(v, "text")), known, hosted));
         return json_write(out.get());
-    });
-}
-
-// a text as a tool returns it within a budget of bytes, as the server cuts
-// the output of its own
-__attribute__((export_name("bounded"))) int bounded(int budget, const char * text, size_t size) {
-    return answering(text, size,
-                     [budget](const std::string & whole) { return output_bounded(whole, (size_t) budget); });
-}
-
-// a file of conversations read as the server reads one, whole or refused with
-// where it goes wrong: every conversation once, each a tree
-__attribute__((export_name("conversations"))) int conversations(const char * text, size_t size) {
-    return answering(text, size, [](const std::string & file) {
-        conversation_parse(file);
-        return std::string();
     });
 }
 
@@ -623,120 +520,640 @@ __attribute__((export_name("engine_path"))) int engine_path(const char * text, s
     });
 }
 
-// what the shared code names: every protocol, the first the one an endpoint
-// speaks unless set, and the keys of a model the compaction reads
-__attribute__((export_name("names"))) int names(const char * text, size_t size) {
-    return answering(text, size, [](const std::string &) {
-        const json_mut   doc  = json_new();
-        yyjson_mut_doc * d    = doc.get();
-        yyjson_mut_val * root = yyjson_mut_obj(d);
-        yyjson_mut_doc_set_root(d, root);
-        yyjson_mut_val * protocols = yyjson_mut_obj_add_arr(d, root, "protocols");
-        for (const protocol * p : api_protocols()) {
-            yyjson_mut_val * o = yyjson_mut_arr_add_obj(d, protocols);
-            yyjson_mut_obj_add_str(d, o, "name", p->name);
-            yyjson_mut_obj_add_str(d, o, "path", p->path);
-            yyjson_mut_obj_add_str(d, o, "models", p->models);
-            yyjson_mut_obj_add_bool(d, o, "described", p->described);
-            yyjson_mut_obj_add_str(d, o, "key", p->key);
-            yyjson_mut_obj_add_str(d, o, "last", p->last);
+// the one tool of the page, its CLI: the page runs its lines itself, so it
+// holds nothing to run here
+static std::vector<tool> page_tools(const engine_reader &) {
+    tool t;
+    t.suffix      = TOOL_CONFIG;
+    t.description = prompts_page_description({
+        { "page", "this chat page" }
+    });
+    t.input       = prompts_page_input();
+    return { t };
+}
+
+SERVER_TOOLS(page_tools);
+
+// a server the page asks outside any turn, as the sources of its modules ask
+// it: an endpoint for its models, the one chat model names among them, or an
+// MCP server for its tools or for a request read as it is
+struct asked_t {
+    bool         lists = false;
+    models_asked models;
+    mcp_asked    mcp;
+    // the endpoint is asked as the one chat model names, for the model it
+    // names
+    bool         chat = false;
+    std::string  model;
+};
+
+static std::map<int, asked_t> g_servers;
+static int                    g_served = 0;
+
+// what the page does for the core, each under a number of its own it hands
+// back what came of it by: the one thing a turn awaits, with the number the
+// turn awaits it by, or the exchange a server asked outside any turn awaits
+struct doing_t {
+    std::shared_ptr<turn> t;
+    uint64_t              n      = 0;
+    int                   server = 0;
+};
+
+static std::map<int, doing_t> g_doing;
+static int                    g_did = 0;
+
+// the number of what the page does for a turn now, the same while the turn
+// awaits the same thing
+static int doing_of(const std::shared_ptr<turn> & t) {
+    for (const auto & [number, d] : g_doing) {
+        if (d.t == t && d.n == t->awaited) {
+            return number;
         }
-        yyjson_mut_val * compaction = yyjson_mut_obj_add_obj(d, root, "compaction");
-        yyjson_mut_obj_add_str(d, compaction, "trigger", COMPACTION_TRIGGER);
-        yyjson_mut_obj_add_str(d, compaction, "preserve", COMPACTION_PRESERVE);
+    }
+    g_doing[++g_did] = { t, t->awaited, 0 };
+    return g_did;
+}
+
+// what the page does under a number, nothing once it handed back what came
+// of it
+static doing_t done_of(int number, bool over) {
+    const auto it = g_doing.find(number);
+    if (it == g_doing.end()) {
+        return {};
+    }
+    const doing_t d = it->second;
+    if (over) {
+        g_doing.erase(it);
+    }
+    return d;
+}
+
+// a request as the page sends it: its method, its url, its headers, those a
+// browser adds to the ones of a protocol unless named among them, its body,
+// and the seconds its server is given to answer
+static void request_put(yyjson_mut_doc * d, yyjson_mut_val * o, const remote_request & sent, const protocol * speaks) {
+    api_headers h = sent.headers;
+    for (const auto & added : speaks ? speaks->browser : api_named{}) {
+        if (!h.count(added.first)) {
+            h.emplace(added.first, added.second);
+        }
+    }
+    yyjson_mut_val * r = yyjson_mut_obj_add_obj(d, o, "request");
+    json_put(d, r, "method", sent.method);
+    json_put(d, r, "url", sent.url);
+    yyjson_mut_val * headers = yyjson_mut_obj_add_obj(d, r, "headers");
+    for (const auto & header : h) {
+        yyjson_mut_obj_add(headers, yyjson_mut_strncpy(d, header.first.data(), header.first.size()),
+                           yyjson_mut_strncpy(d, header.second.data(), header.second.size()));
+    }
+    json_put(d, r, "body", sent.body);
+    yyjson_mut_obj_add_real(d, r, "timeout", sent.timeout);
+}
+
+// the head of an answer as the page hands it: its status, what that status
+// says, its headers
+static api_headers headers_of(yyjson_val * head) {
+    api_headers  h;
+    size_t       i, n;
+    yyjson_val * name;
+    yyjson_val * value;
+    yyjson_obj_foreach(yyjson_obj_get(head, "headers"), i, n, name, value) {
+        h.emplace(json_text(name), json_text(value));
+    }
+    return h;
+}
+
+static std::string truth(bool b) {
+    return b ? "true" : "false";
+}
+
+// the conversations the browser kept, each as the file of one, handed to the
+// library as the page opens; answers those that do not read, and why
+__attribute__((export_name("library_open"))) int library_open(const char * text, size_t size) {
+    return answering(text, size, [](const std::string & input) {
+        const json_doc            doc = json_read(input);
+        std::vector<conversation> found;
+        words_t                   skipped;
+        size_t                    i, n;
+        yyjson_val *              file;
+        yyjson_arr_foreach(yyjson_doc_get_root(doc.get()), i, n, file) {
+            try {
+                std::vector<conversation> held = conversation_parse(json_text(file));
+                if (held.size() != 1) {
+                    throw std::runtime_error("file.conversations: not one conversation");
+                }
+                found.push_back(std::move(held[0]));
+            } catch (const std::runtime_error & e) {
+                skipped.push_back(e.what());
+            }
+        }
+        library_load(std::move(found));
+        const json_mut   out = json_new();
+        yyjson_mut_val * o   = yyjson_mut_obj(out.get());
+        yyjson_mut_doc_set_root(out.get(), o);
+        words_put(out.get(), o, "skipped", skipped);
+        return json_write(out.get());
+    });
+}
+
+// what the page holds of the conversations, as a page that follows a server
+static library_follower g_page;
+
+// the events the page applies, one JSON object per line, as the stream of a
+// server gives them: every conversation when it starts over, then what
+// changed since it last asked, nothing when nothing did
+__attribute__((export_name("follow"))) int follow(int over, double now) {
+    return answering(nullptr, 0, [=](const std::string &) {
+        if (over) {
+            g_page = {};
+        }
+        return library_follow(g_page, 0, keychain_known(), now);
+    });
+}
+
+// an action of the user, {"name", "body"}, as lib/actions runs it at the
+// moment and with the seed the page gives; answers what it answers, and the
+// modules whose keys it changed, a call turned on for good
+__attribute__((export_name("act"))) int act(double now, uint64_t seed, const char * text, size_t size) {
+    return answering(text, size, [=](const std::string & input) {
+        const json_doc    doc    = json_read(input);
+        yyjson_val *      v      = yyjson_doc_get_root(doc.get());
+        const layer       before = engine_running();
+        const action_done done =
+            actions_run(json_text(yyjson_obj_get(v, "name")), json_write(yyjson_obj_get(v, "body")), now, seed);
+        std::set<std::string> modules;
+        for (const std::string & s : changed(before, engine_running())) {
+            modules.insert(module_of(s));
+        }
+        const json_mut   out = json_new();
+        yyjson_mut_val * o   = yyjson_mut_obj(out.get());
+        yyjson_mut_doc_set_root(out.get(), o);
+        yyjson_mut_obj_add_int(out.get(), o, "status", done.status);
+        json_put(out.get(), o, "why", done.why);
+        json_put(out.get(), o, "created", done.created);
+        words_put(out.get(), o, "changed", words_t(modules.begin(), modules.end()));
+        return json_write(out.get());
+    });
+}
+
+// what each turn awaits of the page, by its conversation: send, the request
+// it awaits the answer of; pause, the seconds it waits; keep, the
+// conversations stored; run, the config tool of the page with its arguments,
+// the line of the user when it runs alone; each under the number the page hands
+// back what came of it by; wait, the answer of the user, which an action
+// brings; leave, nothing more, the turn done
+__attribute__((export_name("turns"))) int turns_call(const char * text, size_t size) {
+    return answering(text, size, [](const std::string &) {
+        const json_mut   out  = json_new();
+        yyjson_mut_doc * d    = out.get();
+        yyjson_mut_val * list = yyjson_mut_arr(d);
+        yyjson_mut_doc_set_root(d, list);
+        for (const std::shared_ptr<turn> & t : turns_all()) {
+            yyjson_mut_val * o    = yyjson_mut_arr_add_obj(d, list);
+            const char *     does = "wait";
+            json_put(d, o, "id", t->id);
+            switch (t->state) {
+                case TURN_LISTING:
+                case TURN_CALLING:
+                    does = "send";
+                    request_put(d, o, turn_sent(*t), nullptr);
+                    break;
+                case TURN_PICKING:
+                case TURN_STREAMING:
+                    does = "send";
+                    request_put(d, o, turn_sent(*t), t->set.e.speaks);
+                    break;
+                case TURN_PAUSING:
+                    does = "pause";
+                    yyjson_mut_obj_add_real(d, o, "seconds", t->pause);
+                    break;
+                case TURN_KEEPING:
+                    does = "keep";
+                    break;
+                case TURN_RUNNING:
+                    does = "run";
+                    json_put(d, o, "args", t->tool.args);
+                    yyjson_mut_obj_add_bool(d, o, "line", t->lining);
+                    break;
+                case TURN_DONE:
+                    does = "leave";
+                    break;
+                default:
+                    break;
+            }
+            yyjson_mut_obj_add_str(d, o, "does", does);
+            if (t->state != TURN_DONE && std::string(does) != "wait") {
+                yyjson_mut_obj_add_int(d, o, "doing", doing_of(t));
+            }
+        }
         return json_write(d);
     });
 }
 
-// the headers of a request, {"protocol", "headers"}: those of the endpoint
-// with those of its protocol, and those a browser adds unless named
-__attribute__((export_name("headers"))) int headers(const char * text, size_t size) {
-    return answering(text, size, [](const std::string & asked) {
-        const json_doc   in   = json_read(asked);
-        yyjson_val *     root = yyjson_doc_get_root(in.get());
-        const protocol * p    = api_protocol(json_text(yyjson_obj_get(root, "protocol")));
-        api_headers      h;
-        size_t           i, n;
-        yyjson_val *     name;
-        yyjson_val *     value;
-        yyjson_obj_foreach(yyjson_obj_get(root, "headers"), i, n, name, value) {
-            h.emplace(json_text(name), json_text(value));
+// the page does nothing more for the turn of a conversation, which is done
+__attribute__((export_name("leave"))) int leave(const char * text, size_t size) {
+    return answering(text, size, [](const std::string & id) {
+        turns_leave(id);
+        return std::string();
+    });
+}
+
+// a server asked outside any turn as it stands: the exchange it awaits, under
+// the number the page hands back what comes of it by, with its request; or
+// what came of it, once: the models an endpoint lists, by id; the tools an
+// MCP server serves, by name, what it says of itself and the result of the
+// request read; or why it fails, with the status it answered and the tools it
+// listed last
+static std::string served_json(int id, const std::string * failed) {
+    asked_t &        a   = g_servers.at(id);
+    const json_mut   out = json_new();
+    yyjson_mut_doc * d   = out.get();
+    yyjson_mut_val * o   = yyjson_mut_obj(d);
+    yyjson_mut_doc_set_root(d, o);
+    if (!failed && (a.lists || a.mcp.state != MCP_DONE)) {
+        g_doing[++g_did] = { nullptr, 0, id };
+        yyjson_mut_obj_add_int(d, o, "doing", g_did);
+        request_put(d, o, a.lists ? a.models.sent : a.mcp.exchange.sent, a.lists ? a.models.asked.speaks : nullptr);
+        return json_write(d);
+    }
+    if (failed) {
+        json_put(d, o, "error", *failed);
+        yyjson_mut_obj_add_int(d, o, "status", a.lists ? a.models.status : a.mcp.exchange.status);
+    }
+    if (!a.lists) {
+        words_t names;
+        for (const mcp_tool & t : failed ? mcp_kept(a.mcp.server) : a.mcp.tools) {
+            names.push_back(t.name);
         }
-        p->headers(h);
-        for (const auto & added : p->browser) {
-            if (!h.count(added.first)) {
-                h.emplace(added.first, added.second);
+        words_put(d, o, "tools", names);
+        if (!a.mcp.session.says.empty()) {
+            yyjson_mut_obj_add_val(d, o, "says", json_value(d, a.mcp.session.says));
+        }
+        if (!a.mcp.result.empty()) {
+            yyjson_mut_obj_add_val(d, o, "result", json_value(d, a.mcp.result));
+        }
+    }
+    g_servers.erase(id);
+    return json_write(d);
+}
+
+// what went wrong, with the command that fixes it when the endpoint is the
+// cause, as the page types it
+static std::string explained(const std::exception & e) {
+    const api_error * a = dynamic_cast<const api_error *>(&e);
+    return e.what() + (a && !a->fix.empty() ? FIX + a->fix : "");
+}
+
+// a configuration read: the one a batch asked the page of, by the number it
+// was asked under, else the one that runs
+template <typename F> static void configured(yyjson_val * of, F && read) {
+    if (!of) {
+        engine_with(read);
+        return;
+    }
+    const auto asked = g_asked.find((int) yyjson_get_int(of));
+    if (asked == g_asked.end()) {
+        throw std::runtime_error("the batch that asked is gone");
+    }
+    read(reader(asked->second.second));
+}
+
+// a server the page asks outside any turn: {"models": endpoint}, the models
+// it lists; {"chat": true}, the endpoint chat model names, as a turn picks
+// it, failing as a turn would when it names none; {"tools": server}, the
+// tools an MCP server serves; {"read": server, "method"}, a request of one
+// read as it is; of the configuration a batch asked the page of when "of"
+// numbers it, else of the one that runs; answers the server as it stands
+__attribute__((export_name("ask"))) int ask(const char * text, size_t size) {
+    return answering(text, size, [](const std::string & input) {
+        const json_doc doc   = json_read(input);
+        yyjson_val *   v     = yyjson_doc_get_root(doc.get());
+        yyjson_val *   lists = yyjson_obj_get(v, "models");
+        yyjson_val *   read  = yyjson_obj_get(v, "read");
+        asked_t        a;
+        configured(yyjson_obj_get(v, "of"), [&](const engine_reader & config) {
+            const std::vector<endpoint> all = models_endpoints(config);
+            if (yyjson_is_true(yyjson_obj_get(v, "chat"))) {
+                const auto picked = models_pick(all, config.get("chat model").value_or(""));
+                a.lists           = true;
+                a.chat            = true;
+                a.models          = models_ask(picked.first);
+                a.model           = picked.second;
+                return;
+            }
+            if (lists) {
+                for (const endpoint & e : all) {
+                    if (e.server.name == json_text(lists)) {
+                        a.lists  = true;
+                        a.models = models_ask(e);
+                    }
+                }
+                if (!a.lists) {
+                    throw std::runtime_error("no endpoint " + json_text(lists));
+                }
+                return;
+            }
+            const remote server = remote_of(config, "mcp", json_text(read ? read : yyjson_obj_get(v, "tools")), BEARER);
+            a.mcp               = read ? mcp_read(server, json_text(yyjson_obj_get(v, "method"))) : mcp_ask(server);
+        });
+        g_servers[++g_served] = a;
+        return served_json(g_served, nullptr);
+    });
+}
+
+// the head of the answer to what the page sends under a number, {"status",
+// "said", "headers"}; answers whether its body is worth reading
+__attribute__((export_name("head"))) int head(int doing, const char * text, size_t size) {
+    return answering(text, size, [=](const std::string & input) {
+        const json_doc    doc     = json_read(input);
+        yyjson_val *      v       = yyjson_doc_get_root(doc.get());
+        const int         status  = (int) yyjson_get_int(yyjson_obj_get(v, "status"));
+        const std::string said    = json_text(yyjson_obj_get(v, "said"));
+        const api_headers headers = headers_of(v);
+        const doing_t     d       = done_of(doing, false);
+        if (d.t) {
+            return truth(turn_head(*d.t, d.n, status, said, headers));
+        }
+        const auto a = g_servers.find(d.server);
+        if (a == g_servers.end()) {
+            return truth(false);
+        }
+        if (a->second.lists) {
+            models_head(a->second.models, status, said, headers);
+            return truth(true);
+        }
+        return truth(mcp_head(a->second.mcp, status, said, headers));
+    });
+}
+
+// a piece of the body of that answer, at the moment it came; answers whether
+// the rest is worth reading
+__attribute__((export_name("piece"))) int piece(int doing, double now, const char * text, size_t size) {
+    return answering(nullptr, 0, [=](const std::string &) {
+        const doing_t d = done_of(doing, false);
+        if (d.t) {
+            return truth(turn_piece(*d.t, d.n, now, text, size));
+        }
+        const auto a = g_servers.find(d.server);
+        if (a == g_servers.end()) {
+            return truth(false);
+        }
+        if (a->second.lists) {
+            models_piece(a->second.models, text, size);
+            return truth(true);
+        }
+        return truth(mcp_piece(a->second.mcp, text, size, nullptr));
+    });
+}
+
+// that answer ended, the text telling why when no head came; a server asked
+// outside any turn answers as it stands then
+__attribute__((export_name("ended"))) int ended(int doing, double now, const char * text, size_t size) {
+    return answering(text, size, [=](const std::string & unanswered) {
+        const doing_t d = done_of(doing, true);
+        if (d.t) {
+            turn_ended(*d.t, d.n, now, unanswered);
+            return std::string();
+        }
+        const auto a = g_servers.find(d.server);
+        if (a == g_servers.end()) {
+            return std::string();
+        }
+        try {
+            if (!a->second.lists) {
+                mcp_end(a->second.mcp, unanswered);
+                return served_json(d.server, nullptr);
+            }
+            const api_named list = models_end(a->second.models, unanswered);
+            words_t         ids;
+            for (const auto & listed : list) {
+                ids.push_back(listed.first);
+            }
+            const json_mut   out = json_new();
+            yyjson_mut_val * o   = yyjson_mut_obj(out.get());
+            yyjson_mut_doc_set_root(out.get(), o);
+            words_put(out.get(), o, "models", ids);
+            if (a->second.chat) {
+                // the model a turn would ask, the one the endpoint lists
+                // when chat model names none, or why a turn would have none
+                json_put(out.get(), o, "endpoint", a->second.models.asked.server.name);
+                try {
+                    json_put(out.get(), o, "model", a->second.model.empty() ? models_only(list) : a->second.model);
+                } catch (const std::exception & e) {
+                    json_put(out.get(), o, "unset", explained(e));
+                }
+            }
+            g_servers.erase(a);
+            return json_write(out.get());
+        } catch (const std::exception & e) {
+            const std::string why = explained(e);
+            return served_json(d.server, &why);
+        }
+    });
+}
+
+// the pause a turn awaits is over
+__attribute__((export_name("woken"))) int woken(int doing, double now) {
+    return answering(nullptr, 0, [=](const std::string &) {
+        const doing_t d = done_of(doing, true);
+        if (d.t) {
+            turn_woken(*d.t, d.n, now);
+        }
+        return std::string();
+    });
+}
+
+// the conversations are stored as a turn awaits them
+__attribute__((export_name("kept"))) int kept(int doing, double now) {
+    return answering(nullptr, 0, [=](const std::string &) {
+        const doing_t d = done_of(doing, true);
+        if (d.t) {
+            turn_kept(*d.t, d.n, now);
+        }
+        return std::string();
+    });
+}
+
+// the time the user took on what the page asked them itself while it ran its
+// tool for a turn, in milliseconds
+__attribute__((export_name("held"))) int held(int doing, double ms) {
+    return answering(nullptr, 0, [=](const std::string &) {
+        const doing_t d = done_of(doing, false);
+        if (d.t) {
+            turn_held(*d.t, d.n, ms);
+        }
+        return std::string();
+    });
+}
+
+// what the tool of the page answered a turn, {"ok", "text", "compact"}
+__attribute__((export_name("ran"))) int ran(int doing, double now, const char * text, size_t size) {
+    return answering(text, size, [=](const std::string & input) {
+        const doing_t d = done_of(doing, true);
+        if (d.t) {
+            const json_doc doc = json_read(input);
+            yyjson_val *   v   = yyjson_doc_get_root(doc.get());
+            tool_outcome   out(yyjson_is_true(yyjson_obj_get(v, "ok")), json_text(yyjson_obj_get(v, "text")));
+            out.compact = yyjson_is_true(yyjson_obj_get(v, "compact"));
+            turn_ran(*d.t, d.n, now, out);
+        }
+        return std::string();
+    });
+}
+
+// the files the library owes, [{"id", "text"}], each the file of one
+// conversation as the server writes it, its text null once the conversation
+// is gone, taken: the page stores them
+__attribute__((export_name("owed"))) int owed(const char * text, size_t size) {
+    return answering(text, size, [](const std::string &) {
+        const json_mut   out  = json_new();
+        yyjson_mut_doc * d    = out.get();
+        yyjson_mut_val * list = yyjson_mut_arr(d);
+        yyjson_mut_doc_set_root(d, list);
+        for (const library_file & f : library_owed(keychain_known())) {
+            yyjson_mut_val * o = yyjson_mut_arr_add_obj(d, list);
+            json_put(d, o, "id", f.id);
+            if (f.text) {
+                json_put(d, o, "text", *f.text);
+            } else {
+                yyjson_mut_obj_add_null(d, o, "text");
             }
         }
-        const json_mut   doc = json_new();
-        yyjson_mut_val * out = yyjson_mut_obj(doc.get());
-        yyjson_mut_doc_set_root(doc.get(), out);
-        for (const auto & header : h) {
-            yyjson_mut_obj_add(out, yyjson_mut_strncpy(doc.get(), header.first.data(), header.first.size()),
-                               yyjson_mut_strncpy(doc.get(), header.second.data(), header.second.size()));
+        return json_write(d);
+    });
+}
+
+// how the page stored the file of a conversation, {"id", "why"}, why empty
+// once it holds it
+__attribute__((export_name("written"))) int written(const char * text, size_t size) {
+    return answering(text, size, [](const std::string & input) {
+        const json_doc doc = json_read(input);
+        yyjson_val *   v   = yyjson_doc_get_root(doc.get());
+        library_written(json_text(yyjson_obj_get(v, "id")), json_text(yyjson_obj_get(v, "why")));
+        return std::string();
+    });
+}
+
+// a conversation takes a title, {"id", "title"}, as the title command of the
+// page gives it once its batch holds
+__attribute__((export_name("retitle"))) int retitle(const char * text, size_t size) {
+    return answering(text, size, [](const std::string & input) {
+        const json_doc    doc   = json_read(input);
+        yyjson_val *      v     = yyjson_doc_get_root(doc.get());
+        const std::string title = json_text(yyjson_obj_get(v, "title"));
+        const std::string why   = library_change(json_text(yyjson_obj_get(v, "id")), [&](conversation & c) {
+            c.title = title;
+            return std::string();
+        });
+        if (!why.empty()) {
+            throw std::runtime_error(why);
         }
-        return json_write(doc);
+        return std::string();
     });
 }
 
-// the body of a request, {"protocol", "request"}
-__attribute__((export_name("body"))) int body(const char * text, size_t size) {
-    return answering(text, size, [](const std::string & asked) {
-        const json_doc in   = json_read(asked);
-        yyjson_val *   root = yyjson_doc_get_root(in.get());
-        return api_protocol(json_text(yyjson_obj_get(root, "protocol")))
-            ->body(request_of(yyjson_obj_get(root, "request")));
+// a conversation as a line names it: its id and its title
+static void named_put(yyjson_mut_doc * d, yyjson_mut_val * list, const conversation & c) {
+    yyjson_mut_val * o = yyjson_mut_arr_add_obj(d, list);
+    json_put(d, o, "id", c.id);
+    json_put(d, o, "title", c.title);
+}
+
+// the conversations of the page, newest first, each by its id and its title
+__attribute__((export_name("conversations"))) int conversations(const char * text, size_t size) {
+    return answering(text, size, [](const std::string &) {
+        const json_mut   out  = json_new();
+        yyjson_mut_val * list = yyjson_mut_arr(out.get());
+        yyjson_mut_doc_set_root(out.get(), list);
+        library_each([&](const conversation & c) { named_put(out.get(), list, c); });
+        return json_write(out.get());
     });
 }
 
-// a reader of the stream of a protocol, by its name: the number it reads
-// under until closed
-__attribute__((export_name("reader_open"))) int reader_open(const char * text, size_t size) {
-    g_readers[++g_opened] = api_protocol(std::string(text, size))->reader();
-    return g_opened;
-}
-
-// what the data of an event adds, a delta, nothing for an event that adds
-// none
-__attribute__((export_name("reader_read"))) int reader_read(int reader, const char * text, size_t size) {
-    return answering(text, size, [reader](const std::string & data) {
-        const std::optional<api_delta> delta = g_readers.at(reader)(data);
-        return delta ? delta_json(*delta) : std::string();
+// the conversations the ids name as one file, as they settled, every secret
+// sealed: what export offers
+__attribute__((export_name("pack"))) int pack(const char * text, size_t size) {
+    return answering(text, size, [](const std::string & input) {
+        const json_doc            doc = json_read(input);
+        const words_t             ids = words_of(yyjson_doc_get_root(doc.get()));
+        std::vector<conversation> packed;
+        library_each([&](const conversation & c) {
+            if (std::find(ids.begin(), ids.end(), c.id) != ids.end()) {
+                packed.push_back(conversation_stored(c));
+            }
+        });
+        return conversation_file(packed, keychain_known());
     });
 }
 
-__attribute__((export_name("reader_close"))) void reader_close(int reader) {
-    g_readers.erase(reader);
-}
-
-// the history as the model reads it, from its messages
-__attribute__((export_name("compacted"))) int compacted(const char * text, size_t size) {
-    return answering(text, size, [](const std::string & asked) {
-        const json_doc in  = json_read(asked);
-        const json_mut doc = json_new();
-        yyjson_mut_doc_set_root(
-            doc.get(), conversation_messages_val(
-                           doc.get(), compaction_compacted(conversation_entries(yyjson_doc_get_root(in.get())))));
-        return json_write(doc);
-    });
-}
-
-// the summary a history asks for, {"messages", "preserve"}: the messages that
-// ask it and the steps it keeps, null when it folds none
-__attribute__((export_name("folding"))) int folding(const char * text, size_t size) {
-    return answering(text, size, [](const std::string & asked) {
-        const json_doc in   = json_read(asked);
-        yyjson_val *   root = yyjson_doc_get_root(in.get());
-        const auto     fold = compaction_folding(conversation_entries(yyjson_obj_get(root, "messages")),
-                                                 (int) yyjson_get_num(yyjson_obj_get(root, "preserve")));
-        if (!fold) {
-            return std::string("null");
+// a file of conversations read whole, or refused with where it goes wrong,
+// those of its conversations whose id is new entering the library, those
+// already here skipped; answers both, {"added", "skipped"}
+__attribute__((export_name("unpack"))) int unpack(const char * text, size_t size) {
+    return answering(text, size, [](const std::string & file) {
+        std::set<std::string> here;
+        library_each([&](const conversation & c) { here.insert(c.id); });
+        const json_mut   out     = json_new();
+        yyjson_mut_doc * d       = out.get();
+        yyjson_mut_val * o       = yyjson_mut_obj(d);
+        yyjson_mut_val * added   = yyjson_mut_obj_add_arr(d, o, "added");
+        yyjson_mut_val * skipped = yyjson_mut_obj_add_arr(d, o, "skipped");
+        yyjson_mut_doc_set_root(d, o);
+        for (const conversation & c : conversation_parse(file)) {
+            if (here.count(c.id)) {
+                named_put(d, skipped, c);
+                continue;
+            }
+            library_create(c);
+            named_put(d, added, c);
         }
-        const json_mut   doc = json_new();
-        yyjson_mut_val * out = yyjson_mut_obj(doc.get());
-        yyjson_mut_doc_set_root(doc.get(), out);
-        yyjson_mut_obj_add_val(doc.get(), out, "messages", conversation_messages_val(doc.get(), fold->messages));
-        yyjson_mut_obj_add_int(doc.get(), out, "kept", fold->kept);
-        return json_write(doc);
+        return json_write(d);
+    });
+}
+
+// the tools a model of the page sees under a configuration, from what each
+// of its MCP servers listed last: those of the page by name, then each tool
+// of a server with the name it is served under, none once left out, and the
+// item of tools that sets it; of the configuration a batch asked the page of
+// when the text numbers it, else of the one that runs
+__attribute__((export_name("served"))) int served(const char * text, size_t size) {
+    return answering(text, size, [](const std::string & input) {
+        const json_doc   of  = json_read(input);
+        const json_mut   out = json_new();
+        yyjson_mut_doc * d   = out.get();
+        yyjson_mut_val * o   = yyjson_mut_obj(d);
+        yyjson_mut_doc_set_root(d, o);
+        configured(of ? yyjson_doc_get_root(of.get()) : nullptr, [&](const engine_reader & config) {
+            std::set<std::string> taken = { AGENT_CLIENT_TOOL };
+            words_t               own;
+            for (const tool & t : tools_list(config)) {
+                taken.insert(t.suffix);
+                own.push_back(t.suffix);
+            }
+            words_put(d, o, "own", own);
+            yyjson_mut_val * list = yyjson_mut_obj_add_arr(d, o, "tools");
+            for (const std::string & server : config.names("mcp")) {
+                for (const mcp_tool & t : mcp_kept(remote_of(config, "mcp", server, BEARER))) {
+                    yyjson_mut_val * one = yyjson_mut_arr_add_obj(d, list);
+                    json_put(d, one, "server", server);
+                    json_put(d, one, "name", t.name);
+                    json_put(d, one, "served", mcp_unique(taken, server, t.name));
+                    json_put(d, one, "item", mcp_item(server, t.name));
+                }
+            }
+        });
+        return json_write(d);
+    });
+}
+
+// what the core logged as an error since the page last took it: the page has
+// no console of a server, it tells them itself
+__attribute__((export_name("logged"))) int logged(const char * text, size_t size) {
+    return answering(text, size, [](const std::string &) {
+        const json_mut   out = json_new();
+        yyjson_mut_val * o   = yyjson_mut_obj(out.get());
+        yyjson_mut_doc_set_root(out.get(), o);
+        words_put(out.get(), o, "lines", host_logged());
+        return json_write(out.get());
     });
 }

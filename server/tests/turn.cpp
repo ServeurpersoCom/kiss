@@ -3,7 +3,7 @@
 // socket and a clock the law sets: a round asks its endpoint for its models
 // once, then sends the request of its model; a round chat model names no
 // model for takes the one its endpoint lists, and fails when it lists
-// several; a list that fails ends the turn on why; a call in consent asks the
+// several; a list that fails or is cut short ends the turn on why; a call in consent asks the
 // user, an answer that names another question or another kind settling
 // nothing; a call granted is written as sent, then run once the file of its
 // conversation holds it, one refused or not written never reaches its tool; what comes under a number the turn awaits no more changes
@@ -18,11 +18,15 @@
 // the call; a server that does not answer serves nothing and is asked again
 // by the next turn alone; a call a server asks the user about goes again with
 // their responses, each input answered in turn, what they typed sealed out of
-// what the call shows
+// what the call shows; a call of the config tool is kept without the value
+// of a secret its lines write; a server whose session stands answers a
+// request read as it is; an item with a proxy names its route on the server
+// the proxy names
 
 #include "lib/turn.h"
 
 #include "engine/engine.h"
+#include "engine/keychain.h"
 #include "factory.h"
 #include "laws.h"
 #include "lib/agent.h"
@@ -139,6 +143,15 @@ int main() {
     }
 
     {
+        turn t;
+        open(t, START);
+        answered(t, START, HTTP_OK, JSON_TYPE, "{\"data\":[{\"id\"");
+        law(t.state == TURN_DONE &&
+                answer().error == std::optional<std::string>("http://e/v1 sent a model list that does not read"),
+            "a list cut short ends the turn on it, never read as a list of no model");
+    }
+
+    {
         engine_run("no chat model", ENGINE_ADMIN);
         turn t;
         open(t, START);
@@ -204,9 +217,13 @@ int main() {
         law(turn_answered(t, ASK_CALL, question, VERDICT_ONCE, now) == "nothing is asked in this conversation",
             "a question answered once takes no second answer");
 
+        // the host asks the user itself while the tool runs, who takes a
+        // while more
         const uint64_t running = t.awaited;
+        const double   typing  = 3 * TICK;
         turn_partial(t, running, "v");
-        now += TICK;
+        turn_held(t, running, typing);
+        now += TICK + typing;
         turn_ran(t, running, now, { true, "v1" });
         law(t.state == TURN_STREAMING && t.round == 1 && answer().rounds[0].calls[0].result == "v1" &&
                 answer().rounds[0].calls[0].ok == true,
@@ -220,10 +237,33 @@ int main() {
         const conversation_entry whole = answer();
         law(t.state == TURN_DONE && whole.rounds.size() == 2 && whole.rounds[1].text == "done" && !whole.error,
             "a round that calls nothing ends the turn");
-        law(whole.stats && whole.stats->system == now - START - thought,
-            "the time a question stands is out of what the turn spent");
+        law(whole.stats && whole.stats->system == now - START - thought - typing,
+            "the time a question stands, and the time the user takes on what the host asks them as it runs a tool, "
+            "are out of what the turn spent");
         turn_stopped(t, now + TICK);
         law(!answer().error && answer().rounds.size() == 2, "a stop that comes once the turn ended changes nothing");
+    }
+
+    {
+        turn t;
+        open(t, START);
+        stream(t, START,
+               "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"function\":{\"name\":"
+               "\"config\",\"arguments\":\"{\\\"description\\\":\\\"d\\\",\\\"lines\\\":\\\"set endpoints key e "
+               "sk-model\\\"}\"}}]}}]}\n\n" +
+                   DONE);
+        const bool asked = told().find("set endpoints key e <removed>") != std::string::npos;
+        turn_answered(t, ASK_CALL, t.question.number, VERDICT_ONCE, START);
+        turn_kept(t, t.awaited, START);
+        const bool run = t.state == TURN_RUNNING &&
+                         t.tool.args == "{\"description\":\"d\",\"lines\":\"set endpoints key e sk-model\"}";
+        turn_ran(t, t.awaited, START, { false, "no" });
+        law(asked && run &&
+                answer().rounds[0].calls[0].args ==
+                    "{\"description\":\"d\",\"lines\":\"set endpoints key e <removed>\"}",
+            "a call of the config tool reaches it as written, the question and the conversation keeping its lines "
+            "without the value of a secret they write");
+        turn_stopped(t, START);
         engine_run("set tools use config on", ENGINE_ADMIN);
     }
 
@@ -329,7 +369,8 @@ int main() {
         handed(t, START, HTTP_OK, json,
                "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32601,\"message\":\"no\"}}");
         const bool initializes = t.state == TURN_LISTING && sends(t, "\"method\":\"initialize\"");
-        handed(t, START, HTTP_OK, session, result("{\"protocolVersion\":\"2025-06-18\"}"));
+        handed(t, START, HTTP_OK, session,
+               result("{\"protocolVersion\":\"2025-06-18\",\"serverInfo\":{\"name\":\"old\"}}"));
         const bool initialized = t.state == TURN_LISTING && sends(t, "\"method\":\"notifications/initialized\"") &&
                                  api_header(turn_sent(t).headers, MCP_SESSION_HEADER) == "s1";
         handed(t, START, 202, {}, "");
@@ -338,6 +379,20 @@ int main() {
         law(initializes && initialized && lists && t.state == TURN_STREAMING &&
                 t.reply.sent.body.find("\"name\":\"echo\"") != std::string::npos,
             "a server of the 2025 era gets its handshake, then lists its tools, which the request of the round holds");
+
+        // a request read as it is, of the server whose session stands
+        remote old;
+        engine_with([&](const engine_reader & config) { old = remote_of(config, "mcp", "old", BEARER); });
+        mcp_asked  read = mcp_read(old, "resources/list");
+        const bool asks = read.state == MCP_READING && read.session.says == "{\"name\":\"old\"}" &&
+                          read.exchange.sent.body.find("\"method\":\"resources/list\"") != std::string::npos &&
+                          api_header(read.exchange.sent.headers, MCP_SESSION_HEADER) == "s1";
+        const std::string list = result("{\"resources\":[{\"uri\":\"kiss:proxy/r\"}]}");
+        mcp_head(read, HTTP_OK, "", json);
+        mcp_piece(read, list.data(), list.size(), nullptr);
+        mcp_end(read, "");
+        law(asks && read.state == MCP_DONE && read.result == "{\"resources\":[{\"uri\":\"kiss:proxy/r\"}]}",
+            "a server whose session stands holds what it said of itself, and answers a request read as it is");
 
         engine_run("set tools use old/echo on", ENGINE_ADMIN);
         stream(t, START + TICK, calling("echo") + DONE);
@@ -443,6 +498,32 @@ int main() {
             "both");
         turn_stopped(t, START + 5 * TICK);
         engine_run("no mcp young\nno mcp old", ENGINE_ADMIN);
+    }
+
+    // a host that gives its endpoints a proxy key, as a page does
+    {
+        engine_module endpoints;
+        engine_key    proxy("proxy", ENGINE_STRING);
+        endpoints.name = "endpoints";
+        proxy.named    = true;
+        endpoints.keys = { proxy };
+        engine_declare(endpoints);
+        const engine_result set = engine_run(
+            "set mcp url deep http://k:0/a/mcp\nset mcp key deep sk-k\n"
+            "set mcp url bare http://b:0\nset endpoints timeout far 7\n"
+            "set endpoints key far sk-far\nset endpoints proxy far deep\n"
+            "set endpoints proxy near bare",
+            ENGINE_ADMIN);
+        remote keyed, plain;
+        engine_with([&](const engine_reader & config) {
+            keyed = remote_of(config, "endpoints", "far", BEARER);
+            plain = remote_of(config, "endpoints", "near", BEARER);
+        });
+        law(set.ok && keyed.name == "far" && keyed.url == "http://k:0/a/proxy/far" && keyed.value == "Bearer sk-k" &&
+                keyed.timeout == 7 && plain.url == "http://b:0/proxy/near" && !plain.keyed,
+            "an item with a proxy names the route of its name beside the MCP of the KiSS server the proxy names, "
+            "with the key of that server, in its own seconds");
+        engine_undeclare();
     }
 
     fs::remove_all(root);

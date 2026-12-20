@@ -108,12 +108,12 @@ webui/src/engine/       host.ts, the page as it hosts the engine of the server; 
                         what the page declares, its words, and the keychain with its seal
 webui/src/commands/     one file per command the page runs itself, registered by existing
 webui/src/modules/      one file per module: its keys, its checks, how it applies to the page
-webui/src/tools/        one file per tool, registered by existing: config, the CLI as the model
-                        calls it
-webui/src/lib/          the page side: agent, api, mcp, form, state, sync, conversation, db, and
-                        shared.ts, the calls of the C++ the page shares with the server
+webui/src/lib/          the page side: sync, the conversations followed as a KiSS server tells
+                        them; local, the page as the server of its own; servers, form, state,
+                        conversation, db, and shared.ts, the calls of the C++ the page shares
+                        with the server
 webui/shared/           shared.cpp, that C++ as the page calls it: the engine of the CLI, the
-                        protocols an endpoint speaks and the compaction of a history, the very
+                        conversations and the turns of the agent that answers in them, the very
                         sources of server/ compiled to WebAssembly into shared.wasm, which the
                         page inlines; host.cpp, what the engine reaches of a server through
                         files, given by the page instead
@@ -126,9 +126,9 @@ webui/src/rendering/    how the page shows what it holds: App.svelte, components
 webui/tests/            the laws, under vitest and happy-dom
 ```
 
-A file in `commands/`, `modules/` or `tools/` registers itself by existing, as one in
+A file in `commands/` or `modules/` registers itself by existing, as one in
 `rendering/commands/` or `rendering/modules/` does, in the same configuration. A command of the
-page, a module or a tool is where the CLI meets the page: it imports what it drives in `lib/`, the
+page or a module is where the CLI meets the page: it imports what it drives in `lib/`, the
 link to a server, a title, a file, and reaches the batch it runs in through its `Context`. A plugin
 declared wrong or twice stops the page at load, never later.
 
@@ -516,6 +516,17 @@ set mcp key sandbox
 
 ## A turn
 
+The page runs the agent of the server: a turn, the protocols its endpoint speaks, the MCP servers
+it calls, the compaction of its history, the conversations it writes in and the actions of the user
+on them are the files of `server/`, compiled into the WebAssembly the page loads, as `BACKEND.md`
+describes them. A detached page is its own KiSS server: `lib/sync.ts` follows the conversations by
+the very events a server sends and changes them by the very actions, answered by that core, and
+`lib/local.ts` does for each turn the one thing it awaits: it sends the request the core wrote,
+resolved against the page, following no redirect, and hands back the answer as it comes; it waits a
+pause; it stores the conversations in the browser; it runs the lines of `config`, the one tool of
+the page. The core reaches no network, clock or store itself: the page gives it the moment and the
+chance with each call.
+
 A turn picks the endpoint and the model `chat model` names, `endpoint/model`; left empty, it takes
 the one model of the one endpoint, any other choice being the user's, since a router loads whatever
 model it is asked for. The tools the model sees are those of KiSS, then those of every MCP server,
@@ -593,7 +604,7 @@ set models temperature prod/qwen3:8b 0.6
 set models reasoning_effort prod/qwen3:8b high
 ! every setting of that model, gone
 no models prod/qwen3:8b
-! the seconds to start answering, 120 by default
+! the seconds to start answering, and between two pieces of an answer, 120 by default
 set endpoints timeout prod 300
 ```
 
@@ -647,16 +658,17 @@ time of the system.
 
 ## MCP servers
 
-KiSS calls the tools of any MCP server over Streamable HTTP, with the official TypeScript SDK. A
-server speaking the 2026 protocol is talked to in it, an older one through the `initialize`
-handshake. One client per server lives while its url, key, headers and timeout stay, with the tool
-list it serves, listed once a connection as the server does, so the tools stay the same from turn to
-turn; a request that fails drops the client, and the next use connects again, listing anew. A server
-connects as soon as the configuration names it, at load or on a change, so the first round that
-needs its tools finds them listed; a round waits only for a server still connecting, and its line
-names it, `Preparing mcp sandbox - 812 ms`. A server that fails serves the tools it listed last
-for the rest of the turn, each call answering its error, and the next turn tries it again: a server
-that never answers costs one wait a turn, the tools of a turn the same from round to round.
+KiSS calls the tools of any MCP server over Streamable HTTP, by the client of the server, which the
+page runs too. A server speaking the 2026 protocol is talked to in it, an older one through the
+`initialize` handshake. One session per server stands while its url, key and headers stay, with the
+tool list it serves, listed once a session as the server does, so the tools stay the same from turn
+to turn; a request that fails closes the session, and the next use opens one again, listing anew. A
+server is asked its tools as soon as the configuration names it, at load or on a change, so the
+first round that needs them finds them listed; a round asks the servers not listed yet one after
+the other, each given the seconds of its `mcp timeout`. A server that fails serves the tools it
+listed last for the rest of the turn, each call answering its error, and the next turn tries it
+again: a server that never answers costs one wait a turn, the tools of a turn the same from round
+to round.
 
 A call shows the output of its tool as it comes when its server gives it: KiSS declares
 `partialResults` and names a `partialResultToken` in the `_meta` of each call, and a server of the
@@ -735,16 +747,15 @@ the browser closed or not, and a conversation whose file the server does not wri
 its thread, with why, until the server writes it; retry, edit, versions, pin, delete and Stop go to
 the server, and every page following it sees them. Every CLI line runs on the server, its completion
 coming from it as it is typed, except `attach` and `detach`, which the page runs itself. Detached,
-the default, the page holds the conversations of the browser, answers them itself and runs every
-line. `attach` and `detach` swap the two, and the browser keeps which one they left, apart from the
+the default, the page is that server to itself: its core holds the conversations of the browser,
+answers them and runs every line, and the page follows them by the same events. `attach` and `detach` swap the two, and the browser keeps which one they left, apart from the
 configuration: `write` writes the configuration of where it runs. Until either runs, a page with a
 `backend` attaches to it, as the page a KiSS server serves, which names that server `backend`. Every
 conversation leaves the page as it attaches or detaches, those of the browser coming back once it
 detaches. A page with a `backend` says which it is beside its name, over the conversations:
 `Attached`, in the color of what went well, in the one of what failed while the stream of the server
 does not come, the reason under the pointer, or `Detached`; a click on the word runs `attach` or
-`detach`. The key of a server the page reaches is asked on the page, in the open conversation of a
-detached page, in none on an attached one. An attached page is a machine of KiSS beside its server:
+`detach`. The key of a server the page reaches is asked on the page, in no conversation. An attached page is a machine of KiSS beside its server:
 the agent of the server calls the config tool of the pages, `client_config`, one for every page
 attached, each page running the lines of such a call itself, with the rights of a model, the
 questions they ask shown on that page, the first page to answer settling the call and the others
@@ -827,7 +838,8 @@ left edge of the page to the scrollbar, and a title too long fades out rather th
 an ellipsis. A conversation dates from its last answer: a command, a version shown, a pin or a title
 dates nothing.
 
-The browser keeps the conversations in IndexedDB, as they settled, and in `localStorage` the
+The browser keeps the conversations in IndexedDB, each as the file of a server holds one, as they
+settled, a conversation it does not store reading so under its thread, and in `localStorage` the
 startup-config and the saves, the width of the sidebar, the drafts and whether the page is attached.
 Every store is named after the directory the page is served from, `kiss:/chat/:configs`, the library
 `kiss:/chat/:library`, since one origin holds every page of a site: two pages of KiSS on one site

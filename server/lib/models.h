@@ -40,7 +40,7 @@ void models_piece(models_asked & a, const char * piece, size_t n);
 
 // the answer ended, unanswered telling why when no head came: the models the
 // endpoint serves, by id, each as its list writes it, JSON; throws why it
-// lists none
+// lists none, a list cut short or that does not read among them
 api_named models_end(const models_asked & a, const std::string & unanswered);
 
 // the endpoint and the model chat model names, endpoint/model; empty, the one

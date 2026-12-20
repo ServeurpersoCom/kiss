@@ -4,18 +4,22 @@ import { ATTACHED_STORAGE_KEY, JSON_TYPE, NEWLINE, storeName } from './config.js
 import { REDIRECT, remotes, type Remote } from './remote.js';
 import type { Verdict } from '../engine/engine.js';
 import { app, last, pose, withdraw, type Asking } from './app.svelte.js';
+import { prune } from './drafts.js';
 import { fill } from './form.js';
 import { pulse, type Pulse } from './pulse.js';
 import { secrets } from '../engine/keychain.js';
 import { sealText } from '../engine/seal.js';
 import { newest } from './conversation.js';
+import * as local from './local.js';
 
-// the page attached to a KiSS server, the mcp item backend: it shows the
-// conversations of the server alone, follows them by one stream of events and
-// never writes one, the server changing them as the actions of the user ask;
-// detached, the page holds its own conversations and no server's. The browser
-// keeps which of the two attach or detach left; until either runs, a page with
-// a backend, the one a KiSS server serves, is attached
+// the page follows the conversations of a KiSS server: it shows them as the
+// events of the server tell them and never writes one, the server changing
+// them as the actions of the user ask. Attached, that server is the mcp item
+// backend, followed by one stream over the network; detached, it is the page
+// itself, whose core answers the same events and the same actions, on the
+// conversations the browser keeps. The browser keeps which of the two attach
+// or detach left; until either runs, a page with a backend, the one a KiSS
+// server serves, is attached
 
 // the mcp item the page attaches to
 export const BACKEND = 'backend';
@@ -70,22 +74,19 @@ let shift = 0;
 // its stream
 let followed: { server: Remote; key: string; stop: AbortController } | null = null;
 
-// what the page does for its server: brings its own conversations back once
-// it detaches, and runs the lines the model of the server calls its config
-// tool with in a conversation
+// what the page does for the server it is attached to: it runs the lines the
+// model of the server calls its config tool with in a conversation
 interface Page {
-	load(): Promise<void>;
 	run(id: string, lines: string, signal: AbortSignal): Promise<Outcome>;
 }
 let page: Page = {
-	load: async () => undefined,
 	run: async () => ({ ok: false, text: 'the page is still loading' })
 };
 
-// the clock of the turn a conversation of a server answers now, if any
+// the clock of the turn a conversation answers now, if any
 export const turnOf = (id: string): Pulse | undefined => turns.get(id);
 
-// whether the page is attached to its server
+// whether the page is attached to a KiSS server, not following itself
 export const attached = (): boolean => followed !== null;
 
 // how the page stands to its server, as every view reads it: none without a
@@ -104,6 +105,15 @@ export function serve(p: Page): void {
 type Event =
 	| { set: (string | number)[]; value: unknown }
 	| { add: (string | number)[]; text?: string; value?: unknown };
+
+// the conversations still here keep their drafts, and the URL names none that
+// left
+function left(): void {
+	prune(app.conversations.map((c) => c.id));
+	const named = location.hash.slice(1);
+	if (named && !app.conversations.some((c) => c.id === named))
+		history.pushState(null, '', location.pathname + location.search);
+}
 
 // every conversation leaves the page, with its turn and its question
 function forget(): void {
@@ -219,7 +229,7 @@ function apply(e: Event): void {
 		if (first.protocol !== SYNC_PROTOCOL)
 			throw new ProtocolError(`speaks protocol ${first.protocol}, this page ${SYNC_PROTOCOL}`);
 		shift = performance.now() - first.now;
-		stand(true);
+		if (followed) stand(true);
 		forget();
 		const all = first.conversations;
 		app.conversations.push(...all);
@@ -234,11 +244,12 @@ function apply(e: Event): void {
 		if (e.value === null) {
 			if (at >= 0) app.conversations.splice(at, 1);
 			turns.delete(id);
-		} else {
-			if (at >= 0) app.conversations[at] = e.value as Conversation;
-			else app.conversations.push(e.value as Conversation);
-			sorted();
+			settle(id);
+			return left();
 		}
+		if (at >= 0) app.conversations[at] = e.value as Conversation;
+		else app.conversations.push(e.value as Conversation);
+		sorted();
 		settle(id);
 		return;
 	}
@@ -269,9 +280,14 @@ function headers(server: Remote): Record<string, string> {
 	return { ...server.headers, ...server.sign() };
 }
 
+// the events a message holds, one per line, applied as they come
+function read(events: string): void {
+	for (const line of events.split(NEWLINE)) if (line) apply(JSON.parse(line) as Event);
+}
+
 // the stream of a server, a WebSocket: the headers a request carries go as
 // its first message, the key among them, then every message holds events,
-// one per line, applied as they come; it ends once the server closes it, a
+// applied as they come; it ends once the server closes it, a
 // policy violation being a refusal, or once it stays silent for
 // SYNC_SILENCE_MS, the server writing at least every SYNC_IDLE_MS
 function stream(server: Remote, signal: AbortSignal): Promise<void> {
@@ -287,7 +303,7 @@ function stream(server: Remote, signal: AbortSignal): Promise<void> {
 			clearTimeout(timer);
 			timer = setTimeout(cut, SYNC_SILENCE_MS);
 			try {
-				for (const line of m.data.split(NEWLINE)) if (line) apply(JSON.parse(line) as Event);
+				read(m.data);
 			} catch (e) {
 				reject(e);
 				cut();
@@ -303,38 +319,43 @@ function stream(server: Remote, signal: AbortSignal): Promise<void> {
 	});
 }
 
-// whether the page answers a turn of its own: detached, a turn answering in
-// one of its conversations
-const answering = (): boolean => !attached() && Object.keys(app.replies).length > 0;
-
 // the page attached to its server or detached from it, as the browser keeps
-// it, the configuration it follows by
-export function attach(config: ConfigReader, on: boolean): void {
-	if (on && answering()) throw new Error('a turn answers on the page -> stop it first');
+// it, the configuration it follows by; a page where a turn runs does not
+// attach, but for the turn of the conversation the line that attaches it runs
+// in
+export function attach(config: ConfigReader, on: boolean, from?: string): void {
+	if (on && !attached() && local.busy(from))
+		throw new Error('a turn answers on the page -> stop it first');
 	localStorage.setItem(storeName(ATTACHED_STORAGE_KEY), on ? ON : OFF);
 	follow(config);
+}
+
+// the page follows its own conversations, as its core holds them, unless it
+// follows a server
+export function home(): void {
+	if (!followed) local.follow(read);
 }
 
 // the server the page attaches to followed, its stream opened again whenever
 // it ends, until the page detaches or the server moves, its url, headers or
 // key changing; every conversation leaves the page as it attaches or detaches,
-// those of the page coming back once it detaches; a page answering a turn of
-// its own attaches once its turns end, so nothing they write goes unseen
+// those of the page coming back once it detaches; a page where a turn of its
+// own runs attaches once its turns end, so nothing they write goes unseen
 export function follow(config: ConfigReader): void {
 	const backend = remotes(config, 'mcp').find((r) => r.name === BACKEND);
 	const kept = localStorage.getItem(storeName(ATTACHED_STORAGE_KEY));
 	const server = kept === null || kept === ON ? backend : undefined;
 	const key = server ? JSON.stringify([server.url, server.headers, server.sign()]) : '';
-	if ((followed?.key ?? '') === key || (server && answering())) {
+	if ((followed?.key ?? '') === key || (server && !followed && local.busy())) {
 		if (!followed) stand(!!backend);
 		return;
 	}
-	const was = followed;
-	was?.stop.abort();
+	followed?.stop.abort();
 	followed = null;
 	forget();
 	stand(!!backend);
-	if (!server) return void (was && page.load().catch((e: Error) => console.error(e.message)));
+	if (!server) return home();
+	local.follow(null);
 	const stop = new AbortController();
 	followed = { server, key, stop };
 	stand(true);
@@ -357,14 +378,14 @@ export function follow(config: ConfigReader): void {
 }
 
 // an action of the user, which the server applies and every page following it
-// sees; what the server answers: the id of the conversation a line went in, the
-// words that may follow a line
+// sees, the page itself when it is attached to none; what the server answers:
+// the id of the conversation a line went in, the words that may follow a line
 export async function act(
 	action: Action,
 	body: object
 ): Promise<{ id?: string; words?: string[] }> {
 	const server = followed?.server;
-	if (!server) throw new Error('the page is attached to no server');
+	if (!server) return local.act(action, body);
 	const res = await fetch(new URL(ACTIONS + action, new URL(server.url, location.href)), {
 		method: 'POST',
 		headers: { ...headers(server), 'Content-Type': JSON_TYPE },

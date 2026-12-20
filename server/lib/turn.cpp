@@ -179,13 +179,14 @@ static void begin(turn & t, double now) {
     next_round(t, now, true);
 }
 
-// the line that ran alone enters after the thread with what it printed; one
+// the line that ran alone enters after the thread with what it printed, the
+// value of every secret it writes removed; one
 // that asks to compact has the summary of the history written after it, as
 // the same turn of the conversation
 static void lined(turn & t, double now, const std::string & output, bool ok, bool compact) {
     conversation_entry e;
     e.role   = ROLE_CLI;
-    e.input  = t.line;
+    e.input  = engine_redact(t.line);
     e.output = output;
     e.ok     = ok;
     std::string line;
@@ -735,15 +736,12 @@ void turn_woken(turn & t, uint64_t n, double now) {
     }
 }
 
-// the outcome of the call enters it
-static void settle(turn &                                  t,
-                   const std::string &                     args,
-                   const std::string &                     result,
-                   bool                                    ok,
-                   const std::vector<conversation_image> & images) {
+// the outcome of the call enters it, with its arguments as the conversation
+// keeps them
+static void settle(turn & t, const std::string & result, bool ok, const std::vector<conversation_image> & images) {
     grow(t, [&](conversation_entry & e) {
         conversation_call & x = e.rounds[t.at].calls[t.call];
-        x.args                = args;
+        x.args                = t.tool.kept;
         x.result              = result;
         x.ok                  = ok;
         x.images              = images;
@@ -768,7 +766,7 @@ static yyjson_val * arguments(const turn & t, const json_doc & doc) {
 static void calling(turn & t, double now) {
     switch (t.mcp.state) {
         case MCP_DONE:
-            settle(t, t.tool.args, seal_text(output_bounded(t.mcp.outcome.text, t.budget), g_typed), t.mcp.outcome.ok,
+            settle(t, seal_text(output_bounded(t.mcp.outcome.text, t.budget), g_typed), t.mcp.outcome.ok,
                    t.mcp.outcome.images);
             called(t, now);
             break;
@@ -801,7 +799,7 @@ static void send(turn & t, double now) {
     yyjson_val *      args    = arguments(t, doc);
     const std::string refused = x.own ? tools_check(*x.own, args) : x.paged ? tools_check(turn_page_tool(), args) : "";
     if (!refused.empty()) {
-        settle(t, x.args, refused, false, {});
+        settle(t, refused, false, {});
         called(t, now);
         return;
     }
@@ -821,7 +819,7 @@ static void sent(turn & t, double now) {
     const std::string unkept = library_unwritten(t.id);
     if (!unkept.empty()) {
         logged(t.id, unkept);
-        settle(t, x.args, "The conversation is not written: " + unkept, false, {});
+        settle(t, "The conversation is not written: " + unkept, false, {});
         called(t, now);
         return;
     }
@@ -832,7 +830,7 @@ static void sent(turn & t, double now) {
         // it answers so
         log_info("Agent", "%s asks the pages to run a call", name.c_str());
         if (!turn_attached()) {
-            settle(t, x.args, "No page is attached", false, {});
+            settle(t, "No page is attached", false, {});
             called(t, now);
             return;
         }
@@ -862,9 +860,25 @@ static void sent(turn & t, double now) {
     await(t, TURN_RUNNING);
 }
 
+// the arguments of a call of a config tool as the conversation keeps them:
+// the value of every secret its lines write removed, so none the model wrote
+// stays in the history
+static std::string redacted(yyjson_val * args) {
+    const json_mut   kept = json_new();
+    yyjson_mut_val * root = args ? yyjson_val_mut_copy(kept.get(), args) : yyjson_mut_obj(kept.get());
+    yyjson_mut_doc_set_root(kept.get(), root);
+    yyjson_val * lines = yyjson_obj_get(args, "lines");
+    if (yyjson_is_str(lines)) {
+        const std::string safe = engine_redact(yyjson_get_str(lines));
+        yyjson_mut_obj_replace(root, yyjson_mut_str(kept.get(), "lines"),
+                               yyjson_mut_strncpy(kept.get(), safe.data(), safe.size()));
+    }
+    return json_write(kept);
+}
+
 // a call of the round: it reaches a tool not off as the configuration stands
-// when it goes, with arguments it reads as an object; a tool in consent asks
-// the user first
+// when it goes, with arguments it reads as an object, kept as the
+// conversation keeps them; a tool in consent asks the user first
 static void call(turn & t, double now) {
     const conversation_call made = reply_of(t).rounds[t.at].calls[t.call];
     turn_tool &             x    = t.tool;
@@ -901,18 +915,19 @@ static void call(turn & t, double now) {
     const json_doc doc   = json_read(x.args);
     const bool     known = x.own || x.paged || x.server;
     if (!known || (!x.args.empty() && !yyjson_is_obj(arguments(t, doc)))) {
-        settle(t, JSON_OBJECT, known ? "The arguments are not a JSON object" : "Unknown tool \"" + made.name + "\"",
-               false, {});
+        x.kept = JSON_OBJECT;
+        settle(t, known ? "The arguments are not a JSON object" : "Unknown tool \"" + made.name + "\"", false, {});
         called(t, now);
         return;
     }
+    x.kept = (x.own && x.own->suffix == TOOL_CONFIG) || x.paged ? redacted(arguments(t, doc)) : x.args;
     if (use != USE_ON) {
         const json_mut   asked = json_new();
         yyjson_mut_val * q     = yyjson_mut_obj(asked.get());
         yyjson_mut_doc_set_root(asked.get(), q);
         yyjson_mut_obj_add_str(asked.get(), q, "kind", ASK_CALL);
         json_put(asked.get(), q, "tool", made.name);
-        json_put(asked.get(), q, "args", made.args);
+        json_put(asked.get(), q, "args", x.kept);
         log_info("Agent", "%s asks the user for %s", conversation_shown(t.id).c_str(), made.name.c_str());
         ask(t, now, asked.get(), ASK_CALL);
         await(t, TURN_GRANTING);
@@ -963,7 +978,7 @@ static void granted(turn & t, double now, const std::string & verdict) {
     engine_with(
         [&](const engine_reader & config) { off = config.get("tools use", t.tool.item).value_or(USE_OFF) == USE_OFF; });
     if (verdict == VERDICT_REFUSE || off) {
-        settle(t, t.tool.args, "The user refused the call", false, {});
+        settle(t, "The user refused the call", false, {});
         called(t, now);
         return;
     }
@@ -985,7 +1000,7 @@ static void answered(turn & t, double now, const tool_outcome & out) {
     if (!out.image.empty()) {
         images.push_back({ out.mime, out.image });
     }
-    settle(t, t.tool.args, out.text, out.ok, images);
+    settle(t, out.text, out.ok, images);
     t.asked = out.compact || t.asked;
     called(t, now);
 }
@@ -1035,7 +1050,7 @@ static void filled(turn & t, double now, const std::string & response) {
 static void paged(turn & t, double now, const std::string & answer) {
     const json_doc doc  = json_read(answer);
     yyjson_val *   root = yyjson_doc_get_root(doc.get());
-    settle(t, t.tool.args, json_text(yyjson_obj_get(root, "output")), yyjson_get_bool(yyjson_obj_get(root, "ok")), {});
+    settle(t, json_text(yyjson_obj_get(root, "output")), yyjson_get_bool(yyjson_obj_get(root, "ok")), {});
     called(t, now);
 }
 
@@ -1069,6 +1084,13 @@ void turn_ran(turn & t, uint64_t n, double now, const tool_outcome & out) {
         form(t, now, engine_get("server hostname").value_or(""), json_write(made));
         await(t, TURN_FILLING);
     });
+}
+
+void turn_held(turn & t, uint64_t n, double ms) {
+    if (awaits(t, n, TURN_RUNNING)) {
+        pulse_held(t.p, ms);
+        beat(t);
+    }
 }
 
 void turn_failed(turn & t, uint64_t n, double now, const std::string & why) {
@@ -1116,7 +1138,7 @@ void turn_left(turn & t, double now) {
     }
     step(t, now, [&] {
         withdraw(t, now);
-        settle(t, t.tool.args, "No page is attached", false, {});
+        settle(t, "No page is attached", false, {});
         called(t, now);
     });
 }

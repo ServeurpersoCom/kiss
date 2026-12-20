@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { engine, type Given, type Said } from '../src/lib/shared.js';
 
-const nothing: Given = { kept: {}, conversations: [] };
+const nothing: Given = { kept: {} };
 
 describe('the engine of the server, hosted by the page', () => {
 	it('starts on a factory configuration and runs a batch as the server does', () => {
@@ -25,7 +25,7 @@ describe('the engine of the server, hosted by the page', () => {
 			'set chat system-prompt factory',
 			'set chat system-prompt site\nset chat nothing x',
 			'test',
-			{ kept, conversations: [] }
+			{ kept }
 		);
 		expect(skipped).toEqual([
 			'client.conf skips line 2: unknown key "chat nothing"',
@@ -211,7 +211,7 @@ describe('the engine of the server, hosted by the page', () => {
 		const saved = engine.attempt('copy running-config lab', 'admin', nothing);
 		expect(saved.text).toBe('! copied running-config to lab');
 		expect(saved.written).toEqual({ lab: 'set chat system-prompt blue\n' });
-		const given: Given = { kept: { lab: { text: saved.written.lab, date: 1 } }, conversations: [] };
+		const given: Given = { kept: { lab: { text: saved.written.lab, date: 1 } } };
 		engine.attempt('no chat system-prompt', 'admin', given);
 		expect(engine.attempt('copy lab running-config', 'admin', given).text).toBe(
 			'- set chat system-prompt ""\n+ set chat system-prompt blue'

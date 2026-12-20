@@ -15,8 +15,9 @@ export type Phase =
 	| 'running'
 	| 'compacting';
 
-// the clock of one turn, in milliseconds of performance.now(); the time the
-// user takes on a question is taken out of it, so it measures the system alone
+// the clock of one turn as the server that runs it tells it, its moments in
+// milliseconds of performance.now(); the time the user takes on a question is
+// out of it, so it measures the system alone
 export interface Pulse {
 	// the round streamed now, from 1
 	round: number;
@@ -30,16 +31,11 @@ export interface Pulse {
 	attempts: number;
 	// when the phase began
 	since: number;
-	// when the turn began
-	start: number;
 	// the first chunk of the round and the last of the turn, NaN before them
 	first: number;
 	last: number;
 	// the tokens of the round, one per chunk until the endpoint counts them
 	tokens: number;
-	// the tokens and the time of generation of the rounds ended
-	total: number;
-	generation: number;
 }
 
 export function pulse(now: number): Pulse {
@@ -51,69 +47,9 @@ export function pulse(now: number): Pulse {
 		attempt: 0,
 		attempts: 0,
 		since: now,
-		start: now,
 		first: NaN,
 		last: NaN,
-		tokens: 0,
-		total: 0,
-		generation: 0
-	};
-}
-
-// the phase the turn enters, its clock restarting only when it changes
-export function mark(p: Pulse, phase: Phase, name: string, now: number): void {
-	if (p.phase === phase && p.name === name) return;
-	p.phase = phase;
-	p.name = name;
-	p.since = now;
-}
-
-// the endpoint asked again, the clock running since it first failed
-export function retry(
-	p: Pulse,
-	name: string,
-	status: number,
-	attempt: number,
-	attempts: number,
-	now: number
-): void {
-	mark(p, 'retrying', name, now);
-	p.status = status;
-	p.attempt = attempt;
-	p.attempts = attempts;
-}
-
-// a chunk of the stream, holding a token or not
-export function chunk(p: Pulse, token: boolean, now: number): void {
-	if (Number.isNaN(p.first)) p.first = now;
-	p.last = now;
-	if (token) p.tokens++;
-}
-
-// the round ends, its tokens counted by the endpoint when it gives them; a
-// round ended twice counts once
-export function close(p: Pulse, usage?: number): void {
-	if (Number.isNaN(p.first)) return;
-	p.total += usage ?? p.tokens;
-	p.generation += p.last - p.first;
-	p.first = NaN;
-	p.tokens = 0;
-}
-
-// the time the user took on a question, out of every clock of the turn
-export function held(p: Pulse, ms: number): void {
-	p.since += ms;
-	p.start += ms;
-}
-
-// what the turn spent, once it streamed anything
-export function stats(p: Pulse, now: number): Stats | undefined {
-	close(p);
-	if (Number.isNaN(p.last)) return undefined;
-	return {
-		tokens: p.total,
-		generation: Math.round(p.generation),
-		system: Math.round(now - p.start)
+		tokens: 0
 	};
 }
 

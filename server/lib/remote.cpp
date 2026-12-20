@@ -11,6 +11,9 @@
 static const char * const SERVERS   = "mcp";
 static const char * const PROXY_KEY = "proxy";
 
+// the path of a KiSS server where it proxies a server, beside its MCP
+static const char * const PROXY_PATH = "proxy/";
+
 // the headers a client writes itself, which an item never sets
 static const char * const OWN_HEADERS[] = { "host", "content-length", "transfer-encoding", "connection" };
 
@@ -104,10 +107,22 @@ std::string remote_rules(const engine_reader &                                  
     return "";
 }
 
-remote remote_of(const engine_reader & config,
-                 const std::string &   module,
-                 const std::string &   name,
-                 const std::string &   fallback) {
+// the url of a route of a KiSS server, beside its MCP: the url of that MCP,
+// what follows its last slash replaced by proxy/<name>, as a browser resolves
+// one against the other
+static std::string route_url(const std::string & mcp, const std::string & name) {
+    const std::string url   = mcp.substr(0, mcp.find_first_of("?#"));
+    const size_t      host  = url.find("://");
+    const size_t      slash = url.find_last_of('/');
+    const bool        bare  = host != std::string::npos && slash < host + 3;
+    return (bare ? url + "/" : url.substr(0, slash == std::string::npos ? 0 : slash + 1)) + PROXY_PATH + name;
+}
+
+// an item as it names its server itself
+static remote direct(const engine_reader & config,
+                     const std::string &   module,
+                     const std::string &   name,
+                     const std::string &   fallback) {
     remote r;
     r.name    = name;
     r.url     = config.get(module + " url", name).value_or("");
@@ -115,6 +130,25 @@ remote remote_of(const engine_reader & config,
                            r.value);
     r.headers = config.get(module + " headers", name).value_or("");
     r.timeout = std::stod(*config.get(module + " timeout", name));
+    return r;
+}
+
+remote remote_of(const engine_reader & config,
+                 const std::string &   module,
+                 const std::string &   name,
+                 const std::string &   fallback) {
+    const remote own   = direct(config, module, name, fallback);
+    const auto through = find_key(module + " " + PROXY_KEY) ? config.get(module + " " + PROXY_KEY, name) : std::nullopt;
+    if (!through) {
+        return own;
+    }
+    // an item with a proxy goes through the route of its name on the KiSS
+    // server the proxy names, with the key and the headers of that server, in
+    // its own seconds, its own url and key waiting until it goes direct again
+    remote r  = direct(config, SERVERS, *through, BEARER);
+    r.name    = name;
+    r.url     = route_url(r.url, name);
+    r.timeout = own.timeout;
     return r;
 }
 

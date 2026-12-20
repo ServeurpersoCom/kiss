@@ -2,7 +2,7 @@
 // tool is where the CLI meets the page, it imports what it drives in lib/ and
 // reaches the batch it runs in through Context
 
-import type { Conversation } from '../lib/types.js';
+import type { Named } from '../lib/shared.js';
 
 // the user types slash commands in the composer; the model calls its config
 // tool
@@ -106,6 +106,10 @@ export interface Command<P = void> {
 
 // keys are written as typed: "chat model", "endpoints url" with an item name
 export interface ConfigReader {
+	// the number the engine asked the page of this configuration by, the draft
+	// of a batch, none for the configuration that runs: what the core reads a
+	// server of it by
+	asked?: number;
 	// the value in force: the session layer, else the site, else the factory
 	// configuration, else the reset value of the key; a secret set reads
 	// <removed>
@@ -151,19 +155,16 @@ interface Titled {
 	title: string;
 }
 
-// the conversations of the page as a batch reaches them: listed, packed into a
-// file, and unpacked from one, which adds them; none is ever changed
+// the conversations the browser keeps as a batch reaches them: listed, packed
+// into a file, and unpacked from one, which adds them; none is ever changed
 export interface Library {
 	// newest first
-	list(): readonly Conversation[];
-	pack(conversations: readonly Conversation[]): string;
-	// the file read whole, then those of its conversations whose id is new
-	// added, those already here skipped
-	unpack(text: string): Promise<{ added: Conversation[]; skipped: Conversation[] }>;
-	// the one conversation a prefix of its id names
-	find(prefix: string): Conversation;
-	// those conversations deleted, all of them in one write
-	remove(ids: readonly string[]): Promise<void>;
+	list(): Named[];
+	// the conversations the ids name as one file, as they settled
+	pack(ids: readonly string[]): string;
+	// the file read whole, throwing where it goes wrong, then those of its
+	// conversations whose id is new added, those already here skipped
+	unpack(text: string): { added: Named[]; skipped: Named[] };
 }
 
 // what a command or a module of the page reaches of a batch, beyond what the

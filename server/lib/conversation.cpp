@@ -1,6 +1,5 @@
 // conversation.cpp: the conversations as a file, read whole or refused with
-// where it goes wrong, check for check as conversation.ts of the page reads
-// it, and written as the page writes it; the tree of entries
+// where it goes wrong, and written; the tree of entries
 
 #include "lib/conversation.h"
 

@@ -2,14 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { compile } from 'svelte/compiler';
 import { scope } from '../src/lib/config.js';
 import style from '../src/rendering/modules/style.js';
-import { app, send, stop } from '../src/lib/state.svelte.js';
+import { app, restore, send, stop } from '../src/lib/state.svelte.js';
 import type { ConfigReader as Config } from '../src/engine/engine.js';
 
 // the browser database stays out: the conversations live in the page alone
 vi.mock('../src/lib/db.js', () => ({
 	listConversations: async () => [],
-	putConversations: async () => {},
-	deleteConversations: async () => {}
+	keepConversations: async () => {}
 }));
 
 // every component of the page, its source by its file
@@ -39,6 +38,7 @@ describe('style', () => {
 		const config = { names: () => ['cover'], get: () => '.svelte-ask { display: none }' };
 		style.apply(config as unknown as Config);
 		expect(media()).toEqual(['', '']);
+		await restore();
 		const sent = send('/import');
 		await vi.waitFor(() => expect(app.asks[0]?.kind).toBe('pick'));
 		expect(media()).toEqual(['not all', 'not all']);

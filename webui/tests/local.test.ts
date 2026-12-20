@@ -1,0 +1,387 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Assistant, Conversation } from '../src/lib/types.js';
+import { ALWAYS, ONCE } from '../src/engine/engine.js';
+import { calling, listed, mcp, streamed } from './servers.js';
+
+// what the browser keeps of the conversations, by id, and the text of a
+// conversation it takes no write of, none when it takes them all
+const browser = vi.hoisted(() => ({
+	kept: new Map<string, object>(),
+	full: null as string | null
+}));
+
+vi.mock('../src/lib/db.js', () => ({
+	listConversations: async () =>
+		[...browser.kept.values()].map((c) =>
+			JSON.stringify({ kiss: 'conversations', conversations: [c] })
+		),
+	keepConversations: async (owed: { id: string; text: string | null }[]) => {
+		if (owed.some((f) => browser.full !== null && f.text?.includes(browser.full)))
+			throw new Error('the quota is spent');
+		for (const f of owed) {
+			if (f.text === null) browser.kept.delete(f.id);
+			else browser.kept.set(f.id, JSON.parse(f.text).conversations[0]);
+		}
+	}
+}));
+
+// a page load, detached: the engine starts on what the browser keeps, below a
+// site configuration, and the page follows its own conversations
+async function page(site = '') {
+	vi.resetModules();
+	const engine = await import('../src/engine/host.js');
+	const state = await import('../src/lib/state.svelte.js');
+	const sync = await import('../src/lib/sync.js');
+	engine.defaults(site);
+	engine.start();
+	await state.restore();
+	const { app } = state;
+	// the answer a conversation ends on
+	const last = (id: string): Assistant => {
+		const c = app.conversations.find((x) => x.id === id)!;
+		return c.entries.find((e) => e.id === c.leaf) as Assistant;
+	};
+	// a message in a new conversation, the conversation it opened, open
+	const say = async (text: string): Promise<string> => {
+		state.newChat();
+		await state.send(text);
+		const { id } = app.conversations[0];
+		await vi.waitFor(() => expect(app.current?.id).toBe(id));
+		return id;
+	};
+	// the turn of a conversation is over
+	const over = (id: string) =>
+		vi.waitFor(() => expect(app.conversations.find((c) => c.id === id)?.turn).toBeUndefined());
+	return { ...engine, ...state, sync, last, say, over };
+}
+
+// what the page sent, by url, and what answers it: a request no answer is
+// given for finds no network
+type Answer = (req: Request, init: RequestInit) => Response | Promise<Response>;
+function network(answers: Record<string, Answer>) {
+	const sent: { url: string; init: RequestInit }[] = [];
+	vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+		sent.push({ url, init });
+		const answer = answers[url];
+		if (!answer) throw new TypeError('offline');
+		return answer(new Request(url, init), init);
+	});
+	return sent;
+}
+
+// an endpoint e serving the model m, which answers the text given
+const E = 'http://e/v1';
+const endpoint = (...rounds: object[][]): Record<string, Answer> => ({
+	[`${E}/models`]: () => listed(['m']),
+	[`${E}/chat/completions`]: () => streamed(rounds.shift() ?? [{ content: 'done' }])
+});
+const WITH_E = `set endpoints url e ${E}\nset endpoints key e sk-e\nset chat model e/m`;
+
+beforeEach(() => {
+	localStorage.clear();
+	browser.kept.clear();
+	browser.full = null;
+	vi.unstubAllGlobals();
+	history.pushState(null, '', location.pathname);
+});
+
+describe('a detached page', () => {
+	it('answers a message through its core: the request leaves as written, following no redirect, the answer streams into the thread, and the browser keeps it as it settled', async () => {
+		const k = await page();
+		const sent = network(endpoint([{ content: 'hel' }, { content: 'lo' }]));
+		await k.run(WITH_E, 'user');
+		const id = await k.say('hi there');
+		await k.over(id);
+		const asked = sent.find((r) => r.url === `${E}/chat/completions`)!;
+		expect(asked.init.redirect).toBe('error');
+		expect(asked.init.method).toBe('POST');
+		expect((asked.init.headers as Record<string, string>).Authorization).toBe('Bearer sk-e');
+		expect(JSON.parse(String(asked.init.body)).messages.at(-1)).toEqual({
+			role: 'user',
+			content: 'hi there'
+		});
+		expect(k.app.conversations[0].title).toBe('hi there');
+		expect(k.last(id).rounds.map((r) => r.text)).toEqual(['hello']);
+		expect(k.last(id).stats?.tokens).toBe(2);
+		expect(k.app.replies).toEqual({});
+		await vi.waitFor(() => {
+			const kept = browser.kept.get(id) as Conversation;
+			expect(kept.entries.map((e) => e.role)).toEqual(['user', 'assistant']);
+			expect(JSON.stringify(kept)).toContain('hello');
+		});
+	});
+
+	it('shows the conversations the browser kept as it opens, one that does not read told and left out', async () => {
+		const k = await page();
+		network(endpoint());
+		await k.run(WITH_E, 'user');
+		const id = await k.say('kept');
+		await k.over(id);
+		await vi.waitFor(() => expect(browser.kept.size).toBe(1));
+		browser.kept.set('bad', { id: 'bad', title: 1 });
+		const told = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		const again = await page();
+		expect(again.app.conversations.map((c) => c.id)).toEqual([id]);
+		expect(told.mock.calls.join()).toContain('file.conversations[0].title');
+		told.mockRestore();
+	});
+
+	it('names its conversations and entries without randomUUID, which a page served over plain HTTP lacks', async () => {
+		const k = await page();
+		const random = globalThis.crypto;
+		vi.stubGlobal('crypto', {
+			getRandomValues: (a: BigUint64Array<ArrayBuffer>) => random.getRandomValues(a)
+		});
+		const id = await k.say('one');
+		await k.over(id);
+		const ids = [id, ...k.app.conversations[0].entries.map((e) => e.id)];
+		for (const each of ids)
+			expect(each).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+		expect(new Set(ids).size).toBe(3);
+	});
+
+	it('runs a line typed with the rights of the user, in its conversation, kept without the secret it writes', async () => {
+		const k = await page();
+		await k.send('/set endpoints url e http://e/v1\nset endpoints key e sk-typed');
+		const [c] = k.app.conversations;
+		await k.over(c.id);
+		expect(k.settings.reveal('endpoints key', 'e')).toBe('sk-typed');
+		const [line] = k.app.conversations[0].entries;
+		expect(line).toMatchObject({ role: 'cli', ok: true });
+		expect(JSON.stringify(k.app.conversations[0])).not.toContain('sk-typed');
+		expect(c.title).toBe('');
+	});
+
+	it('runs the lines its model calls its config tool with, with the rights of a model, once the user lets the call, each time', async () => {
+		const k = await page();
+		const lines = { description: 'blue', lines: 'set chat system-prompt blue\ntitle Blue' };
+		network(
+			endpoint([calling('config', lines)], [{ content: 'done' }], [calling('config', lines)])
+		);
+		await k.run(`${WITH_E}\nset tools use config consent`, 'user');
+		const id = await k.say('go');
+		await vi.waitFor(() => expect(k.askOf(id)?.kind).toBe('grant'));
+		expect(k.settings.get('chat system-prompt')).toBe('');
+		const ask = k.askOf(id)!;
+		if (ask.kind === 'grant') ask.settle(ONCE);
+		await k.over(id);
+		expect(k.settings.get('chat system-prompt')).toBe('blue');
+		expect(k.app.conversations[0].title).toBe('Blue');
+		const [call] = k.last(id).rounds[0].calls;
+		expect(call).toMatchObject({ name: 'config', ok: true });
+		expect(call.result).toContain('+ set chat system-prompt blue');
+		expect(k.last(id).rounds[1].text).toBe('done');
+		await k.send('again');
+		await vi.waitFor(() => expect(k.askOf(id)?.kind).toBe('grant'));
+		k.stop(id);
+		expect(k.app.asks).toEqual([]);
+		expect(k.last(id).rounds).toEqual([]);
+	});
+
+	it('asks in the conversation of a turn what its lines ask the user, the time they take leaving its clock', async () => {
+		const k = await page();
+		const { host } = await import('../src/lib/shared.js');
+		const held = vi.spyOn(host, 'held');
+		const lines = { description: 'a key', lines: 'set endpoints key e' };
+		network(endpoint([calling('config', lines)]));
+		await k.run(`${WITH_E}\nset tools use config on`, 'user');
+		const id = await k.say('go');
+		await vi.waitFor(() => expect(k.askOf(id)?.kind).toBe('secret'));
+		const ask = k.askOf(id)!;
+		if (ask.kind === 'secret') ask.settle('sk-new');
+		await k.over(id);
+		expect(k.settings.reveal('endpoints key', 'e')).toBe('sk-new');
+		expect(held).toHaveBeenCalledTimes(1);
+		expect(held.mock.calls[0][1]).toBeGreaterThanOrEqual(0);
+		expect(JSON.stringify(k.app.conversations)).not.toContain('sk-new');
+	});
+
+	it('stops a turn at once, the request it sent closing, its questions answered no', async () => {
+		const k = await page();
+		let closed = false;
+		network({
+			[`${E}/models`]: () => listed(['m']),
+			[`${E}/chat/completions`]: (_, init) =>
+				new Promise((_resolve, reject) =>
+					init.signal!.addEventListener('abort', () => {
+						closed = true;
+						reject(init.signal!.reason);
+					})
+				)
+		});
+		await k.run(WITH_E, 'user');
+		const id = await k.say('go');
+		await vi.waitFor(() => expect(k.sync.turnOf(id)?.phase).toBe('waiting'));
+		k.stop(id);
+		expect(k.app.conversations[0].turn).toBeUndefined();
+		expect(k.last(id).error).toBe('Stopped');
+		expect(closed).toBe(true);
+	});
+
+	it('tells why an endpoint gives no answer the page may read, and one that hangs past its seconds', async () => {
+		const k = await page();
+		network({});
+		await k.run(`${WITH_E}\nset endpoints timeout e 0.1`, 'user');
+		const id = await k.say('go');
+		await k.over(id);
+		expect(k.last(id).error).toBe(
+			`${E} does not answer: a network or CORS failure, or a redirect -> set endpoints url <name> <url>`
+		);
+		vi.stubGlobal(
+			'fetch',
+			(_: string, init: RequestInit) =>
+				new Promise((_resolve, reject) =>
+					init.signal!.addEventListener('abort', () => reject(init.signal!.reason))
+				)
+		);
+		await k.send('again');
+		await k.over(id);
+		expect(k.last(id).error).toContain(`${E} does not answer: nothing within 0.1 s`);
+	});
+
+	it('adds to a request the headers a browser needs of its protocol, unless the endpoint names them', async () => {
+		const k = await page();
+		const sent = network({});
+		await k.run(
+			'set endpoints url a http://a/v1\nset endpoints protocol a messages\nset chat model a/m',
+			'user'
+		);
+		const id = await k.say('go');
+		await k.over(id);
+		const listed = sent.find((r) => r.url.startsWith('http://a/v1/models'))!;
+		const named = 'anthropic-dangerous-direct-browser-access';
+		expect((listed.init.headers as Record<string, string>)[named]).toBe('true');
+		await k.run(`set endpoints headers a "${named}: no"`, 'user');
+		await k.send('again');
+		await k.over(id);
+		expect((sent.at(-1)!.init.headers as Record<string, string>)[named]).toBe('no');
+	});
+
+	it('sends a turn through the route of a proxy, with the key of the KiSS server and never that of the item', async () => {
+		const k = await page();
+		const kiss = mcp({ resources: () => [{ uri: 'kiss:proxy/e', _meta: { 'kiss/keyed': true } }] });
+		const sent = network({
+			'http://k/mcp': (req) => kiss.answer(req),
+			'http://k/proxy/e/models': () => listed(['m']),
+			'http://k/proxy/e/chat/completions': () => streamed([{ content: 'through' }])
+		});
+		await k.run('set mcp url k http://k/mcp\nset mcp key k K', 'user');
+		await k.run('set endpoints key e sk-own\nset endpoints proxy e k\nset chat model e/m', 'user');
+		const id = await k.say('go');
+		await k.over(id);
+		expect(k.last(id).rounds.at(-1)?.text).toBe('through');
+		const asked = sent.find((r) => r.url === 'http://k/proxy/e/chat/completions')!;
+		expect((asked.init.headers as Record<string, string>).Authorization).toBe('Bearer K');
+		expect(JSON.stringify(sent)).not.toContain('sk-own');
+	});
+
+	it('reaches an MCP server at a url relative to the page, calls its tool once the user lets it, always turning it on for good, and shows the call by the item of that tool', async () => {
+		const k = await page('set mcp url near mcp');
+		const near = mcp({
+			tools: [{ name: 'echo' }],
+			call: (_, args) => ({ content: [{ type: 'text', text: `pong ${args.say}` }] }),
+			info: { title: 'KiSS Operating System', description: 'server near 1 on linux' }
+		});
+		network({
+			...endpoint([calling('echo', { say: 'hi' })]),
+			[new URL('mcp', location.href).href]: (req) => near.answer(req)
+		});
+		await k.run(`${WITH_E}\nset tools use near/echo consent`, 'user');
+		const id = await k.say('go');
+		await vi.waitFor(() => expect(k.askOf(id)?.kind).toBe('grant'));
+		const ask = k.askOf(id)!;
+		if (ask.kind === 'grant') ask.settle(ALWAYS);
+		await k.over(id);
+		expect(k.settings.get('tools use', 'near/echo')).toBe('on');
+		expect(k.last(id).rounds[0].calls[0]).toMatchObject({
+			name: 'echo',
+			ok: true,
+			result: 'pong hi'
+		});
+		const { display } = await import('../src/rendering/display.svelte.js');
+		await vi.waitFor(() => expect(display.items).toEqual({ config: 'config', echo: 'near/echo' }));
+		expect((await k.run('show version', 'user')).text).toContain('! server near 1 on linux');
+	});
+
+	it('asks the user the key an MCP server takes no request without, again while the key is wrong', async () => {
+		const k = await page();
+		const locked = mcp({ key: 'right' });
+		network({ 'http://l/mcp': (req) => locked.answer(req) });
+		await k.run('set mcp url l http://l/mcp', 'user');
+		const asked: string[] = [];
+		const unlocking = k.unlock();
+		for (const key of ['wrong', 'right']) {
+			await vi.waitFor(() => expect(k.app.asks).toHaveLength(1));
+			const [ask] = k.app.asks;
+			if (ask.kind !== 'secret') throw new Error('no key asked');
+			asked.push(ask.key);
+			ask.settle(key);
+			await vi.waitFor(() => expect(k.app.asks).toEqual([]));
+		}
+		await unlocking;
+		expect(asked).toEqual(['mcp key l', 'mcp key l']);
+		expect(k.settings.reveal('mcp key', 'l')).toBe('right');
+		expect(k.app.conversations).toEqual([]);
+	});
+
+	it('lets a conversation go from the page, the browser and the URL, its draft with it', async () => {
+		const k = await page();
+		const { draftOf, keep } = await import('../src/lib/drafts.js');
+		const id = await k.say('one');
+		await k.over(id);
+		await vi.waitFor(() => expect(browser.kept.has(id)).toBe(true));
+		k.open(id);
+		keep(id, 'half typed');
+		await k.remove([id]);
+		expect(k.app.conversations).toEqual([]);
+		expect(k.app.current).toBeNull();
+		expect(location.hash).toBe('');
+		expect(draftOf(id)).toBe('');
+		await vi.waitFor(() => expect(browser.kept.has(id)).toBe(false));
+	});
+
+	it('tells under its thread a conversation the browser does not store, until it stores it again, a call never reaching its tool while it is not', async () => {
+		const k = await page();
+		const lines = { description: 'blue', lines: 'set chat system-prompt blue' };
+		network(endpoint([calling('config', lines)]));
+		await k.run(WITH_E, 'user');
+		// the browser stores the conversation but while it holds a call sent
+		browser.full = 'Stopped before it answered';
+		const id = await k.say('one');
+		await k.over(id);
+		expect(k.last(id).rounds[0].calls[0]).toMatchObject({
+			ok: false,
+			result: 'The conversation is not written: the quota is spent'
+		});
+		expect(k.settings.get('chat system-prompt')).toBe('');
+		await vi.waitFor(() => expect(k.app.conversations[0].unwritten).toBeUndefined());
+		browser.full = '"pinned":true';
+		await k.pin(id);
+		await vi.waitFor(() => expect(k.app.conversations[0].unwritten).toBe('the quota is spent'));
+		browser.full = null;
+		await k.send('/show title');
+		await vi.waitFor(() => expect(k.app.conversations[0].unwritten).toBeUndefined());
+		expect((browser.kept.get(id) as Conversation).pinned).toBe(true);
+	});
+
+	it('attaches once the turn of the line that attaches it left, and shows its own conversations again once it detaches', async () => {
+		const k = await page();
+		vi.stubGlobal(
+			'WebSocket',
+			class {
+				close() {}
+			}
+		);
+		await k.run('set mcp url backend http://kiss/mcp', 'user');
+		await k.run('detach', 'user');
+		const id = await k.say('mine');
+		await k.over(id);
+		await k.send('/attach');
+		await vi.waitFor(() => expect(k.sync.attached()).toBe(true));
+		expect(k.app.conversations).toEqual([]);
+		await k.send('/detach');
+		expect(k.sync.attached()).toBe(false);
+		expect(k.app.conversations.map((c) => c.id)).toEqual([id]);
+		expect(k.app.conversations[0].entries.at(-1)).toMatchObject({ role: 'cli', input: 'attach' });
+	});
+});

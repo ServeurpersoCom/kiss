@@ -213,11 +213,8 @@ describe('the engine of the server, hosting the page', () => {
 		expect(engine.path('nothing here')).toEqual([]);
 	});
 
-	it('removes from the lines of a model the value of a secret, and completes a line from what its modules serve', async () => {
+	it('completes a line from what its modules serve', async () => {
 		const k = await page();
-		expect(k.redact('set mcp key a sk-x\nshow mcp\nset mcp key a\nset mcp key a "sk')).toBe(
-			'set mcp key a <removed>\nshow mcp\nset mcp key a\nset mcp key a <removed>'
-		);
 		vi.stubGlobal(
 			'fetch',
 			vi.fn(
@@ -244,8 +241,12 @@ describe('the engine of the server, hosting the page', () => {
 		);
 		expect(offered[0].text).toBe('set mcp key a sk-a\nset mcp url a http://a/mcp\n');
 		const next = await page();
-		const conversations = { list: () => [], unpack: async () => ({ added: [], skipped: [] }) };
-		const picked = { pick: async () => offered[0].text, conversations: conversations as never };
+		const conversations = {
+			list: () => [],
+			pack: () => '',
+			unpack: () => ({ added: [], skipped: [] })
+		};
+		const picked = { pick: async () => offered[0].text, conversations };
 		expect((await next.run('import', 'user', picked)).text).toBe(
 			'! ran 2 lines of the file\n+ ! mcp key a is set\n+ set mcp url a http://a/mcp'
 		);

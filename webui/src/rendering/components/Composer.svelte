@@ -82,10 +82,11 @@
 	// whether the model answers in the open conversation now
 	const busy = $derived(answering());
 
-	// a slash command runs even while the model answers, a message waits
+	// a line waits while a turn runs in the open conversation, which takes one
+	// at a time
 	function submit() {
 		const line = text.trim();
-		if (!line || (busy && !line.startsWith(SLASH))) return;
+		if (!line || app.current?.turn) return;
 		text = '';
 		keep(key, text);
 		requestAnimationFrame(resize);

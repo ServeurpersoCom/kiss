@@ -1,7 +1,6 @@
 #pragma once
-// mcp.h: the MCP servers the agent of the server calls, as each is asked,
-// nothing of it reaching a socket, the twin of mcp.ts of the page: Streamable
-// HTTP in the era each server speaks, one session per server, kept with its
+// mcp.h: the MCP servers the agent calls, as each is asked, nothing of it
+// reaching a socket: Streamable HTTP in the era each server speaks, one session per server, kept with its
 // tool list while its url, key and headers stay. A server is asked for its
 // tools or for a call by a machine whose state names the exchange it awaits:
 // whoever hosts it sends the request of that exchange and hands back what
@@ -91,13 +90,15 @@ constexpr const char * MCP_PARTIAL_RESULT  = "notifications/tools/partial_result
 void mcp_forget(const words_t & named);
 
 // a session with a server: what it was opened with, whether it stands, the
-// era the server speaks, its id in the 2025 era, and the tools of the server;
-// a session that fails stops standing and keeps its tools
+// era the server speaks, its id in the 2025 era, what the server says of
+// itself as its session opens, its serverInfo as JSON, and the tools of the
+// server; a session that fails stops standing and keeps its tools
 struct mcp_session {
     std::string           signature;
     bool                  open   = true;
     bool                  modern = false;
     std::string           id;
+    std::string           says;
     std::vector<mcp_tool> tools;
 };
 
@@ -122,8 +123,8 @@ struct mcp_exchange {
 // server/discover, which tells its era; in the 2025 era its answer to
 // initialize, then to the notification that follows it; its answer to
 // tools/list, page by page; its answer to tools/call; the response of the
-// user to an input that answer asks for, the call going again with it;
-// nothing once done
+// user to an input that answer asks for, the call going again with it; its
+// answer to a request read as it is; nothing once done
 enum mcp_state {
     MCP_DISCOVERING,
     MCP_INITIALIZING,
@@ -131,6 +132,7 @@ enum mcp_state {
     MCP_LISTING,
     MCP_CALLING,
     MCP_ASKING,
+    MCP_READING,
     MCP_DONE,
 };
 
@@ -140,8 +142,9 @@ enum mcp_state {
 // its server knows the tool by, its arguments, the token of its partial
 // results, the inputs the server asks the user for, each by its key, the
 // responses the user gave so far, and the state the server wants back with
-// them; then what came of it once done: the tools of the server, what the
-// call answered
+// them; or the method of a request read as it is; then what came of it once
+// done: the tools of the server, what the call answered, the result of the
+// request read, JSON
 struct mcp_asked {
     remote                server;
     mcp_state             state = MCP_DONE;
@@ -155,8 +158,10 @@ struct mcp_asked {
     api_named             inputs;
     api_named             responses;
     std::string           held;
+    std::string           method;
     std::vector<mcp_tool> tools;
     mcp_outcome           outcome;
+    std::string           result;
 };
 
 // a server asked for its tools: done at once while its session stands, else
@@ -166,6 +171,11 @@ mcp_asked mcp_ask(const remote & r);
 // a server asked for a call of a tool, its arguments a JSON object: the call
 // goes at once while its session stands, else the session opens first
 mcp_asked mcp_ask(const remote & r, const std::string & name, const std::string & args);
+
+// a server asked a request that takes no parameter, resources/list, its
+// result read as the server answers it: the request goes at once while its
+// session stands, else the session opens first
+mcp_asked mcp_read(const remote & r, const std::string & method);
 
 // the head of the answer to the exchange a server asked awaits: its status,
 // what that status says, its headers; false when its body is not worth

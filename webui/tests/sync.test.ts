@@ -4,12 +4,15 @@ import { learn } from '../src/engine/keychain.js';
 import { ATTACHED_STORAGE_KEY, NEWLINE, storeName } from '../src/lib/config.js';
 import { app } from '../src/lib/app.svelte.js';
 import { restore } from '../src/lib/state.svelte.js';
+import * as local from '../src/lib/local.js';
+import { run } from '../src/engine/host.js';
 import {
 	SYNC_RETRY_MS,
 	SYNC_SILENCE_MS,
 	act,
 	attach,
 	attached,
+	home,
 	serve,
 	follow,
 	turnOf
@@ -18,8 +21,7 @@ import {
 // the browser database stays out: the conversations live in the page alone
 vi.mock('../src/lib/db.js', () => ({
 	listConversations: async () => [],
-	putConversations: async () => {},
-	deleteConversations: async () => {}
+	keepConversations: async () => {}
 }));
 
 // a configuration with the KiSS server backend, its key and the headers
@@ -282,12 +284,13 @@ describe('the conversations of a KiSS server', () => {
 	it('send the actions of the user to the server, the conversations of the page leaving as it attaches and coming back as it detaches', async () => {
 		const s = server();
 		const mine = conversation('m', 'M', 1);
-		app.conversations = [mine];
-		serve({
-			load: async () => void (app.conversations = [mine]),
-			run: async () => ({ ok: true, text: '' })
-		});
+		local.library.unpack(JSON.stringify({ kiss: 'conversations', conversations: [mine] }));
+		home();
+		expect(app.conversations.map((c) => c.id)).toEqual(['m']);
 		follow(config(true));
+		expect(app.conversations).toEqual([]);
+		// what changes in the browser meanwhile stays out of the page
+		local.act('pin', { id: 'm', pinned: true });
 		expect(app.conversations).toEqual([]);
 		s.push({ set: [], value: { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] } });
 		await vi.waitFor(() => expect(app.conversations.length).toBe(1));
@@ -297,12 +300,14 @@ describe('the conversations of a KiSS server', () => {
 		expect(JSON.parse(String(post.init?.body))).toEqual({ text: 'hi' });
 		follow(config(false));
 		expect(attached()).toBe(false);
-		await vi.waitFor(() => expect(app.conversations).toEqual([mine]));
+		expect(app.conversations).toEqual([{ ...mine, pinned: true }]);
+		local.act('erase', { ids: ['m'] });
+		expect(app.conversations).toEqual([]);
 	});
 
 	it('follow the server again once its headers change, its stream and its actions sending the new ones', async () => {
 		const s = server();
-		serve({ load: async () => undefined, run: async () => ({ ok: true, text: '' }) });
+		serve({ run: async () => ({ ok: true, text: '' }) });
 		const streams = () => s.sent.filter((r) => r.url.endsWith('/conversations/events'));
 		follow(config(true, 'X-Tag: one'));
 		await vi.waitFor(() => expect(streams()[0]?.first?.['X-Tag']).toBe('one'));
@@ -320,7 +325,6 @@ describe('the conversations of a KiSS server', () => {
 		learn('sk-page-only');
 		const ran: string[] = [];
 		serve({
-			load: async () => undefined,
 			run: async (id, lines) => (
 				ran.push(`${id} ${lines}`),
 				{ ok: true, text: '+ ran with sk-page-only' }
@@ -386,18 +390,25 @@ describe('the conversations of a KiSS server', () => {
 		await vi.waitFor(() => expect(s.sent.length).toBe(2));
 	});
 
-	it('attach no page that answers a turn of its own', () => {
+	it('attach no page where a turn of its own runs, but for the turn of the line that attaches it', async () => {
 		server();
 		attach(config(true), false);
-		app.replies = { m: {} as never };
+		// a turn of the page whose endpoint never answers
+		vi.stubGlobal('fetch', () => new Promise(() => undefined));
+		await run('set endpoints url e http://e/v1', 'user');
+		const { id } = local.act('send', { text: 'hi' });
 		expect(() => attach(config(true), true)).toThrow('a turn answers on the page -> stop it first');
+		expect(() => attach(config(true), true, 'another')).toThrow('a turn answers on the page');
 		expect(attached()).toBe(false);
 		localStorage.removeItem(storeName(ATTACHED_STORAGE_KEY));
 		follow(config(true));
 		expect(attached()).toBe(false);
-		app.replies = {};
+		attach(config(true), true, id);
+		expect(attached()).toBe(false);
+		local.act('erase', { ids: [id] });
 		follow(config(true));
 		expect(attached()).toBe(true);
+		await run('no endpoints e', 'user');
 	});
 
 	it('read every event a message holds, one per line, an empty one telling the server is there', async () => {
