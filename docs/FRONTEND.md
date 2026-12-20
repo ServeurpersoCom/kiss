@@ -494,22 +494,23 @@ writes comes as the server writes it, a line of the CLI without the slash of the
 
 The question shows in the conversation, in a card marked by the accent: the change the model asks
 for, with Once and Refuse, or the call with its real arguments, with Once, Always and Refuse, and
-what Always gives, `Always turns echo on`. A secret takes a masked field with OK and Cancel, an
-export Save or Cancel, an import Choose file or Cancel, an erase or a copy OK or Cancel; Enter and
-Escape answer too, never alone. A question shows in the conversation that asks it, one at a time in
-the order they come there, and the dot of that conversation in the sidebar blinks while it waits. A
-batch that asks stops while the user thinks, nothing applied, so the other conversations and the
-commands of the user run meanwhile; it then runs again from its first line with the answer, on the
-configuration as it stands then. A batch that needs the network, the models an endpoint lists, the
-tools or the routes of a server, stops the same way while the network answers, so no batch holds the
-configuration meanwhile; the network is asked of the configuration the batch names, the draft of the
-user or the one that runs for the model, and each batch asks it again. An erase removes the
-conversations its question named and none that came since. The Stop of a conversation answers no to
-its own questions. While a question stands the style tokens and sheets hold off, so nothing
-restyles, hides or covers the card. Monospace is for what a machine wrote: the calls of tools and
-their outputs, the commands of the CLI and their outputs, the lines and the arguments a card shows,
-code, and a block rendered plain, so a `-` and a `+` line up; the heads of the cards and of the
-commands, the answers and the error of a turn read in the font of the page.
+what Always does, a sentence under the answers, `Always lets the model call echo without asking
+again.` A secret takes a masked field with OK and Cancel, an export Save or Cancel, an import Choose
+file or Cancel, an erase or a copy OK or Cancel; Enter and Escape answer too, never alone. A
+question shows in the conversation that asks it, one at a time in the order they come there, and the
+dot of that conversation in the sidebar blinks while it waits. A batch that asks stops while the
+user thinks, nothing applied, so the other conversations and the commands of the user run meanwhile;
+it then runs again from its first line with the answer, on the configuration as it stands then. A
+batch that needs the network, the models an endpoint lists, the tools or the routes of a server,
+stops the same way while the network answers, so no batch holds the configuration meanwhile; the
+network is asked of the configuration the batch names, the draft of the user or the one that runs
+for the model, and each batch asks it again. An erase removes the conversations its question named
+and none that came since. The Stop of a conversation answers no to its own questions. While a
+question stands the style tokens and sheets hold off, so nothing restyles, hides or covers the card.
+Monospace is for what a machine wrote: the calls of tools and their outputs, the commands of the CLI
+and their outputs, the lines and the arguments a card shows, code, and a block rendered plain, so a
+`-` and a `+` line up; the heads of the cards and of the commands, the answers and the error of a
+turn read in the font of the page.
 
 ```
 ! each call asks, until always

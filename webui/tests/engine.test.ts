@@ -844,7 +844,10 @@ describe('the firewall', () => {
 	it('offers always for a call alone, a change asking every time', () => {
 		const call: Grant = { kind: 'call', tool: 'echo', args: '{}' };
 		const change: Grant = { kind: 'change', lines: [] };
-		expect([always(call), answers(call)]).toEqual(['turns echo on', [ONCE, ALWAYS, REFUSE]]);
+		expect([always(call), answers(call)]).toEqual([
+			'lets the model call echo without asking again',
+			[ONCE, ALWAYS, REFUSE]
+		]);
 		expect([always(change), answers(change)]).toEqual([null, [ONCE, REFUSE]]);
 	});
 

@@ -56,9 +56,6 @@
 				<div class="head">Allow this change?</div>
 				<pre>{ask.request.lines.join(NEWLINE)}</pre>
 			{/if}
-			{#if grants}
-				<div class="note">Always {grants}</div>
-			{/if}
 			<div class="answers">
 				{#each answers(ask.request) as verdict, i (verdict)}
 					<button {@attach i === 0 && focused} onclick={() => ask.settle(verdict)}>
@@ -66,6 +63,10 @@
 					</button>
 				{/each}
 			</div>
+			<!-- what the one answer that lasts does, told under the answers -->
+			{#if grants}
+				<div class="note">{LABELS.always} {grants}.</div>
+			{/if}
 		{:else if ask.kind === 'offer'}
 			<div class="head">Save {ask.name}, {size(ask.text)}?</div>
 			<div class="answers">

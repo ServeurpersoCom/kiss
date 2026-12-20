@@ -18,10 +18,13 @@ const VERDICTS = ['once', 'always', 'refuse'] as const;
 export type Verdict = (typeof VERDICTS)[number];
 export const [ONCE, ALWAYS, REFUSE] = VERDICTS;
 
-// what an answer of always does to a request, none for a change, which asks
-// every time, and the answers the request takes
+// what an answer of always does to a request, as the sentence the button
+// Always opens, none for a change, which asks every time, and the answers the
+// request takes
 export function always(request: Grant): string | null {
-	return request.kind === 'call' ? `turns ${request.tool} on` : null;
+	return request.kind === 'call'
+		? `lets the model call ${request.tool} without asking again`
+		: null;
 }
 
 export function answers(request: Grant): readonly Verdict[] {
