@@ -183,7 +183,9 @@ server/protocols/          one file per protocol an endpoint speaks: chat, messa
                            which the page runs too
 server/lib/image.cpp|h     an image as a model is sent it: sized, turned, resized, made a JPEG
 server/lib/tools.cpp|h     the tools the server serves, each source registered by its file
-server/lib/prompts.cpp|h   the texts of prompts.json and of the page, read once
+server/lib/prompts.cpp|h   the texts of prompts.json, read once
+server/lib/prompts-page.cpp
+                           the texts of the prompts.json of the page, which the page runs too
 server/lib/utf8.h          the UTF-8 boundary of Windows: argv, fopen
 server/lib/quit.cpp|h      the end of the process: the work in flight stopped, its threads joined
 server/tests/laws.h        the laws a test holds: each counted, the first broken ones told

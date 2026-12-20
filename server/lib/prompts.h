@@ -1,15 +1,22 @@
 #pragma once
 // prompts.h: what a model reads of this server, from the prompts.json it
 // embeds: each tool, its description and the JSON schema of its arguments,
-// each module and what it sets; and the config tool of the page, from the
-// prompts.json of the page it embeds too; a {mark} of a description stands for
-// what only the running server knows
+// each module and what it sets; and what it reads of the page, from the
+// prompts.json of the page, which the server and the page both embed: its
+// config tool, the texts of the compaction; a {mark} of a description stands
+// for what only whoever runs knows
 
 #include <string>
 #include <utility>
 #include <vector>
 
 using prompt_marks = std::vector<std::pair<std::string, std::string>>;
+
+// a text, each {mark} of it replaced by its value
+std::string prompts_marked(std::string text, const prompt_marks & marks);
+
+// the prompts.json of the page, as whoever hosts these texts embeds it
+std::string prompts_page_json();
 
 // the description of a tool, each {mark} replaced by its value
 std::string prompts_description(const std::string & tool, const prompt_marks & marks);

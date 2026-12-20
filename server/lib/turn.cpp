@@ -6,6 +6,7 @@
 
 #include "engine/keychain.h"
 #include "engine/parse.h"
+#include "engine/run.h"
 #include "engine/schema.h"
 #include "engine/seal.h"
 #include "lib/agent.h"
@@ -933,6 +934,26 @@ static void next_call(turn & t, double now) {
     call(t, now);
 }
 
+// the tool of the call turned on for good, as the line of an administrator
+// that says so: the batch asks what the tools serve, and the turn answers the
+// one item it holds, that of the call, which its round served
+static void always(const turn & t) {
+    const std::string line = "set tools use " + quote(t.tool.item) + " " + USE_ON;
+    engine_answers    answers;
+    engine_wants      wants;
+    engine_attempt(line, ENGINE_ADMIN, {}, "", {}, answers, wants);
+    if (wants.sources.empty()) {
+        return;
+    }
+    for (const engine_asked & asked : wants.sources) {
+        answers.groups[asked] = {
+            { "", { t.tool.item }, "" }
+        };
+    }
+    wants = {};
+    engine_attempt(line, ENGINE_ADMIN, {}, "", {}, answers, wants);
+}
+
 // the verdict of the user on the call: once, always, which turns the tool on,
 // or refuse; a tool turned off while the question stood is refused, whatever
 // the answer
@@ -948,7 +969,7 @@ static void granted(turn & t, double now, const std::string & verdict) {
         return;
     }
     if (verdict == VERDICT_ALWAYS) {
-        engine_run("set tools use " + quote(t.tool.item) + " " + USE_ON, ENGINE_ADMIN);
+        always(t);
     }
     send(t, now);
 }

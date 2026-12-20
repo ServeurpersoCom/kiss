@@ -24,7 +24,7 @@
 #include <map>
 #include <set>
 
-// the prompts.json of the page, which the compaction reads its texts from
+// the prompts.json of the page, which the texts a model reads of it come from
 static const char PROMPTS[] = {
 #embed "../src/prompts.json"
 };
@@ -36,9 +36,8 @@ static const std::string SITE_SKIPS = "client.conf skips ";
 // before the command that fixes what a call refuses, as the page types it
 static const char * const FIX = " -> /";
 
-std::string prompts_compaction(const std::string & name) {
-    static const json_doc doc = json_read(std::string(PROMPTS, sizeof PROMPTS));
-    return json_text(yyjson_obj_get(yyjson_obj_get(yyjson_doc_get_root(doc.get()), "compaction"), name.c_str()));
+std::string prompts_page_json() {
+    return std::string(PROMPTS, sizeof PROMPTS);
 }
 
 // what the last call answers, or why it failed
