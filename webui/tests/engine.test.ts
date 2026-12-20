@@ -722,6 +722,8 @@ describe('a title', () => {
 		expect((await k.run('title ""', 'llm', { conversation })).text).toContain('a word at least');
 		expect((await k.run('title x', 'llm')).text).toContain('no conversation here');
 		expect((await k.run('title', 'user', { conversation })).text).toBe('! <title>');
+		expect(k.suggest('title ', 'user', {}, { conversation })).toEqual([wide, '<title>']);
+		expect(k.suggest('title ', 'user')).toEqual(['<title>']);
 		expect((await k.run('show title extra', 'user', { conversation })).text).toBe(
 			'% nothing goes after show title: extra'
 		);

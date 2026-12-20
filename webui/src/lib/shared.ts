@@ -298,8 +298,10 @@ export const engine = {
 	// the words that may complete a line being typed, from the items the page
 	// knows its modules serve, by module, and what it offers after each command
 	// of its own, by its path
-	complete(text: string, known: Offers = {}, hosted: Offers = {}): string[] {
-		return JSON.parse(call(core.engine_complete, JSON.stringify({ text, known, hosted }))).words;
+	complete(text: string, known: Offers = {}, hosted: Offers = {}, conversation = ''): string[] {
+		return JSON.parse(
+			call(core.engine_complete, JSON.stringify({ text, known, hosted, conversation }))
+		).words;
 	},
 	// what a batch asked the page and will never be answered, by the numbers
 	// it was asked under, let go by the engine

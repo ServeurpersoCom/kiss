@@ -41,4 +41,5 @@ layer engine_running();
 // what the host offers after each command of its own, by its path
 std::vector<std::string> engine_complete(const std::string &  text,
                                          const engine_known & known,
-                                         const engine_known & hosted);
+                                         const engine_known & hosted,
+                                         const std::string &  conversation = "");

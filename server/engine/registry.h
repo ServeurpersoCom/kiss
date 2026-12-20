@@ -126,6 +126,8 @@ struct completing {
     const engine_reader & config;
     const engine_known &  known;
     const engine_known &  hosted;
+    // the id of the conversation the line is typed in, empty outside one
+    const std::string &   conversation;
 };
 
 struct command {

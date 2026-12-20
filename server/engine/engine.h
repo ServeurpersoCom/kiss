@@ -174,7 +174,7 @@ const char * engine_platform();
 // complete it: the commands, their keys and items, a filter after a pipe, each
 // starting as the word the line ends on; a word in <> names what to type and
 // shows only before a word is started
-std::vector<std::string> engine_suggest(const std::string & text);
+std::vector<std::string> engine_suggest(const std::string & text, const std::string & conversation = "");
 
 // the system, as a router names its own
 constexpr const char * ENGINE_SYSTEM = "KiSS Operating System";

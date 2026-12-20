@@ -512,7 +512,7 @@ outcome through its stream. An action answers no state.
 |---|---|---|
 | `send` | `{text, id?}` | a message after the thread, a turn answering it |
 | `command` | `{input, id?}` | a line this server runs as its config tool does, its forms asked as the turn of the conversation, its output after the thread |
-| `complete` | `{line}` | answered `{words}`: the words that complete a line being typed, as Tab and `?` of the console |
+| `complete` | `{line, id?}` | answered `{words}`: the words that complete a line being typed, in the conversation named when it is typed in one, as Tab and `?` of the console |
 | `edit` | `{id, entry, text}` | a version beside a message of the user, a turn answering it |
 | `retry` | `{id, entry}` | a new answer to a message, or beside an answer |
 | `browse` | `{id, entry}` | the thread goes to the last entry written under that one |

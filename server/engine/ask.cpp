@@ -120,6 +120,6 @@ engine_result engine_run(const std::string &           text,
     }
 }
 
-std::vector<std::string> engine_suggest(const std::string & text) {
-    return engine_complete(text, known_items(), {});
+std::vector<std::string> engine_suggest(const std::string & text, const std::string & conversation) {
+    return engine_complete(text, known_items(), {}, conversation);
 }

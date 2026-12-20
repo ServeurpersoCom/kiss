@@ -55,7 +55,7 @@
 			return void (hints = suggest(line, 'user', items, scope));
 		}
 		const own = /\s/.test(line) ? [] : PAGE_COMMANDS.filter((w) => w.startsWith(line));
-		act('complete', { line }).then(
+		act('complete', { line, id: app.current?.id }).then(
 			(a) => {
 				if (n === typed) hints = [...own, ...(a.words ?? [])];
 			},

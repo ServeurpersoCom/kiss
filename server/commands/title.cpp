@@ -4,6 +4,7 @@
 #include "engine/registry.h"
 #include "engine/run.h"
 #include "lib/conversation.h"
+#include "lib/library.h"
 
 static step_t compile_title(const words_t & args) {
     if (args.empty()) {
@@ -28,8 +29,18 @@ static step_t compile_title(const words_t & args) {
     };
 }
 
+// the title the conversation holds, to change it from there
 static words_t next_title(const completing & c) {
-    return c.args.empty() ? words_t{ hint("title") } : words_t{};
+    if (!c.args.empty()) {
+        return {};
+    }
+    words_t out = { hint("title") };
+    library_each([&](const conversation & each) {
+        if (each.id == c.conversation && !each.title.empty()) {
+            out.push_back(each.title);
+        }
+    });
+    return out;
 }
 
 static command make_title() {

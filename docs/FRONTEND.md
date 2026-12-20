@@ -207,7 +207,8 @@ Every word completes, on Tab or by a click on the words under the composer: the 
 items set and those the modules know (the models of every endpoint, the tools of every server),
 listed again each time a line opens on the CLI, the filters after a pipe, and for a value its
 current one, a secret aside, and the items of the module it
-names: `set chat model hf/` offers every model of `hf`.
+names: `set chat model hf/` offers every model of `hf`. `title` offers the title the conversation
+holds, to change it from there.
 
 ### The firewall
 

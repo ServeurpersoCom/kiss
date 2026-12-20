@@ -461,7 +461,9 @@ __attribute__((export_name("engine_complete"))) int engine_complete_call(const c
         const json_mut   out = json_new();
         yyjson_mut_val * o   = yyjson_mut_obj(out.get());
         yyjson_mut_doc_set_root(out.get(), o);
-        words_put(out.get(), o, "words", engine_complete(json_text(yyjson_obj_get(v, "text")), known, hosted));
+        words_put(out.get(), o, "words",
+                  engine_complete(json_text(yyjson_obj_get(v, "text")), known, hosted,
+                                  json_text(yyjson_obj_get(v, "conversation"))));
         return json_write(out.get());
     });
 }

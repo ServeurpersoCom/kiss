@@ -114,7 +114,8 @@ std::string sync_actions() {
     return actions_names() + "|" + COMPLETE;
 }
 
-// the words that complete a line being typed, {line}, answered {words}
+// the words that complete a line being typed, {line} and the id of the
+// conversation it is typed in when it is typed in one, answered {words}
 static void complete(const httplib::Request & req, httplib::Response & res) {
     const json_doc doc  = json_read(req.body);
     yyjson_val *   line = yyjson_obj_get(doc ? yyjson_doc_get_root(doc.get()) : nullptr, "line");
@@ -127,7 +128,9 @@ static void complete(const httplib::Request & req, httplib::Response & res) {
     yyjson_mut_val * out  = yyjson_mut_obj(made.get());
     yyjson_mut_val * list = yyjson_mut_obj_add_arr(made.get(), out, "words");
     yyjson_mut_doc_set_root(made.get(), out);
-    for (const std::string & w : engine_suggest(json_text(line))) {
+    // the line is typed in the conversation the body names, when it names one
+    const std::string id = json_text(yyjson_obj_get(yyjson_doc_get_root(doc.get()), "id"));
+    for (const std::string & w : engine_suggest(json_text(line), id)) {
         yyjson_mut_arr_add_strncpy(made.get(), list, w.data(), w.size());
     }
     res.set_content(json_write(made), JSON_TYPE);

@@ -722,6 +722,16 @@ int main() {
                 held == "A first title" && second == "- title \"A first title\"\n+ title Second" &&
                 ran("title Second") == "! no change" && ran("show title") == "title Second" && listed,
             "a title names the conversation of its batch once the batch holds: " + first + " / " + second);
+        // a page completes the line it types in a conversation by naming it
+        httplib::Request  typed;
+        httplib::Response words;
+        typed.body = "{\"line\":\"title \",\"id\":" + json_quote(c.id) + "}";
+        sync_action(typed, words, "complete");
+        const words_t offered = engine_suggest("title ", c.id);
+        law(std::find(offered.begin(), offered.end(), titled()) != offered.end() &&
+                engine_suggest("title ") == words_t{ "<title>" } &&
+                words.body == "{\"words\":[" + json_quote(titled()) + ",\"<title>\"]}",
+            "a title completes with the one its conversation holds, to change it from there: " + words.body);
         law(engine_run("title Nowhere", ENGINE_ADMIN).text == "% no conversation here" &&
                 ran("title " + std::string(TITLE_LENGTH + 1, 'x')) == "% a title holds 60 characters at most" &&
                 ran("title " + std::string(TITLE_LENGTH - 1, 'x') + "\xC3\xA9").find("+ title") != std::string::npos &&

@@ -415,7 +415,8 @@ export function suggest(text: string, role: Role, known: Known = {}, scope: Scop
 	return engine.complete(
 		text,
 		Object.fromEntries(Object.entries(known).map(([module, names]) => [module, [...names]])),
-		Object.fromEntries(commands.map((c) => [c.path.join(SPACE), c.complete?.(ctx) ?? []]))
+		Object.fromEntries(commands.map((c) => [c.path.join(SPACE), c.complete?.(ctx) ?? []])),
+		scope.conversation?.id
 	);
 }
 
