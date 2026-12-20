@@ -1,6 +1,7 @@
 import type { Grant, Library, Role, Verdict } from '../engine/engine.js';
 import { app, pose as posing, type Asking, type Posed } from './app.svelte.js';
 import { REFUSE } from '../engine/engine.js';
+import { RUNNING_CONFIG, STARTUP_CONFIG } from '../engine/text.js';
 import { CONFIG_EXTENSION, FILE_EXTENSION, JSON_TYPE, SLASH, SPACE, TEXT_TYPE } from './config.js';
 import { NEW_DRAFT, draftOf, keep } from './drafts.js';
 import { mirror, run, settings } from '../engine/host.js';
@@ -205,13 +206,23 @@ async function sending(id: string | undefined, text: string): Promise<boolean> {
 
 // every MCP server that takes no request without the right key asks the user
 // for it, as the line set mcp key <name> does, again while the key is wrong,
-// until the user gives none; the line runs on the page, in no conversation
+// until the user gives none; the line runs on the page, in no conversation.
+// The browser keeps a key a server took, so it is typed once: this runs as
+// the page starts, when its running configuration is the one it started
+// with, and that with the key becomes the one it starts with
 export async function unlock(): Promise<void> {
 	const given = new Set<string>();
+	const typed = new Set<string>();
 	for (;;) {
-		const name = (await locked(settings)).find((n) => !given.has(n));
-		if (name === undefined) return;
-		if (!(await page(`set mcp key ${name}`))) given.add(name);
+		const closed = await locked(settings);
+		const name = closed.find((n) => !given.has(n));
+		if (name === undefined) {
+			if ([...typed].some((n) => !closed.includes(n)))
+				await page(`copy ${RUNNING_CONFIG} ${STARTUP_CONFIG}`);
+			return;
+		}
+		if (await page(`set mcp key ${name}`)) typed.add(name);
+		else given.add(name);
 	}
 }
 

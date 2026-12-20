@@ -326,6 +326,25 @@ describe('a detached page', () => {
 		expect(asked).toEqual(['mcp key l', 'mcp key l']);
 		expect(k.settings.reveal('mcp key', 'l')).toBe('right');
 		expect(k.app.conversations).toEqual([]);
+		// the browser keeps the key the server took, typed once
+		expect((await k.run('show startup-config', 'user')).text).toContain('! mcp key l is set');
+	});
+
+	it('keeps no key its server did not take', async () => {
+		const k = await page();
+		const locked = mcp({ key: 'right' });
+		network({ 'http://l/mcp': (req) => locked.answer(req) });
+		await k.run('set mcp url l http://l/mcp', 'user');
+		const unlocking = k.unlock();
+		for (const key of ['wrong', null]) {
+			await vi.waitFor(() => expect(k.app.asks).toHaveLength(1));
+			const [ask] = k.app.asks;
+			if (ask.kind !== 'secret') throw new Error('no key asked');
+			ask.settle(key);
+			await vi.waitFor(() => expect(k.app.asks).toEqual([]));
+		}
+		await unlocking;
+		expect((await k.run('show startup-config', 'user')).text).not.toContain('mcp');
 	});
 
 	it('lets a conversation go from the page, the browser and the URL, its draft with it', async () => {
