@@ -92,6 +92,36 @@ int main() {
     law(admin("write").find("copied") != std::string::npos, "write saves the no lines");
     law(read(conf) == "no shells command powershell\nno shells command zsh\n",
         "the startup-config kept holds the no lines");
+    // one key kept alone: what else the running-config changed stays unsaved,
+    // and a key taken back leaves the startup-config the same way
+    {
+        const std::string before = read(conf);
+        admin("set server hostname alone\nset tools max-rounds 7");
+        const std::string wrote = admin("write server hostname");
+        const std::string kept  = read(conf);
+        admin("no server hostname");
+        const std::string back = admin("write server hostname");
+        law(wrote == "! copied server hostname to startup-config" &&
+                kept.find("set server hostname alone\n") != std::string::npos &&
+                kept.find("max-rounds") == std::string::npos && kept.find(before) != std::string::npos &&
+                back == wrote && read(conf) == before,
+            "write keeps one key in the startup-config, every other line of it as it was: " + wrote + " / " + kept);
+        const engine_result asked = engine_run("write tools max-rounds", ENGINE_MCP);
+        law(asked.asks.size() == 1 && asked.asks[0].question == "write tools max-rounds to startup-config" &&
+                read(conf) == before &&
+                admin("write server hostname extra") == "% nothing goes after write server hostname: extra",
+            "an MCP client keeps a key once the user says yes: " +
+                (asked.asks.empty() ? asked.text : asked.asks[0].question));
+        admin("no tools max-rounds");
+        const words_t first = engine_suggest("write ");
+        const words_t after = engine_suggest("write server ");
+        const auto    has   = [](const words_t & all, const char * word) {
+            return std::find(all.begin(), all.end(), word) != all.end();
+        };
+        law(has(first, "memory") && has(first, "erase") && has(first, "server") && has(after, "hostname") &&
+                !has(after, "memory"),
+            "write completes with memory, erase, or the words of a key");
+    }
     engine_start(configs.u8string(), "test");
     law(!shell("zsh") && !shell("powershell") && shell("bash"), "the boot reads the no lines back");
     law(admin("show diff running-config startup-config") == "! no difference",

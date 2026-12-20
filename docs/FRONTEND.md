@@ -22,6 +22,7 @@ commands
   show version
   copy <config> <config>
   write [memory]
+  write <module> <key> [name]       one key kept alone in the startup-config
   write erase                       erase startup-config, as IOS writes it
   erase <id>|conversations|<config>
   export [<id>|conversations|<config>]
@@ -272,6 +273,7 @@ command = "set" key [ value ]                a secret left out is asked
         | "show diff" config config
         | "copy" config config               alone; the model writes another config once confirmed
         | "write" [ "memory" ]               alone, IOS's copy running-config startup-config
+        | "write" key                        alone, that key kept, the startup-config else as it was
         | "write erase"                      alone, IOS's erase startup-config
         | "title" value                      the title of this conversation
         | "compact"                          the history of this conversation folds now
