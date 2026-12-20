@@ -658,7 +658,10 @@ It hides while a question of the turn stands, as the time the user takes is none
 request asks the endpoint to count its tokens, `stream_options` of OpenAI, one per chunk counting
 until it does. Once the turn ends, what it spent stays with its answer, beside its time:
 `1,204 tokens - 51.3 t/s - 23,512 ms`, the rate over the generation alone, the last figure the whole
-time of the system.
+time of the system. The generation of a round runs from when its endpoint tells that the model
+begins, as `messages` and `responses` do, so the tokens a model thinks unseen are timed too; an
+endpoint that tells nothing is timed from its first chunk, counted as long as each of the others,
+since it holds tokens written before it came, and a round of one chunk is timed by nothing.
 
 ## MCP servers
 

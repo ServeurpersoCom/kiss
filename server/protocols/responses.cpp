@@ -140,6 +140,10 @@ static std::optional<api_delta> read_event(const std::string & data) {
     const std::string kind  = json_text(yyjson_obj_get(it, "type"));
     const int         index = (int) yyjson_get_int(yyjson_obj_get(e, "output_index"));
     api_delta         out;
+    if (type == "response.created") {
+        out.begun = true;
+        return out;
+    }
     if (type == "response.output_item.added") {
         if (kind != "function_call") {
             return std::nullopt;

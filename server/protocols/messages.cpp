@@ -217,7 +217,8 @@ static std::function<std::optional<api_delta>(const std::string &)> reader() {
                     *prompt = prompt->value_or(0) + yyjson_get_num(n);
                 }
             }
-            return std::nullopt;
+            out.begun = true;
+            return out;
         }
         if (type == "content_block_start") {
             yyjson_val *      b    = yyjson_obj_get(e, "content_block");

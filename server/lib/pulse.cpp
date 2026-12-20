@@ -30,20 +30,36 @@ void pulse_retry(pulse & p, const std::string & name, int status, int attempt, i
     p.attempts = attempts;
 }
 
+void pulse_begin(pulse & p, double now) {
+    if (p.begun < 0) {
+        p.begun = now;
+    }
+}
+
 void pulse_chunk(pulse & p, bool token, double now) {
+    p.last = now;
+    if (!token) {
+        return;
+    }
     if (p.first < 0) {
         p.first = now;
     }
-    p.last = now;
-    p.tokens += token ? 1 : 0;
+    p.tokens++;
 }
 
 void pulse_close(pulse & p, std::optional<double> usage) {
-    if (p.first < 0) {
+    const bool   told = p.begun >= 0;
+    const double from = told ? p.begun : p.first;
+    p.begun           = -1;
+    if (from < 0) {
         return;
     }
     p.total += usage ? *usage : p.tokens;
-    p.generation += p.last - p.first;
+    // a round whose endpoint never told when it began is timed from its
+    // first chunk, which held tokens written before it: that chunk takes the
+    // time of the others, and a round of one chunk is timed by nothing
+    const double spent = p.last - from;
+    p.generation += told ? spent : p.tokens > 1 ? spent * p.tokens / (p.tokens - 1) : 0;
     p.first  = -1;
     p.tokens = 0;
 }

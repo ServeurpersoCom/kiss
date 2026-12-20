@@ -226,8 +226,12 @@ int main() {
 
         const auto held = read("{\"choices\":[],\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":2}}");
         const auto mh   = protocol_messages().reader();
-        mh("{\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":3,"
-           "\"cache_read_input_tokens\":4,\"cache_creation_input_tokens\":1}}}");
+        const auto ms =
+            mh("{\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":3,"
+               "\"cache_read_input_tokens\":4,\"cache_creation_input_tokens\":1}}}");
+        const auto rs = protocol_responses().reader()("{\"type\":\"response.created\",\"response\":{}}");
+        law(ms && ms->begun && ms->content.empty() && rs && rs->begun,
+            "messages and responses tell when the model begins, before anything it writes");
         const auto mc = mh("{\"type\":\"message_delta\",\"usage\":{\"output_tokens\":2}}");
         const auto rc = protocol_responses().reader()(
             "{\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":5,\"output_tokens\":2}}}");

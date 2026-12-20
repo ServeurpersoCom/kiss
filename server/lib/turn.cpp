@@ -572,6 +572,15 @@ bool turn_head(turn & t, uint64_t n, int status, const std::string & said, const
     }
 }
 
+// a delta on the clock of the turn: the model begins when its endpoint tells
+// it, and the delta is a chunk, one that writes something or not
+static void timed(turn & t, const api_delta & d, bool token, double now) {
+    if (d.begun) {
+        pulse_begin(t.p, now);
+    }
+    pulse_chunk(t.p, token, now);
+}
+
 // a delta of the summary, written into its round
 static void summarized(turn & t, double now, const api_delta & d) {
     const std::string & name = t.set.e.server.name;
@@ -579,7 +588,7 @@ static void summarized(turn & t, double now, const api_delta & d) {
         t.usage = d.usage;
     }
     t.cut = t.cut || d.cut;
-    pulse_chunk(t.p, !d.content.empty() || !d.reasoning.empty(), now);
+    timed(t, d, !d.content.empty() || !d.reasoning.empty(), now);
     if (d.content.empty() && d.reasoning.empty()) {
         return;
     }
@@ -600,7 +609,7 @@ static void streamed(turn & t, double now, const api_delta & d) {
     if (d.context) {
         t.context = d.context;
     }
-    pulse_chunk(t.p, !d.content.empty() || !d.reasoning.empty() || !d.calls.empty(), now);
+    timed(t, d, !d.content.empty() || !d.reasoning.empty() || !d.calls.empty(), now);
     if (d.content.empty() && d.reasoning.empty() && d.calls.empty() && d.opaque.empty()) {
         return;
     }

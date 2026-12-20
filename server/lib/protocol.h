@@ -92,8 +92,11 @@ struct api_delta {
     std::string                 opaque;
     std::optional<double>       usage;
     std::optional<double>       context;
-    bool                        cut = false;
-    bool                        end = false;
+    // the endpoint tells that the model begins to generate, before any piece
+    // of what it writes
+    bool                        begun = false;
+    bool                        cut   = false;
+    bool                        end   = false;
     std::optional<std::string>  error;
 };
 

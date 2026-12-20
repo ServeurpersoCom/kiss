@@ -38,9 +38,12 @@ struct pulse {
     // when the phase began, when the turn began
     double      since      = 0;
     double      start      = 0;
-    // the first chunk of the round and the last of the turn, none before them
+    // the first chunk of the round that writes anything and the last chunk of
+    // the turn, none before them, and when the endpoint told that the model
+    // began the round, when it tells
     double      first      = -1;
     double      last       = -1;
+    double      begun      = -1;
     // the tokens of the round, one per chunk until the endpoint counts them,
     // and the tokens and the time of generation of the rounds ended
     double      tokens     = 0;
@@ -57,11 +60,16 @@ void pulse_mark(pulse & p, const char * phase, const std::string & name, double 
 // the endpoint asked again, the clock running since it first failed
 void pulse_retry(pulse & p, const std::string & name, int status, int attempt, int attempts, double now);
 
+// the endpoint tells that the model begins the round
+void pulse_begin(pulse & p, double now);
+
 // a chunk of the stream, holding a token or not
 void pulse_chunk(pulse & p, bool token, double now);
 
-// the round ends, its tokens counted by the endpoint when it gives them; a
-// round ended twice counts once
+// the round ends, its tokens counted by the endpoint when it gives them, the
+// time they took running from when the model began: when the endpoint told
+// it, else the first chunk, counted as long as each of the others; a round
+// ended twice counts once
 void pulse_close(pulse & p, std::optional<double> usage);
 
 // the time the user took on a question, out of every clock of the turn
