@@ -640,7 +640,8 @@ set models compaction-preserve-steps prod/qwen3:8b 4
 
 One line under the turn says what the system does now, redrawn at every frame of the screen:
 
-- `Preparing - 12 ms` while a round reads its model and gathers its tools
+- `Preparing - 12 ms` while a round reads its model and gathers its tools, `Preparing mcp sandbox -
+  812 ms` while it waits for a server
 - `Waiting for local - 842 ms` until the first chunk
 - `Retrying hf - Error 429 - Attempt 2/1800 - 3,200 ms` while a busy endpoint is asked again
 - `Thinking - 1,040 ms - 52 tokens - 50.0 t/s` while the model reasons

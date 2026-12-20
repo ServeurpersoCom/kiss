@@ -441,6 +441,13 @@ static void compose(turn & t, double now) {
     stream(t, now);
 }
 
+// the server a round waits for before it streams, told as the configuration
+// names it: mcp sandbox, endpoints prod
+static void waits(turn & t, double now, const char * module, const std::string & name) {
+    pulse_mark(t.p, PHASE_PREPARING, std::string(module) + " " + name, now);
+    beat(t);
+}
+
 // the endpoint and the model of the round picked; the endpoint lists its
 // models first when the round reads them: its one model while chat model
 // names none, and what it says of the model when its protocol reads it,
@@ -451,6 +458,7 @@ static void pick(turn & t, double now) {
     t.set.model      = named.second;
     t.models         = models_ask(t.set.e);
     if (t.set.model.empty() || (t.set.e.speaks->described && kept(t).empty())) {
+        waits(t, now, "endpoints", t.set.e.server.name);
         await(t, TURN_PICKING);
         return;
     }
@@ -491,6 +499,7 @@ static void serve(turn & t, double now) {
         }
         t.mcp = mcp_ask(server);
         if (t.mcp.state != MCP_DONE) {
+            waits(t, now, "mcp", server.name);
             await(t, TURN_LISTING);
             return;
         }

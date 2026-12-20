@@ -7,6 +7,8 @@ const told = (parts: Partial<Pulse>): Pulse => ({ ...pulse(0), ...parts });
 describe('the line of a turn', () => {
 	it('prepares, then waits for the endpoint, its clock from the request on', () => {
 		expect(line(pulse(0), 3)).toBe('Preparing - 3 ms');
+		const listing = told({ name: 'mcp sandbox', since: 3 });
+		expect(line(listing, 815)).toBe('Preparing mcp sandbox - 812 ms');
 		const waiting = told({ phase: 'waiting', name: 'forge', since: 10 });
 		expect(line(waiting, 852)).toBe('Waiting for forge - 842 ms');
 	});

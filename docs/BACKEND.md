@@ -485,10 +485,11 @@ conversation whole, with its turn, its question and why its file is not written 
 The pulse is the line a page shows under the answer, its moments on the clock of the server:
 `{"round","phase","name","status","attempt","attempts","since","first","last","tokens"}`, the phase
 one of `preparing`, `waiting`, `retrying`, `thinking`, `writing`, `calling`, `running` and
-`compacting`, since when it began, the endpoint or the tool it names, the status, attempt and
-attempts of an endpoint asked again, and the first and last chunk of the round with its tokens,
-`null` before them. It changes as the turn does; a page reads its moments on its own clock from
-`now`, and runs the line itself.
+`compacting`, since when it began, the endpoint or the tool it names, or the server a round waits
+for before it streams as the configuration names it, `mcp sandbox`, `endpoints prod`, the status,
+attempt and attempts of an endpoint asked again, and the first and last chunk of the round with its
+tokens, `null` before them. It changes as the turn does; a page reads its moments on its own clock
+from `now`, and runs the line itself.
 
 The question is `{"kind":"call","tool":...,"args":...}` for a call in `consent`,
 `{"kind":"form","server":...,"input":...}` for a form a tool asks the user to fill, `input` the MCP

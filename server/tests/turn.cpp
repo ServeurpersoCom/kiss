@@ -135,6 +135,8 @@ int main() {
             "the pulse of a turn tells its moments as its host gave them, on the clock a page is told");
         law(t.state == TURN_PICKING && turn_sent(t).method == "GET" && turn_sent(t).url == "http://e/v1/models",
             "a round asks its endpoint for its models, whose protocol reads what it says of them");
+        law(began.find("\"name\":\"endpoints e\"") != std::string::npos,
+            "a round that waits for a server before it streams names it as the configuration does");
         answered(t, START, 401, JSON_TYPE, "{\"error\":{\"message\":\"bad key\"}}");
         law(t.state == TURN_DONE &&
                 answer().error ==
@@ -366,6 +368,8 @@ int main() {
         law(t.state == TURN_LISTING && turn_sent(t).method == "POST" && turn_sent(t).url == "http://old:0/mcp" &&
                 sends(t, "\"method\":\"server/discover\""),
             "a round asks an MCP server it never listed which era it speaks");
+        law(told().find("\"name\":\"mcp old\"") != std::string::npos,
+            "a round that waits for the tools of an MCP server names it");
         handed(t, START, HTTP_OK, json,
                "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32601,\"message\":\"no\"}}");
         const bool initializes = t.state == TURN_LISTING && sends(t, "\"method\":\"initialize\"");
