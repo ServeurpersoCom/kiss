@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ConfigReader } from '../src/engine/engine.js';
 import { learn } from '../src/engine/keychain.js';
 import { ATTACHED_STORAGE_KEY, NEWLINE, storeName } from '../src/lib/config.js';
 import { app } from '../src/lib/app.svelte.js';
@@ -24,19 +23,18 @@ vi.mock('../src/lib/db.js', () => ({
 	keepConversations: async () => {}
 }));
 
-// a configuration with the KiSS server backend, its key and the headers
-// given, which a page neither attached nor detached attaches to, or one
-// without it
-function config(backend: boolean, headers = ''): ConfigReader {
-	const values: Record<string, string> = backend
-		? {
-				'mcp url backend': 'http://kiss/mcp',
-				'mcp key backend': 'k',
-				'mcp headers backend': headers
-			}
-		: {};
-	const get = (key: string, name?: string) => values[name ? `${key} ${name}` : key];
-	return { get, reveal: get, names: (m) => (m === 'mcp' && backend ? ['backend'] : []) };
+// the configuration that runs names the KiSS server backend, with its key
+// and the headers given, which a page neither attached nor detached attaches
+// to, or names none
+async function config(backend: boolean, headers = ''): Promise<void> {
+	const lines = backend
+		? [
+				'set mcp url backend http://kiss/mcp',
+				'set mcp key backend k',
+				headers ? `set mcp headers backend '${headers}'` : 'no mcp headers backend'
+			]
+		: ['no mcp backend'];
+	await run(lines.join(NEWLINE), 'user');
 }
 
 const conversation = (id: string, title: string, updated: number) => ({
@@ -77,8 +75,10 @@ function server() {
 		}
 	}
 	vi.stubGlobal('WebSocket', Socket);
+	// the actions alone are kept: the page asks the server for its tools too,
+	// as an MCP server, each time the configuration names it
 	vi.stubGlobal('fetch', async (url: URL, init?: RequestInit) => {
-		sent.push({ url: String(url), init });
+		if (String(url).includes('/conversations/')) sent.push({ url: String(url), init });
 		return new Response(JSON.stringify({ id: 'n' }), {
 			headers: { 'content-type': 'application/json' }
 		});
@@ -94,9 +94,10 @@ function server() {
 // the moment of the server as the first event of a stream gives it
 const NOW = 1_760_000_000_000;
 
-afterEach(() => {
+afterEach(async () => {
 	localStorage.clear();
-	follow(config(false));
+	await config(false);
+	follow();
 	vi.unstubAllGlobals();
 });
 
@@ -116,7 +117,8 @@ describe('the conversations of a KiSS server', () => {
 			tokens: 9
 		};
 		app.conversations = [];
-		follow(config(true));
+		await config(true);
+		follow();
 		await vi.waitFor(() => expect(s.sent[0]?.url).toBe('ws://kiss/conversations/events'));
 		await vi.waitFor(() => expect(s.sent[0].first?.Authorization).toBe('Bearer k'));
 		s.push({
@@ -168,7 +170,8 @@ describe('the conversations of a KiSS server', () => {
 	it('hold why the server does not write a conversation, until it writes it again', async () => {
 		const s = server();
 		app.conversations = [];
-		follow(config(true));
+		await config(true);
+		follow();
 		s.push({ set: [], value: { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] } });
 		s.push({ set: ['a', 'unwritten'], value: 'disk full' });
 		await vi.waitFor(() => expect(app.conversations[0]?.unwritten).toBe('disk full'));
@@ -180,7 +183,8 @@ describe('the conversations of a KiSS server', () => {
 		const s = server();
 		app.conversations = [];
 		app.asks = [];
-		follow(config(true));
+		await config(true);
+		follow();
 		s.push({ set: [], value: { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] } });
 		const request = { kind: 'call', tool: 'web_search_exa', args: '{"q":"x"}', question: 1 };
 		s.push({ set: ['a', 'asking'], value: request });
@@ -208,7 +212,8 @@ describe('the conversations of a KiSS server', () => {
 		const s = server();
 		app.conversations = [];
 		app.asks = [];
-		follow(config(true));
+		await config(true);
+		follow();
 		s.push({ set: [], value: { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] } });
 		const call = (question: number) => ({ kind: 'call', tool: 'bash', args: '{}', question });
 		s.push({ set: ['a', 'asking'], value: call(1) });
@@ -230,7 +235,8 @@ describe('the conversations of a KiSS server', () => {
 		const s = server();
 		app.conversations = [];
 		app.asks = [];
-		follow(config(true));
+		await config(true);
+		follow();
 		s.push({ set: [], value: { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] } });
 		const form = (fields: Record<string, string>, question: number) => ({
 			kind: 'form',
@@ -290,7 +296,8 @@ describe('the conversations of a KiSS server', () => {
 		local.library.unpack(JSON.stringify({ kiss: 'conversations', conversations: [mine] }));
 		home();
 		expect(app.conversations.map((c) => c.id)).toEqual(['m']);
-		follow(config(true));
+		await config(true);
+		follow();
 		expect(app.conversations).toEqual([]);
 		// what changes in the browser meanwhile stays out of the page
 		local.act('pin', { id: 'm', pinned: true });
@@ -301,7 +308,8 @@ describe('the conversations of a KiSS server', () => {
 		const post = s.sent.find((r) => r.url === 'http://kiss/conversations/send')!;
 		expect(post.init?.method).toBe('POST');
 		expect(JSON.parse(String(post.init?.body))).toEqual({ text: 'hi' });
-		follow(config(false));
+		await config(false);
+		follow();
 		expect(attached()).toBe(false);
 		expect(app.conversations).toEqual([{ ...mine, pinned: true }]);
 		local.act('erase', { ids: ['m'] });
@@ -312,12 +320,23 @@ describe('the conversations of a KiSS server', () => {
 		const s = server();
 		serve({ run: async () => ({ ok: true, text: '' }) });
 		const streams = () => s.sent.filter((r) => r.url.endsWith('/conversations/events'));
-		follow(config(true, 'X-Tag: one'));
+		await config(true, 'X-Tag: one');
+		follow();
 		await vi.waitFor(() => expect(streams()[0]?.first?.['X-Tag']).toBe('one'));
-		follow(config(true, 'X-Tag: one'));
-		follow(config(true, 'X-Tag: two'));
+		await config(true, 'X-Tag: one');
+		follow();
+		await config(true, 'X-Tag: two');
+		follow();
 		await vi.waitFor(() => expect(streams()[1]?.first?.['X-Tag']).toBe('two'));
 		expect(streams().length).toBe(2);
+		// a stream left before it opened sends nothing, the key least of all
+		attach(false);
+		attach(true);
+		attach(false);
+		attach(true);
+		await vi.waitFor(() => expect(streams()[3]?.first?.['X-Tag']).toBe('two'));
+		expect(streams()[2].first).toBeUndefined();
+		expect(streams().length).toBe(4);
 		await act('send', { text: 'hi' });
 		const post = s.sent.find((r) => r.url === 'http://kiss/conversations/send')!;
 		expect((post.init?.headers as Record<string, string>)['X-Tag']).toBe('two');
@@ -334,7 +353,8 @@ describe('the conversations of a KiSS server', () => {
 			)
 		});
 		app.conversations = [];
-		follow(config(true));
+		await config(true);
+		follow();
 		s.push({ set: [], value: { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] } });
 		s.push({ set: ['a', 'asking'], value: { kind: 'run', lines: 'show version', question: 2 } });
 		await vi.waitFor(() =>
@@ -356,7 +376,8 @@ describe('the conversations of a KiSS server', () => {
 		await restore();
 		app.conversations = [];
 		app.asks = [];
-		follow(config(true));
+		await config(true);
+		follow();
 		s.push({ set: [], value: { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] } });
 		const lines = 'set mcp url z http://z/mcp';
 		s.push({ set: ['a', 'asking'], value: { kind: 'run', lines, question: 3 } });
@@ -368,7 +389,8 @@ describe('the conversations of a KiSS server', () => {
 	it('send every line of the CLI to the server but attach and detach, which the page runs itself, typed short too', async () => {
 		const s = server();
 		app.conversations = [];
-		follow(config(true));
+		await config(true);
+		follow();
 		expect(attached()).toBe(true);
 		const { send } = await import('../src/lib/state.svelte.js');
 		const commands = () => s.sent.filter((r) => r.url.endsWith('/conversations/command'));
@@ -382,34 +404,39 @@ describe('the conversations of a KiSS server', () => {
 	it('stay detached once detach ran, the backend there or not, until attach runs', async () => {
 		const s = server();
 		app.conversations = [];
-		follow(config(true));
+		await config(true);
+		follow();
 		expect(attached()).toBe(true);
-		attach(config(true), false);
+		attach(false);
 		expect(attached()).toBe(false);
-		follow(config(true));
+		await config(true);
+		follow();
 		expect(attached()).toBe(false);
-		attach(config(true), true);
+		attach(true);
 		expect(attached()).toBe(true);
 		await vi.waitFor(() => expect(s.sent.length).toBe(2));
 	});
 
 	it('attach no page where a turn of its own runs, but for the turn of the line that attaches it', async () => {
 		server();
-		attach(config(true), false);
+		attach(false);
+		await config(true);
 		// a turn of the page whose endpoint never answers
 		vi.stubGlobal('fetch', () => new Promise(() => undefined));
 		await run('set endpoints url e http://e/v1', 'user');
 		const { id } = local.act('send', { text: 'hi' });
-		expect(() => attach(config(true), true)).toThrow('a turn answers on the page -> stop it first');
-		expect(() => attach(config(true), true, 'another')).toThrow('a turn answers on the page');
+		expect(() => attach(true)).toThrow('a turn answers on the page -> stop it first');
+		expect(() => attach(true, 'another')).toThrow('a turn answers on the page');
 		expect(attached()).toBe(false);
 		localStorage.removeItem(storeName(ATTACHED_STORAGE_KEY));
-		follow(config(true));
+		await config(true);
+		follow();
 		expect(attached()).toBe(false);
-		attach(config(true), true, id);
+		attach(true, id);
 		expect(attached()).toBe(false);
 		local.act('erase', { ids: [id] });
-		follow(config(true));
+		await config(true);
+		follow();
 		expect(attached()).toBe(true);
 		await run('no endpoints e', 'user');
 	});
@@ -418,7 +445,8 @@ describe('the conversations of a KiSS server', () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		const s = server();
 		app.conversations = [];
-		follow(config(true));
+		await config(true);
+		follow();
 		const first = {
 			set: [],
 			value: { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] }
@@ -443,7 +471,8 @@ describe('the conversations of a KiSS server', () => {
 		const s = server();
 		const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
 		app.conversations = [];
-		follow(config(true));
+		await config(true);
+		follow();
 		await vi.waitFor(() => expect(s.sent.length).toBe(1));
 		s.refuse('the key is missing or wrong');
 		await vi.waitFor(() =>
@@ -459,11 +488,13 @@ describe('the conversations of a KiSS server', () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		const s = server();
 		const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-		follow(config(false));
+		await config(false);
+		follow();
 		expect(app.link).toBeNull();
-		attach(config(true), false);
+		attach(false);
+		await config(true);
 		expect(app.link).toEqual({ attached: false, problem: '' });
-		attach(config(true), true);
+		attach(true);
 		expect(app.link).toEqual({ attached: true, problem: '' });
 		await vi.waitFor(() => expect(s.sent.length).toBe(1));
 		s.refuse('the key is missing or wrong');
@@ -476,7 +507,8 @@ describe('the conversations of a KiSS server', () => {
 		await vi.advanceTimersByTimeAsync(SYNC_RETRY_MS + 100);
 		s.push({ set: [], value: { protocol: 1, now: NOW, conversations: [] } });
 		expect(app.link).toEqual({ attached: true, problem: '' });
-		follow(config(false));
+		await config(false);
+		follow();
 		expect(app.link).toBeNull();
 		errors.mockRestore();
 		vi.useRealTimers();
@@ -487,7 +519,8 @@ describe('the conversations of a KiSS server', () => {
 		const s = server();
 		const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
 		app.conversations = [];
-		follow(config(true));
+		await config(true);
+		follow();
 		s.push({ set: [], value: { protocol: 2, now: 0, conversations: [conversation('a', 'A', 1)] } });
 		await vi.waitFor(() =>
 			expect(errors).toHaveBeenCalledWith(expect.stringContaining('protocol 2'))
@@ -503,7 +536,8 @@ describe('the conversations of a KiSS server', () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		const s = server();
 		app.conversations = [];
-		follow(config(true));
+		await config(true);
+		follow();
 		s.push({ set: [], value: { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] } });
 		await vi.waitFor(() => expect(app.conversations.length).toBe(1));
 		await vi.advanceTimersByTimeAsync(SYNC_SILENCE_MS - 500);

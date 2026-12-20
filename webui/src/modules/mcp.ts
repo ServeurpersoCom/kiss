@@ -23,7 +23,7 @@ export default {
 			() => (display.items = offered(config).items),
 			(e: Error) => console.error(e.message)
 		);
-		follow(config);
+		follow();
 	},
 	// every server answers with its tools, each under a name the model takes
 	async check(config) {

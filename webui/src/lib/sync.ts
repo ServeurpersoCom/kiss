@@ -1,7 +1,5 @@
 import type { Assistant, Conversation, Outcome, Run, Turn } from './types.js';
-import type { ConfigReader } from '../engine/engine.js';
 import { ATTACHED_STORAGE_KEY, JSON_TYPE, NEWLINE, storeName } from './config.js';
-import { REDIRECT, remotes, type Remote } from './remote.js';
 import type { Verdict } from '../engine/engine.js';
 import { app, last, pose, withdraw, type Asking } from './app.svelte.js';
 import { prune } from './drafts.js';
@@ -11,6 +9,7 @@ import { secrets } from '../engine/keychain.js';
 import { sealText } from '../engine/seal.js';
 import { newest } from './conversation.js';
 import * as local from './local.js';
+import { host } from './shared.js';
 
 // the page follows the conversations of a KiSS server: it shows them as the
 // events of the server tell them and never writes one, the server changing
@@ -70,9 +69,9 @@ const turns = new Map<string, Pulse>();
 // what a moment of the server adds to read on performance.now(), as the
 // first event of the stream sets it
 let shift = 0;
-// the server followed now, by where it goes and with what key, and what ends
-// its stream
-let followed: { server: Remote; key: string; stop: AbortController } | null = null;
+// the server followed now, by where it goes, what a request to it carried as
+// the page began to follow it, and what ends its stream
+let followed: { url: string; key: string; stop: AbortController } | null = null;
 
 // what the page does for the server it is attached to: it runs the lines the
 // model of the server calls its config tool with in a conversation
@@ -275,9 +274,14 @@ function apply(e: Event): void {
 class RefusedError extends Error {}
 class ProtocolError extends Error {}
 
-// what a request to the server carries: its key, then its headers
-function headers(server: Remote): Record<string, string> {
-	return { ...server.headers, ...server.sign() };
+// what a request to the server followed carries, its headers then its key, as
+// the core reads them when the request leaves, so the page holds no key; the
+// page follows the server anew as soon as the configuration names it
+// otherwise, so they are those of the url the request goes to, and every
+// secret the page knows by then stays sealed in what it answers
+function headers(): Record<string, string> {
+	secrets();
+	return host.reach(BACKEND)?.headers ?? {};
 }
 
 // the events a message holds, one per line, applied as they come
@@ -290,15 +294,18 @@ function read(events: string): void {
 // applied as they come; it ends once the server closes it, a
 // policy violation being a refusal, or once it stays silent for
 // SYNC_SILENCE_MS, the server writing at least every SYNC_IDLE_MS
-function stream(server: Remote, signal: AbortSignal): Promise<void> {
-	const url = new URL(EVENTS, new URL(server.url, location.href));
+function stream(server: string, signal: AbortSignal): Promise<void> {
+	const url = new URL(EVENTS, new URL(server, location.href));
 	url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
 	const ws = new WebSocket(url);
 	const cut = () => ws.close();
 	let timer = setTimeout(cut, SYNC_SILENCE_MS);
 	signal.addEventListener('abort', cut);
 	return new Promise((resolve, reject) => {
-		ws.onopen = () => ws.send(JSON.stringify(headers(server)));
+		// a stream the page left meanwhile sends nothing
+		ws.onopen = () => {
+			if (!signal.aborted) ws.send(JSON.stringify(headers()));
+		};
 		ws.onmessage = (m: MessageEvent<string>) => {
 			clearTimeout(timer);
 			timer = setTimeout(cut, SYNC_SILENCE_MS);
@@ -312,22 +319,20 @@ function stream(server: Remote, signal: AbortSignal): Promise<void> {
 		ws.onclose = (e: CloseEvent) => {
 			clearTimeout(timer);
 			signal.removeEventListener('abort', cut);
-			if (e.code === POLICY_VIOLATION)
-				reject(new RefusedError(`${server.url} refuses: ${e.reason}`));
+			if (e.code === POLICY_VIOLATION) reject(new RefusedError(`${server} refuses: ${e.reason}`));
 			else resolve();
 		};
 	});
 }
 
 // the page attached to its server or detached from it, as the browser keeps
-// it, the configuration it follows by; a page where a turn runs does not
-// attach, but for the turn of the conversation the line that attaches it runs
-// in
-export function attach(config: ConfigReader, on: boolean, from?: string): void {
+// it; a page where a turn runs does not attach, but for the turn of the
+// conversation the line that attaches it runs in
+export function attach(on: boolean, from?: string): void {
 	if (on && !attached() && local.busy(from))
 		throw new Error('a turn answers on the page -> stop it first');
 	localStorage.setItem(storeName(ATTACHED_STORAGE_KEY), on ? ON : OFF);
-	follow(config);
+	follow();
 }
 
 // the page follows its own conversations, as its core holds them, unless it
@@ -336,16 +341,17 @@ export function home(): void {
 	if (!followed) local.follow(read);
 }
 
-// the server the page attaches to followed, its stream opened again whenever
-// it ends, until the page detaches or the server moves, its url, headers or
-// key changing; every conversation leaves the page as it attaches or detaches,
+// the server the page attaches to followed, the item of mcp named backend as
+// the configuration that runs names it, its stream opened again whenever it
+// ends, until the page detaches or the server moves, its url, headers or key
+// changing; every conversation leaves the page as it attaches or detaches,
 // those of the page coming back once it detaches; a page where a turn of its
 // own runs attaches once its turns end, so nothing they write goes unseen
-export function follow(config: ConfigReader): void {
-	const backend = remotes(config, 'mcp').find((r) => r.name === BACKEND);
+export function follow(): void {
+	const backend = host.reach(BACKEND);
 	const kept = localStorage.getItem(storeName(ATTACHED_STORAGE_KEY));
-	const server = kept === null || kept === ON ? backend : undefined;
-	const key = server ? JSON.stringify([server.url, server.headers, server.sign()]) : '';
+	const server = kept === null || kept === ON ? backend : null;
+	const key = server ? JSON.stringify(server) : '';
 	if ((followed?.key ?? '') === key || (server && !followed && local.busy())) {
 		if (!followed) stand(!!backend);
 		return;
@@ -357,20 +363,21 @@ export function follow(config: ConfigReader): void {
 	if (!server) return home();
 	local.follow(null);
 	const stop = new AbortController();
-	followed = { server, key, stop };
+	const { url } = server;
+	followed = { url, key, stop };
 	stand(true);
 	void (async () => {
 		while (!stop.signal.aborted) {
 			// a server that refuses is told; one that speaks another protocol is
 			// told and followed no more; a stream cut or silent opens again
-			const failed = await stream(server, stop.signal).then(
+			const failed = await stream(url, stop.signal).then(
 				() => null,
 				(e: Error) => e
 			);
 			if (failed instanceof RefusedError || failed instanceof ProtocolError)
-				console.error(`${EVENTS} of ${server.name}: ${failed.message}`);
+				console.error(`${EVENTS} of ${BACKEND}: ${failed.message}`);
 			if (stop.signal.aborted) return;
-			stand(true, failed?.message ?? `${server.url} does not answer`);
+			stand(true, failed?.message ?? `${url} does not answer`);
 			if (failed instanceof ProtocolError) return;
 			await new Promise((resolve) => setTimeout(resolve, SYNC_RETRY_MS));
 		}
@@ -384,15 +391,15 @@ export async function act(
 	action: Action,
 	body: object
 ): Promise<{ id?: string; words?: string[] }> {
-	const server = followed?.server;
+	const server = followed?.url;
 	if (!server) return local.act(action, body);
-	const res = await fetch(new URL(ACTIONS + action, new URL(server.url, location.href)), {
+	const res = await fetch(new URL(ACTIONS + action, new URL(server, location.href)), {
 		method: 'POST',
-		headers: { ...headers(server), 'Content-Type': JSON_TYPE },
+		headers: { ...headers(), 'Content-Type': JSON_TYPE },
 		body: JSON.stringify(body),
-		redirect: REDIRECT
+		redirect: local.REDIRECT
 	});
-	if (!res.ok) throw new Error((await res.text()).trim() || `${server.url} answers ${res.status}`);
+	if (!res.ok) throw new Error((await res.text()).trim() || `${server} answers ${res.status}`);
 	if (res.status === NO_CONTENT) return {};
 	return (await res.json()) as { id?: string; words?: string[] };
 }

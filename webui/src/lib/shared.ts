@@ -49,6 +49,7 @@ interface Core extends WebAssembly.Exports {
 	pack: Call;
 	unpack: Call;
 	served: Call;
+	reach: Call;
 	logged: Call;
 }
 
@@ -403,6 +404,12 @@ interface Offered {
 // server do, and its turns answer in them, each awaiting one thing of the
 // page at a time; now is the moment a call is made at, in milliseconds since
 // the epoch
+// where a request to a server goes, and the headers it carries
+export interface Reached {
+	url: string;
+	headers: Record<string, string>;
+}
+
 export const host = {
 	// the conversations the browser kept, each as the file of one; those that
 	// do not read, and why
@@ -497,6 +504,13 @@ export const host = {
 	// the servers
 	served(of?: number): { own: string[]; tools: Offered[] } {
 		return JSON.parse(call(core.served, of === undefined ? '' : String(of)));
+	},
+	// an MCP server as a request reaches it now: its url, through the route
+	// of its proxy when it has one, and the headers the request carries, its
+	// key among them, read as the request leaves and held nowhere; none when
+	// no item has that name
+	reach(name: string): Reached | null {
+		return JSON.parse(call(core.reach, JSON.stringify({ name })));
 	},
 	// what the core logged as an error since the page last took it
 	logged(): string[] {

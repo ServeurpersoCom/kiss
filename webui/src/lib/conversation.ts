@@ -1,4 +1,4 @@
-import type { Conversation, Entry, Message } from './types.js';
+import type { Conversation, Entry, Image, Message } from './types.js';
 import { PARAGRAPH } from './config.js';
 
 // the conversations as the page reads them: the core of the server holds and
@@ -49,3 +49,6 @@ export function forks(c: Conversation): Map<string | null, Entry[]> {
 	for (const e of c.entries) out.set(e.parent, [...(out.get(e.parent) ?? []), e]);
 	return out;
 }
+
+// an image as a URL that holds it
+export const dataUrl = (image: Image): string => `data:${image.mime};base64,${image.data}`;

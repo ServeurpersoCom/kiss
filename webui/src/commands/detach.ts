@@ -8,7 +8,7 @@ export default {
 	roles: ['user'],
 	alone: true,
 	run(ctx) {
-		attach(ctx.running, false);
+		attach(false);
 		return '';
 	}
 } satisfies Command;

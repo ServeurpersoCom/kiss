@@ -77,7 +77,7 @@ function lining(
 // attaches once that turn left
 function moved(): void {
 	display.items = offered(settings).items;
-	attaching(settings);
+	attaching();
 }
 
 // the page follows the conversations the browser keeps, once they entered its

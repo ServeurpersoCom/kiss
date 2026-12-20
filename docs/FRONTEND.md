@@ -368,11 +368,11 @@ Each one is held by a test in `tests/`, and each guarantee checked by mutation.
   value that goes shown too. `show running-config all` lists every key of every module as
   `show <module>` lists it, the modules in the order of their names.
 - A line kept in the conversation never holds a secret, not even a line that does not read.
-- The keychain of the page is the one reader of the value of a key beside the engine that holds it:
-  a module reads a secret `<removed>`, and the key goes out at one place, the header its
-  `auth-header` names, `Header` or `Header: Scheme`, read as the request leaves, to the url the
-  configuration names with it: a request asked again once that url changed fails, and no request
-  that carries a key follows a redirect. What leaves the memory of the page is sealed: the request
+- The page places no key in a request itself: a module reads a secret `<removed>`, and the engine
+  puts the key at one place, the header its `auth-header` names, `Header` or `Header: Scheme`, read
+  as the request leaves, to the url the configuration names with it, the requests to the KiSS server
+  the page follows as those of a turn; a stream the page left sends nothing, and no request that
+  carries a key follows a redirect. What leaves the memory of the page is sealed: the request
   to the model, a conversation stored or exported, every string in it and every name of a property
   read `<removed>` where a secret the page has known this session stood, a value typed in the form
   of a server and a key replaced since included. A string is sealed as decoded, so a key escaped or
@@ -758,25 +758,26 @@ its thread, with why, until the server writes it; retry, edit, versions, pin, de
 the server, and every page following it sees them. Every CLI line runs on the server, its completion
 coming from it as it is typed, except `attach` and `detach`, which the page runs itself. Detached,
 the default, the page is that server to itself: its core holds the conversations of the browser,
-answers them and runs every line, and the page follows them by the same events. `attach` and `detach` swap the two, and the browser keeps which one they left, apart from the
-configuration: `write` writes the configuration of where it runs. Until either runs, a page with a
-`backend` attaches to it, as the page a KiSS server serves, which names that server `backend`. Every
+answers them and runs every line, and the page follows them by the same events. `attach` and
+`detach` swap the two, and the browser keeps which one they left, apart from the configuration:
+`write` writes the configuration of where it runs. Until either runs, a page with a `backend`
+attaches to it, as the page a KiSS server serves, which names that server `backend`. Every
 conversation leaves the page as it attaches or detaches, those of the browser coming back once it
 detaches. A page with a `backend` says which it is beside its name, over the conversations:
 `Attached`, in the color of what went well, in the one of what failed while the stream of the server
 does not come, the reason under the pointer, or `Detached`; a click on the word runs `attach` or
-`detach`. The key of a server the page reaches is asked on the page, in no conversation. An attached page is a machine of KiSS beside its server:
-the agent of the server calls the config tool of the pages, `client_config`, one for every page
-attached, each page running the lines of such a call itself, with the rights of a model, the
-questions they ask shown on that page, the first page to answer settling the call and the others
-stopping their run. A call the server asks about shows on every page following the conversation as
-the consent card, and a form a tool of the server asks the user to fill as the cards of its fields,
-a secret in the masked field, a yes as a confirmation; the first page to answer sends it to the
-server, which withdraws the question from every page. The line under an answer the server writes is
-its pulse, read on the clock of the page. The stream is a WebSocket, which takes none of the six
-connections a browser opens to a site for the requests of its tabs; one silent for 45 seconds opens
-again, and a server that speaks another protocol of the events is followed no more, the console
-telling why.
+`detach`. The key of a server the page reaches is asked on the page, in no conversation. An attached
+page is a machine of KiSS beside its server: the agent of the server calls the config tool of the
+pages, `client_config`, one for every page attached, each page running the lines of such a call
+itself, with the rights of a model, the questions they ask shown on that page, the first page to
+answer settling the call and the others stopping their run. A call the server asks about shows on
+every page following the conversation as the consent card, and a form a tool of the server asks the
+user to fill as the cards of its fields, a secret in the masked field, a yes as a confirmation; the
+first page to answer sends it to the server, which withdraws the question from every page. The line
+under an answer the server writes is its pulse, read on the clock of the page. The stream is a
+WebSocket, which takes none of the six connections a browser opens to a site for the requests of its
+tabs; one silent for 45 seconds opens again, and a server that speaks another protocol of the events
+is followed no more, the console telling why.
 
 A conversation is a tree, kept flat: every entry holds its id, the entry it follows and the moment
 it entered, and the conversation holds its leaf, the entry the thread ends on. The thread is the

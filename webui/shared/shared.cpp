@@ -1094,6 +1094,36 @@ __attribute__((export_name("unpack"))) int unpack(const char * text, size_t size
     });
 }
 
+// an MCP server as a request of the page reaches it now, {"name"}: its url,
+// the route of its name on the server its proxy names when it has one, and
+// the headers the request carries, its key among them; null when no item
+// has that name
+__attribute__((export_name("reach"))) int reach(const char * text, size_t size) {
+    return answering(text, size, [](const std::string & input) {
+        const json_doc    doc  = json_read(input);
+        const std::string name = json_text(yyjson_obj_get(yyjson_doc_get_root(doc.get()), "name"));
+        std::string       out  = "null";
+        engine_with([&](const engine_reader & config) {
+            const words_t names = config.names("mcp");
+            if (std::find(names.begin(), names.end(), name) == names.end()) {
+                return;
+            }
+            const remote     server = remote_of(config, "mcp", name, BEARER);
+            const json_mut   made   = json_new();
+            yyjson_mut_val * o      = yyjson_mut_obj(made.get());
+            yyjson_mut_doc_set_root(made.get(), o);
+            json_put(made.get(), o, "url", server.url);
+            yyjson_mut_val * headers = yyjson_mut_obj_add_obj(made.get(), o, "headers");
+            for (const auto & [header, value] : remote_carried(server)) {
+                yyjson_mut_obj_add(headers, yyjson_mut_strcpy(made.get(), header.c_str()),
+                                   yyjson_mut_strcpy(made.get(), value.c_str()));
+            }
+            out = json_write(made);
+        });
+        return out;
+    });
+}
+
 // the tools a model of the page sees under a configuration, from what each
 // of its MCP servers listed last: those of the page by name, then each tool
 // of a server with the name it is served under, none once left out, and the

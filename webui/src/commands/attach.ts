@@ -11,7 +11,7 @@ export default {
 	run(ctx) {
 		if (!ctx.running.get('mcp url', BACKEND))
 			throw new Error(`no KiSS server to attach to -> ${SLASH}set mcp url ${BACKEND} <url>`);
-		attach(ctx.running, true, ctx.conversation?.id);
+		attach(true, ctx.conversation?.id);
 		return '';
 	}
 } satisfies Command;

@@ -6,7 +6,7 @@
 	import Icon from './Icon.svelte';
 	import { INFERENCE, MARKDOWN, OPEN, argument, display, type Fold } from '../display.svelte.js';
 	import { NEWLINE } from '../../lib/config.js';
-	import { dataUrl } from '../../lib/remote.js';
+	import { dataUrl } from '../../lib/conversation.js';
 
 	// live: the round the model writes now; a summary shows folded once
 	// written, the history it folds staying above it

@@ -2,8 +2,11 @@ import type { Role } from '../engine/engine.js';
 import type { Outcome } from './types.js';
 import { SECOND_MS } from './config.js';
 import { keepConversations, listConversations } from './db.js';
-import { REDIRECT } from './remote.js';
 import { host, type Asked, type Awaited, type Named, type Sent, type Server } from './shared.js';
+
+// a request that carries a key follows no redirect, as those of the server do
+// not: the key would go to an address the configuration does not name
+export const REDIRECT: RequestRedirect = 'error';
 
 // the page as the KiSS server of its own conversations: the core of the
 // server, in the wasm, holds them, applies the actions of the user and runs

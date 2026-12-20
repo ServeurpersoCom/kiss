@@ -1,16 +1,7 @@
-import type { ConfigReader } from './engine.js';
-
-// the keychain of the page: the one place the page reads the value of a key,
-// as the header of a request to the KiSS server it attaches to leaves, and the
-// one list of every secret the page has known, which the seal reads <removed>
-// in what the page answers that server; the core seals what it stores and
-// sends to a model with its own
-
-// where a key goes when nothing else says: Header, or Header: Scheme
-export const BEARER = 'Authorization: Bearer';
-
-// a header name, and a scheme: a token of HTTP
-export const TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+// the keychain of the page: the one list of every secret the page has known,
+// which the seal reads <removed> in what the page answers the KiSS server it
+// attaches to; the page places no key in a request itself, the core does,
+// and seals what it stores and sends to a model with its own
 
 // the secrets the running configuration holds, as the engine lists them
 let held: () => string[] = () => [];
@@ -35,27 +26,4 @@ export function learn(value: string): void {
 export function secrets(): string[] {
 	held().forEach(learn);
 	return [...known].sort((a, b) => b.length - a.length);
-}
-
-// where a key goes, as a header name and its scheme, none when the words are
-// no Header or Header: Scheme
-export function placement(auth: string): [string, string] | null {
-	const colon = auth.indexOf(':');
-	const name = (colon < 0 ? auth : auth.slice(0, colon)).trim();
-	const scheme = colon < 0 ? '' : auth.slice(colon + 1).trim();
-	return TOKEN.test(name) && (!scheme || TOKEN.test(scheme)) ? [name, scheme] : null;
-}
-
-// the header that carries the key of an item, placed as auth-header says, none
-// without a key: the one read of the value of a key
-export function credential(
-	config: ConfigReader,
-	auth: string,
-	module: string,
-	name: string
-): Record<string, string> {
-	const key = String(config.reveal(`${module} key`, name) ?? '');
-	learn(key);
-	const [header, scheme] = placement(auth) ?? placement(BEARER)!;
-	return key ? { [header]: scheme ? `${scheme} ${key}` : key } : {};
 }
