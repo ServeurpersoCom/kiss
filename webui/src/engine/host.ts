@@ -368,10 +368,6 @@ export async function run(text: string, role: Role, scope: Scope = {}): Promise<
 	try {
 		for (;;) {
 			scope.signal?.throwIfAborted();
-			const given = new Set([...answers, ...found].map((a) => a.id));
-			const dropped = owed.filter((id) => !given.has(id));
-			if (dropped.length) engine.forget(dropped);
-			owed = [];
 			const attempt = engine.attempt(
 				text,
 				SENDER[role],
