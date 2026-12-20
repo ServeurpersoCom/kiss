@@ -15,7 +15,8 @@
 #include <mutex>
 
 // a conversation, the versions of the library it last changed and grew at,
-// the entry a turn grows, and whether its file is owed
+// the entry a turn grows, its pulse, what it asks, why its file is not
+// written, and whether its file is owed
 struct held {
     conversation c;
     uint64_t     version   = 0;
@@ -23,6 +24,7 @@ struct held {
     std::string  live;
     std::string  turn;
     std::string  asking;
+    std::string  unwritten;
     bool         owed = false;
 };
 
@@ -142,6 +144,22 @@ void library_asking(const std::string & id, const std::string & question) {
         it->version = ++g_version;
         g_changed.notify_all();
     }
+}
+
+void library_written(const std::string & id, const std::string & unwritten) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    const auto                  it = find_held(id);
+    if (it != g_held.end() && it->unwritten != unwritten) {
+        it->unwritten = unwritten;
+        it->version   = ++g_version;
+        g_changed.notify_all();
+    }
+}
+
+std::string library_unwritten(const std::string & id) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    const auto                  it = find_held(id);
+    return it == g_held.end() ? "" : it->unwritten;
 }
 
 void library_remove(const words_t & ids) {
@@ -288,7 +306,7 @@ static std::string grown(const conversation_entry & e,
 
 // what a follower holds of a conversation sent whole
 static library_held whole(const held & h) {
-    library_held out{ h.version, h.structure, "", "", {} };
+    library_held out{ h.version, h.structure, "", "", "", {} };
     for (const conversation_entry & e : h.c.entries) {
         if (e.id == h.live) {
             out.shape = shape_of(e);
@@ -297,8 +315,9 @@ static library_held whole(const held & h) {
     return out;
 }
 
-// what a follower is told of the turn of a conversation, each part once it
-// differs from what the follower holds: its pulse, what it asks
+// what a follower is told of the turn of a conversation and of its file,
+// each part once it differs from what the follower holds: its pulse, what it
+// asks, why its file is not written
 static std::string turn_of(const held & h, library_held & mine) {
     std::string out;
     if (mine.turn != h.turn) {
@@ -308,6 +327,10 @@ static std::string turn_of(const held & h, library_held & mine) {
     if (mine.asking != h.asking) {
         out += set_event(json_quote(h.c.id) + ",\"asking\"", h.asking.empty() ? "null" : h.asking);
         mine.asking = h.asking;
+    }
+    if (mine.unwritten != h.unwritten) {
+        out += set_event(json_quote(h.c.id) + ",\"unwritten\"", h.unwritten.empty() ? "null" : json_quote(h.unwritten));
+        mine.unwritten = h.unwritten;
     }
     return out;
 }

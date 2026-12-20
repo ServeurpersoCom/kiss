@@ -9,7 +9,6 @@
 #include "lib/log.h"
 
 #include <filesystem>
-#include <map>
 #include <mutex>
 #include <stdexcept>
 #include <system_error>
@@ -18,10 +17,9 @@ namespace fs = std::filesystem;
 
 static const char * const EXTENSION = ".json";
 
-static fs::path                           g_dir;
-// one writer at a time, and why the last write of a conversation failed
-static std::mutex                         g_writing;
-static std::map<std::string, std::string> g_failed;
+static fs::path   g_dir;
+// one writer at a time
+static std::mutex g_writing;
 
 // the conversation of a file, its id the name of the file
 static conversation read(const fs::path & path) {
@@ -59,35 +57,21 @@ void store_open(const std::string & dir) {
     log_info("Library", "%zu %s in %s", n, n == 1 ? "conversation" : "conversations", dir.c_str());
 }
 
-// every file owed, written or removed, under the lock of the writer
-static void keep(const words_t & secrets) {
+void store_keep(const words_t & secrets) {
+    std::lock_guard<std::mutex> lock(g_writing);
     for (const library_file & f : library_owed(secrets)) {
         const fs::path  path = g_dir / fs::u8path(f.id + EXTENSION);
         std::string     why;
         std::error_code ec;
         if (f.text) {
             why = file_replace(path, *f.text);
+            library_written(f.id, why);
         } else {
             fs::remove(path, ec);
             why = ec ? "cannot erase: " + ec.message() : "";
         }
-        if (why.empty()) {
-            g_failed.erase(f.id);
-            continue;
+        if (!why.empty()) {
+            log_error("Library", "%s: %s", path.u8string().c_str(), why.c_str());
         }
-        log_error("Library", "%s: %s", path.u8string().c_str(), why.c_str());
-        g_failed[f.id] = why;
     }
-}
-
-void store_keep(const words_t & secrets) {
-    std::lock_guard<std::mutex> lock(g_writing);
-    keep(secrets);
-}
-
-std::string store_kept(const std::string & id, const words_t & secrets) {
-    std::lock_guard<std::mutex> lock(g_writing);
-    keep(secrets);
-    const auto failed = g_failed.find(id);
-    return failed == g_failed.end() ? "" : failed->second;
 }

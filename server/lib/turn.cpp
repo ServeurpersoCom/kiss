@@ -813,11 +813,12 @@ static void send(turn & t, double now) {
 // the file of the conversation holds the call as sent, or the call does not
 // run: the pages run theirs, an MCP server is asked for its own, the host
 // runs any other
-static void sent(turn & t, double now, const std::string & unkept) {
-    turn_tool &       x    = t.tool;
-    const json_doc    doc  = json_read(x.args);
-    yyjson_val *      args = arguments(t, doc);
-    const std::string name = conversation_shown(t.id);
+static void sent(turn & t, double now) {
+    turn_tool &       x      = t.tool;
+    const json_doc    doc    = json_read(x.args);
+    yyjson_val *      args   = arguments(t, doc);
+    const std::string name   = conversation_shown(t.id);
+    const std::string unkept = library_unwritten(t.id);
     if (!unkept.empty()) {
         logged(t.id, unkept);
         settle(t, x.args, "The conversation is not written: " + unkept, false, {});
@@ -1018,9 +1019,9 @@ static void paged(turn & t, double now, const std::string & answer) {
     called(t, now);
 }
 
-void turn_kept(turn & t, uint64_t n, double now, const std::string & unkept) {
+void turn_kept(turn & t, uint64_t n, double now) {
     if (awaits(t, n, TURN_KEEPING)) {
-        step(t, now, [&] { sent(t, now, unkept); });
+        step(t, now, [&] { sent(t, now); });
     }
 }
 

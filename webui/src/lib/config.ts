@@ -51,6 +51,9 @@ export const SLASH = '/';
 // the name of the command line: the head of a command, and what reads in place
 // of the title of a conversation the CLI opened, until a message names it
 export const CLI = 'CLI';
+// what a conversation of a KiSS server reads under its thread while its file
+// is not written, before why
+export const UNWRITTEN = 'The conversation is not written: ';
 // the title of a conversation after what names it on a CLI line, quoted as
 // title reads it, nothing while the conversation has none
 export const titled = (title: string, quote: (value: string) => string): string =>

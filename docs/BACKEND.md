@@ -414,10 +414,11 @@ the user first as the page does, `Erase "title"`, else `Erase this conversation`
 The pages that show them follow them, as many as are open, and never write one: the server alone
 changes a conversation, at once in its memory, and tells every page. The files follow as a page
 does: one writer writes each file the conversations owe, whole, through a file beside it renamed
-over it, so a change never waits for its file, and a file that is not written is an error of the
-log, the conversation standing as every page shows it. A page shows what the server holds and sends
-what its user does; the turns, the tools, the MCP servers, the questions to the user and the files
-are all the server's. The conversations a page keeps in its own browser stay there.
+over it, so a change never waits for its file. A file that is not written is an error of the log and
+a state of its conversation, which stands as every page shows it: every page following it is told
+why, until a write of it goes. A page shows what the server holds and sends what its user does; the
+turns, the tools, the MCP servers, the questions to the user and the files are all the server's. The
+conversations a page keeps in its own browser stay there.
 
 ### Conversations API
 
@@ -460,9 +461,10 @@ indices of the file format:
 | `{"set":[...,"rounds",<n>,"opaque"],"value":{...}}` | the items the protocol of a round keeps, whole, as one more came |
 | `{"set":["<id>","turn"],"value":{...}}` | the pulse of the turn that answers, `null` once it ended |
 | `{"set":["<id>","asking"],"value":{...}}` | the question the turn asks the user, `null` once settled |
+| `{"set":["<id>","unwritten"],"value":"..."}` | why the file of the conversation is not written, `null` once it is |
 
 A turn sends what it gains, never the conversation again; a change of anything else sends the
-conversation whole, with its turn and its question after it.
+conversation whole, with its turn, its question and why its file is not written after it.
 
 ```
 {"add":["<id>","entries",3,"rounds",0,"text"],"text":"Hel"}

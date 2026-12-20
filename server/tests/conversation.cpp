@@ -431,7 +431,8 @@ int main() {
         library_keep("one");
         const bool  told = !library_follow(late, 10, secrets, NOW).empty();
         std::string grown;
-        law(store_kept("one", secrets).empty() && file_load(root / "one.json", SIZE_MAX, grown).empty() &&
+        store_keep(secrets);
+        law(library_unwritten("one").empty() && file_load(root / "one.json", SIZE_MAX, grown).empty() &&
                 grown.find("Hello <removed>!?") != std::string::npos && unowed && !told,
             "what a turn grows owes no file, a conversation kept owes its file as it stands, what grew in it "
             "included, and tells no follower anything");
@@ -442,6 +443,19 @@ int main() {
         library_asking("one", "");
         law(library_follow(late, 10, secrets, NOW) == "{\"set\":[\"one\",\"asking\"],\"value\":null}\n",
             "and that it asks no more");
+        library_written("one", "disk \"full\"");
+        const std::string unwritten = library_follow(late, 10, secrets, NOW);
+        library_written("one", "disk \"full\"");
+        const bool       once = library_follow(late, 10, secrets, NOW).empty();
+        library_follower came;
+        const bool       held =
+            library_follow(came, 0, secrets, NOW)
+                .find("{\"set\":[\"one\",\"unwritten\"],\"value\":\"disk \\\"full\\\"\"}\n") != std::string::npos;
+        library_written("one", "");
+        law(unwritten == "{\"set\":[\"one\",\"unwritten\"],\"value\":\"disk \\\"full\\\"\"}\n" && once && held &&
+                library_follow(late, 10, secrets, NOW) == "{\"set\":[\"one\",\"unwritten\"],\"value\":null}\n",
+            "a follower is told why the file of a conversation is not written, once, one that comes too, and that "
+            "it is written again");
         library_follow(f, 10, secrets, NOW);
     }
     library_remove({ "one" });
@@ -607,11 +621,12 @@ int main() {
         conversation c;
         c.id = "lost";
         library_create(c);
-        const std::string why = store_kept("lost", {});
+        store_keep({});
+        const std::string why = library_unwritten("lost");
         log_level_set(LOG_INFO);
         const words_t all = listed();
         law(!why.empty() && std::find(all.begin(), all.end(), "lost") != all.end() && library_owed({}).empty(),
-            "a conversation whose file is not written stands in the library, the store telling why");
+            "a conversation whose file is not written stands in the library, which holds why");
     }
 
     fs::remove_all(root);

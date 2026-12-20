@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { NAME, SLASH } from '../../lib/config.js';
+	import { NAME, SLASH, UNWRITTEN } from '../../lib/config.js';
 	import Message from './Message.svelte';
 	import Ask from './Ask.svelte';
 	import { app } from '../../lib/state.svelte.js';
@@ -51,6 +51,9 @@
 				<p>Point it at an LLM and just talk. A line starting with {SLASH} runs the CLI.</p>
 			</div>
 		{/if}
+		{#if app.current?.unwritten}
+			<div class="error">{UNWRITTEN}{app.current.unwritten}</div>
+		{/if}
 		<Ask />
 	</div>
 </div>
@@ -83,6 +86,15 @@
 		margin-top: calc(-1 * var(--fade));
 		background: linear-gradient(transparent, var(--bg));
 		pointer-events: none;
+	}
+	/* why the conversation is not written, read as what stopped a turn */
+	.error {
+		padding: 0.4rem 0 0.4rem 0.9rem;
+		border-left: 2px solid var(--danger);
+		font-size: var(--text-secondary);
+		color: var(--danger);
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
 	}
 	.empty {
 		text-align: center;

@@ -205,9 +205,9 @@ void turn_ended(turn & t, uint64_t n, double now, const std::string & unanswered
 // the pause of t.pause seconds over, as TURN_PAUSING awaits it
 void turn_woken(turn & t, uint64_t n, double now);
 
-// the file of the conversation written as it stands, as TURN_KEEPING awaits
-// it: why it is not, empty once it is
-void turn_kept(turn & t, uint64_t n, double now, const std::string & unkept);
+// what the library owes written, as TURN_KEEPING awaits it: the library
+// tells whether the file of the conversation holds it
+void turn_kept(turn & t, uint64_t n, double now);
 
 // the tool of this server t.tool.own as it runs, as TURN_RUNNING awaits it:
 // the output it gives so far, then what it answered

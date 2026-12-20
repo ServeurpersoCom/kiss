@@ -731,13 +731,14 @@ The page is attached to a KiSS server or detached from it, two worlds that never
 the server the item `backend` of `mcp` names, the page shows the conversations of that server alone,
 follows them by one stream of events, a WebSocket, the Conversations API of BACKEND.md, and never
 writes one. A message goes to the server, which runs the turn, holds the conversation and writes it,
-the browser closed or not; retry, edit, versions, pin, delete and Stop go to the server, and every
-page following it sees them. Every CLI line runs on the server, its completion coming from it as it
-is typed, except `attach` and `detach`, which the page runs itself. Detached, the default, the page
-holds the conversations of the browser, answers them itself and runs every line. `attach` and
-`detach` swap the two, and the browser keeps which one they left, apart from the configuration:
-`write` writes the configuration of where it runs. Until either runs, a page with a `backend`
-attaches to it, as the page a KiSS server serves, which names that server `backend`. Every
+the browser closed or not, and a conversation whose file the server does not write reads so under
+its thread, with why, until the server writes it; retry, edit, versions, pin, delete and Stop go to
+the server, and every page following it sees them. Every CLI line runs on the server, its completion
+coming from it as it is typed, except `attach` and `detach`, which the page runs itself. Detached,
+the default, the page holds the conversations of the browser, answers them itself and runs every
+line. `attach` and `detach` swap the two, and the browser keeps which one they left, apart from the
+configuration: `write` writes the configuration of where it runs. Until either runs, a page with a
+`backend` attaches to it, as the page a KiSS server serves, which names that server `backend`. Every
 conversation leaves the page as it attaches or detaches, those of the browser coming back once it
 detaches. A page with a `backend` says which it is beside its name, over the conversations:
 `Attached`, in the color of what went well, in the one of what failed while the stream of the server

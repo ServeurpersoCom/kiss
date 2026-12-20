@@ -49,6 +49,15 @@ void library_turn(const std::string & id, const std::string & pulse);
 // every follower woken; held in memory only
 void library_asking(const std::string & id, const std::string & question);
 
+// the file of a conversation written as it was taken, or why it was not,
+// which every follower is told while it stands, woken when it changes; held
+// in memory only
+void library_written(const std::string & id, const std::string & unwritten);
+
+// why the file of a conversation does not hold it as it was last taken, empty
+// when it does
+std::string library_unwritten(const std::string & id);
+
 // the conversations gone, the removal of their files owed, every follower
 // woken
 void library_remove(const words_t & ids);
@@ -90,12 +99,14 @@ struct library_shape {
 };
 
 // what a follower holds of a conversation: the version it read, the version
-// of its last change other than a growth, and the entry a turn writes
+// of its last change other than a growth, what it was told of its turn, of
+// its question and of its file, and the entry a turn writes
 struct library_held {
     uint64_t      version   = 0;
     uint64_t      structure = 0;
     std::string   turn;
     std::string   asking;
+    std::string   unwritten;
     library_shape shape;
 };
 
@@ -115,8 +126,8 @@ constexpr int LIBRARY_PROTOCOL = 1;
 // the clock of the host, which the moments of a pulse read on; after it,
 // a conversation changed otherwise than by growth, whole, one gone, as null,
 // the turn that answers in it, its pulse or null, what it asks the user, the
-// question or null, and what an entry a turn writes grew by: the text a string
-// gained, a round or a call that came, the items its protocol keeps, whole, a
-// call whole once its outcome came; it waits up to wait_ms for a change,
-// nothing when none came
+// question or null, why its file is not written, or null once it is, and
+// what an entry a turn writes grew by: the text a string gained, a round or a
+// call that came, the items its protocol keeps, whole, a call whole once its
+// outcome came; it waits up to wait_ms for a change, nothing when none came
 std::string library_follow(library_follower & f, int wait_ms, const words_t & secrets, double now);

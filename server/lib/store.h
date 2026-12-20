@@ -13,9 +13,6 @@
 void store_open(const std::string & dir);
 
 // every file the library owes, written or removed now, each write whole,
-// through a file beside it renamed over it; one that fails is logged
+// through a file beside it renamed over it, the library told how each write
+// went; one that fails is logged
 void store_keep(const words_t & secrets);
-
-// why the file of a conversation does not hold it as it stands, every file
-// owed written first; empty when it does
-std::string store_kept(const std::string & id, const words_t & secrets);

@@ -91,15 +91,10 @@ static void pausing(running_t & r, uint64_t n) {
     hand(r, [&](double now) { turn_woken(r.t, n, now); });
 }
 
-// the file of the conversation the turn awaits, written
+// the files the turn awaits, written
 static void keeping(running_t & r, uint64_t n) {
-    std::string id;
-    {
-        std::lock_guard<std::mutex> lock(g_core);
-        id = r.t.id;
-    }
-    const std::string unkept = store_kept(id, keychain_known());
-    hand(r, [&](double now) { turn_kept(r.t, n, now, unkept); });
+    store_keep(keychain_known());
+    hand(r, [&](double now) { turn_kept(r.t, n, now); });
 }
 
 // the tool of this server the turn awaits, run: its output handed as it

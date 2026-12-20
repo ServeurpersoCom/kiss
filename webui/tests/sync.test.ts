@@ -160,6 +160,17 @@ describe('the conversations of a KiSS server', () => {
 		await vi.waitFor(() => expect(app.conversations.map((c) => c.id)).toEqual(['a']));
 	});
 
+	it('hold why the server does not write a conversation, until it writes it again', async () => {
+		const s = server();
+		app.conversations = [];
+		follow(config(true));
+		s.push({ set: [], value: { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] } });
+		s.push({ set: ['a', 'unwritten'], value: 'disk full' });
+		await vi.waitFor(() => expect(app.conversations[0]?.unwritten).toBe('disk full'));
+		s.push({ set: ['a', 'unwritten'], value: null });
+		await vi.waitFor(() => expect('unwritten' in app.conversations[0]).toBe(false));
+	});
+
 	it('ask what a turn of the server asks, the answer going to the server, the question leaving with it', async () => {
 		const s = server();
 		app.conversations = [];
