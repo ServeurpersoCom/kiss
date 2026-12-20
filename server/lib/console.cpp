@@ -262,7 +262,7 @@ static void complete() {
     if (hits.empty()) {
         return;
     }
-    const std::string line = extend(typed, hits);
+    const std::string line = extend_line(typed, hits);
     if (line == typed) {
         below(join(hits, " "));
         return;

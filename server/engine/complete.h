@@ -22,4 +22,4 @@ std::string partial_word(const std::string & text);
 
 // the line completed as far as the candidates agree: the whole word and a
 // blank for one candidate, their common start for several
-std::string extend(const std::string & text, const words_t & found);
+std::string extend_line(const std::string & text, const words_t & found);

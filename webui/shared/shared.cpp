@@ -575,7 +575,7 @@ __attribute__((export_name("engine_extend"))) int engine_extend(const char * tex
     return answering(text, size, [](const std::string & input) {
         const json_doc doc = json_read(input);
         yyjson_val *   v   = yyjson_doc_get_root(doc.get());
-        return extend(json_text(yyjson_obj_get(v, "text")), words_of(yyjson_obj_get(v, "found")));
+        return extend_line(json_text(yyjson_obj_get(v, "text")), words_of(yyjson_obj_get(v, "found")));
     });
 }
 

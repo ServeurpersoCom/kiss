@@ -46,7 +46,7 @@ std::string partial_word(const std::string & text) {
     return cut == std::string::npos ? text : text.substr(cut + 1);
 }
 
-std::string extend(const std::string & text, const words_t & found) {
+std::string extend_line(const std::string & text, const words_t & found) {
     words_t words;
     std::copy_if(found.begin(), found.end(), std::back_inserter(words),
                  [](const std::string & f) { return !hinted(f); });

@@ -228,11 +228,11 @@ int main() {
         "a set names no item its sources do not serve, as on the page");
     law(admin("set tools use client_confi on") == "% unknown tools \"client_confi\", did you mean client_config",
         "a set near an item served names it");
-    law(extend("show ru", { "running-config" }) == "show running-config " &&
-            extend("copy st", { "startup-config", "start-b" }) == "copy start" &&
-            extend("title ", { "<title>" }) == "title ",
+    law(extend_line("show ru", { "running-config" }) == "show running-config " &&
+            extend_line("copy st", { "startup-config", "start-b" }) == "copy start" &&
+            extend_line("title ", { "<title>" }) == "title ",
         "a line completes as far as the words that follow agree, a word in <> never typed");
-    law(extend("title ", { "\xC3\x89tude", "\xC3\x88tre" }) == "title ",
+    law(extend_line("title ", { "\xC3\x89tude", "\xC3\x88tre" }) == "title ",
         "the start two words share ends on a whole character");
     const auto offers = [](const std::string & line, const std::string & word) {
         const words_t all = engine_suggest(line);
