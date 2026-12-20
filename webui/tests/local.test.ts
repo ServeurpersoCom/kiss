@@ -311,10 +311,10 @@ describe('a detached page', () => {
 		const k = await page();
 		const locked = mcp({ key: 'right' });
 		network({ 'http://l/mcp': (req) => locked.answer(req) });
-		await k.run('set mcp url l http://l/mcp', 'user');
+		await k.run('set mcp url l http://l/mcp\nset chat system-prompt unsaved', 'user');
 		const asked: string[] = [];
 		const notes: (string | undefined)[] = [];
-		const unlocking = k.unlock(true);
+		const unlocking = k.unlock();
 		for (const key of ['wrong', 'right']) {
 			await vi.waitFor(() => expect(k.app.asks).toHaveLength(1));
 			const [ask] = k.app.asks;
@@ -333,8 +333,11 @@ describe('a detached page', () => {
 		]);
 		expect(k.settings.reveal('mcp key', 'l')).toBe('right');
 		expect(k.app.conversations).toEqual([]);
-		// the browser keeps the key the server took, typed once
-		expect((await k.run('show startup-config', 'user')).text).toContain('! mcp key l is set');
+		// the browser keeps the server that took its key, typed once, and nothing
+		// else the running configuration leaves unsaved
+		expect((await k.run('show startup-config', 'user')).text).toBe(
+			'! mcp key l is set\nset mcp url l http://l/mcp'
+		);
 	});
 
 	it('tells where a key goes as the whole address a url relative to the page names', async () => {
@@ -351,7 +354,7 @@ describe('a detached page', () => {
 		const locked = mcp({ key: 'right' });
 		network({ 'http://l/mcp': (req) => locked.answer(req) });
 		await k.run('set mcp url l http://l/mcp', 'user');
-		const unlocking = k.unlock(true);
+		const unlocking = k.unlock();
 		for (const key of ['wrong', null]) {
 			await vi.waitFor(() => expect(k.app.asks).toHaveLength(1));
 			const [ask] = k.app.asks;
@@ -363,7 +366,7 @@ describe('a detached page', () => {
 		expect((await k.run('show startup-config', 'user')).text).not.toContain('mcp');
 	});
 
-	it('asks again the key its server refuses for, by a click on how it stands, and keeps none typed once it started', async () => {
+	it('asks again the key its server refuses for, by a click on how it stands, and keeps it as one typed as it started', async () => {
 		const k = await page();
 		const locked = mcp({ key: 'right' });
 		network({ 'http://l/mcp': (req) => locked.answer(req) });
@@ -380,7 +383,7 @@ describe('a detached page', () => {
 		ask.settle('right');
 		expect(await asking).toBe(true);
 		expect(k.settings.reveal('mcp key', 'l')).toBe('right');
-		expect((await k.run('show startup-config', 'user')).text).not.toContain('mcp');
+		expect((await k.run('show startup-config', 'user')).text).toContain('! mcp key l is set');
 		// a page whose servers take its keys attaches or detaches
 		k.app.link = { attached: false, problem: 'down' };
 		await k.toggle();

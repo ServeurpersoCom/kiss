@@ -25,4 +25,4 @@ mount(App, { target: document.getElementById('app')! });
 
 // a server that takes no request without its key asks the user for it as the
 // page opens
-void unlock(true);
+void unlock();

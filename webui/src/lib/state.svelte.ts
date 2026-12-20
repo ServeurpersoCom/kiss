@@ -1,7 +1,6 @@
 import type { Grant, Library, Role, Verdict } from '../engine/engine.js';
 import { app, pose as posing, type Asking, type Posed } from './app.svelte.js';
 import { REFUSE } from '../engine/engine.js';
-import { RUNNING_CONFIG, STARTUP_CONFIG } from '../engine/text.js';
 import {
 	CONFIG_EXTENSION,
 	FILE_EXTENSION,
@@ -223,19 +222,18 @@ async function sending(id: string | undefined, text: string): Promise<boolean> {
 // every MCP server that takes no request without the right key asks the user
 // for it, as the line set mcp key <name> does, telling why it asks, again
 // while the key is wrong, until the user gives none; the line runs on the
-// page, in no conversation. As the page starts, its running configuration is
-// the one it started with: once a server took a key typed then, that
-// configuration becomes the one the page starts with, so the browser keeps
-// the key and it is typed once
-export async function unlock(starting = false): Promise<void> {
+// page, in no conversation. The browser keeps a server that took its key, its
+// url and that key written alone to the startup-config, whatever else the
+// running configuration leaves unsaved, so a key is typed once
+export async function unlock(): Promise<void> {
 	const given = new Set<string>();
 	const typed = new Set<string>();
 	for (;;) {
 		const closed = await locked(settings);
 		const name = closed.find((n) => !given.has(n));
 		if (name === undefined) {
-			if (starting && [...typed].some((n) => !closed.includes(n)))
-				await page(`copy ${RUNNING_CONFIG} ${STARTUP_CONFIG}`);
+			for (const taken of [...typed].filter((n) => !closed.includes(n)))
+				for (const key of ['url', 'key']) await page(`write mcp ${key} ${taken}`);
 			return;
 		}
 		const why = typed.has(name)

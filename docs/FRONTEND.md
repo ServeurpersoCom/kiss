@@ -772,11 +772,12 @@ does not come, the reason under the pointer, or `Detached`; a click on the word 
 `detach`. The key of a server the page reaches is asked on the page, in no conversation, as the page
 starts, the card telling why and where the key goes, `The server backend takes no request without
 its key`, `It is sent to https://example.com/mcp`, then `The server backend refused that key` while
-it is wrong; the browser keeps the one the server took, the startup-config written with it, so a key
-is typed once. A question the user left comes back by a click on the word while the server refuses
-for its key, where it would attach or detach. An attached page is a machine of KiSS beside its
-server: the agent of the server calls the config tool of the pages, `client_config`, one for every
-page attached, each page running the lines of such a call itself, with the rights of a model, the
+it is wrong; the browser keeps the server that took its key, its url and that key written alone to
+the startup-config as `write mcp key backend` writes one, whatever else runs unsaved, so a key is
+typed once. A question the user left comes back by a click on the word while the server refuses for
+its key, where it would attach or detach. An attached page is a machine of KiSS beside its server:
+the agent of the server calls the config tool of the pages, `client_config`, one for every page
+attached, each page running the lines of such a call itself, with the rights of a model, the
 questions they ask shown on that page, the first page to answer settling the call and the others
 stopping their run. A call the server asks about shows on every page following the conversation as
 the consent card, and a form a tool of the server asks the user to fill as the cards of its fields,
