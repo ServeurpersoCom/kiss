@@ -2,14 +2,15 @@
 // turn.h: one turn of the agent as it goes, a machine that starts no thread,
 // reaches no socket and reads no clock: at every moment it awaits one thing,
 // which its state names, of whoever hosts it; the host does that one thing,
-// prepares a round, sends a request, waits a pause, runs a tool, or waits for
-// the user, and hands back what came of it under the number the turn awaits
-// it by, with the moment it came. What comes under another number changes
+// lists the tools of the MCP servers, sends a request, waits a pause, runs a
+// tool, or waits for the user, and hands back what came of it under the
+// number the turn awaits it by, with the moment it came. What comes under another number changes
 // nothing, so a host is free to answer late, twice or never. The calls of
 // every turn come one at a time: the host serializes them.
 
 #include "lib/conversation.h"
 #include "lib/mcp.h"
+#include "lib/models.h"
 #include "lib/output.h"
 #include "lib/pulse.h"
 #include "lib/reply.h"
@@ -20,17 +21,20 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
-// what a turn awaits, in the order a round goes: the endpoint, the model and
-// the tools of the round; the answer of the endpoint to the request it sends,
-// the summary of the history first when it folds; the pause before the
-// endpoint is asked again; then for each call the verdict of the user, the
-// tool as it runs, the form it asks the user to fill, or the pages the call
-// is theirs to run; nothing once done
+// what a turn awaits, in the order a round goes: the tools the MCP servers of
+// the round list; the models its endpoint lists, when the round reads them;
+// the answer of the endpoint to the request it sends, the summary of the
+// history first when it folds; the pause before the endpoint is asked again;
+// then for each call the verdict of the user, the tool as it runs, the form
+// it asks the user to fill, or the pages the call is theirs to run; nothing
+// once done
 enum turn_state {
     TURN_PREPARING,
+    TURN_PICKING,
     TURN_STREAMING,
     TURN_PAUSING,
     TURN_GRANTING,
@@ -47,22 +51,29 @@ constexpr const char * ASK_FORM = "form";
 constexpr const char * ASK_RUN  = "run";
 
 // what one round reads of the running configuration, as it stands when the
-// round starts: the endpoint and the model chosen, what the endpoint lists of
-// it when its protocol reads it, the system prompt, the parameters of the
-// model, the tokens that compact its history and the steps a summary keeps,
-// each tool of the server not off, whether the pages serve theirs, and each
-// tool of every MCP server its item does not turn off
+// round starts: the endpoints, the model chosen, the system prompt, the
+// parameters of every model, numbers as numbers, the tokens that compact the
+// history of a model and the steps its summary keeps, each tool of the server
+// not off, whether the pages serve theirs, the MCP servers, and every name a
+// tool of this server or of the pages holds, on or off, so the name of a tool
+// of an MCP server never depends on what the user turns off; then what the
+// round makes of it: the endpoint and the model picked, and each tool of
+// every MCP server its item does not turn off, by its own name or, once a
+// tool before holds it, by its server and its name
 struct turn_round {
-    endpoint              e;
-    std::string           model;
-    std::string           info;
-    std::string           system;
-    api_named             parameters;
-    std::optional<double> trigger;
-    int                   preserve = 0;
-    std::vector<tool>     tools;
-    bool                  pages = false;
-    std::vector<mcp_tool> served;
+    std::vector<endpoint>            endpoints;
+    std::string                      chosen;
+    std::string                      system;
+    std::map<std::string, api_named> parameters;
+    std::map<std::string, double>    triggers;
+    std::map<std::string, int>       preserves;
+    std::vector<tool>                tools;
+    bool                             pages = false;
+    std::vector<remote>              servers;
+    std::set<std::string>            taken;
+    endpoint                         e;
+    std::string                      model;
+    std::vector<mcp_tool>            served;
 };
 
 // the tool a call reaches, as the host runs it: a tool of this server, with
@@ -110,12 +121,15 @@ struct turn {
     size_t                          rounds  = 0;
     // the tokens the last request held once answered, none once unknown
     std::optional<double>           context;
-    // the round: what it read, the request it sends, the reply it reads,
-    // whether that reply is the summary of the history, where the round sits
-    // in the entry, its calls by the index the stream gives them, the tokens
-    // the endpoint counted, whether the output limit cut the summary, and the
-    // seconds of the pause it waits
+    // the round: what it read, the names it prefixed or left out, as logged
+    // once a turn, the model list it asks its endpoint, the request it sends,
+    // the reply it reads, whether that reply is the summary of the history,
+    // where the round sits in the entry, its calls by the index the stream
+    // gives them, the tokens the endpoint counted, whether the output limit
+    // cut the summary, and the seconds of the pause it waits
     turn_round                      set;
+    std::set<std::string>           renamed;
+    models_asked                    models;
     api_request                     request;
     reply_asked                     reply;
     bool                            summary = false;
@@ -162,14 +176,21 @@ std::string turn_answer(turn &                                             t,
 // running the config tool of this server with it
 void turn_command(turn & t, const std::string & id, const std::string & input, double now);
 
-// the round prepared, as TURN_PREPARING awaits it
-void turn_prepared(turn & t, uint64_t n, double now, const turn_round & made);
+// the tools the MCP servers t.set.servers list, as TURN_PREPARING awaits
+// them: those of each server in turn, a server that fails giving the tools
+// it listed last
+void turn_prepared(turn & t, uint64_t n, double now, const std::vector<mcp_tool> & listed);
 
-// the answer of the endpoint to the request t.reply sends, as TURN_STREAMING
-// awaits it: its head, false when its body is not worth reading; each piece
-// of its body, false once read far enough; then its end, unanswered telling
-// why when no head came
-bool turn_head(turn & t, uint64_t n, int status, const std::string & said, const std::string & type);
+// the request the turn awaits the answer of, in TURN_PICKING and in
+// TURN_STREAMING
+const remote_request & turn_sent(const turn & t);
+
+// the answer to the request turn_sent gives, as TURN_PICKING and
+// TURN_STREAMING await it: its head, its status, what that status says and
+// its headers, false when its body is not worth reading; each piece of its
+// body, false once read far enough; then its end, unanswered telling why when
+// no head came
+bool turn_head(turn & t, uint64_t n, int status, const std::string & said, const api_headers & headers);
 bool turn_piece(turn & t, uint64_t n, double now, const char * piece, size_t size);
 void turn_ended(turn & t, uint64_t n, double now, const std::string & unanswered);
 

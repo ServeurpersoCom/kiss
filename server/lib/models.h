@@ -1,0 +1,56 @@
+#pragma once
+// models.h: the models of the endpoints, nothing of it reaching a socket: the
+// endpoints the configuration names, the model list of one as it is asked,
+// whoever hosts it sending the request and handing back what comes of it, and
+// the endpoint and the model chat model names
+
+#include "engine/engine.h"
+#include "lib/protocol.h"
+#include "lib/remote.h"
+#include "lib/reply.h"
+
+#include <string>
+#include <utility>
+#include <vector>
+
+// every endpoint the configuration names, sorted by name
+std::vector<endpoint> models_endpoints(const engine_reader & config);
+
+// the model list of an endpoint as it is asked: the request it sends, a GET
+// of the path of its protocol, and what came of it so far: the status it
+// answered, none before its head, what that status says, the type of its
+// body, and that body
+struct models_asked {
+    endpoint       asked;
+    remote_request sent;
+    int            status = 0;
+    std::string    said;
+    std::string    type;
+    std::string    body;
+};
+
+// the model list an endpoint is asked
+models_asked models_ask(const endpoint & e);
+
+// the head of the answer: its status, what that status says, its headers
+void models_head(models_asked & a, int status, const std::string & said, const api_headers & headers);
+
+// a piece of the body of the answer
+void models_piece(models_asked & a, const char * piece, size_t n);
+
+// the answer ended, unanswered telling why when no head came: the models the
+// endpoint serves, by id, each as its list writes it, JSON; throws why it
+// lists none
+api_named models_end(const models_asked & a, const std::string & unanswered);
+
+// the endpoint and the model chat model names, endpoint/model; empty, the one
+// endpoint, its model left empty for its list to tell; throws why it names
+// none
+std::pair<endpoint, std::string> models_pick(const std::vector<endpoint> & all, const std::string & chosen);
+
+// the one model a list holds, the model of an endpoint chat model does not
+// name; throws when the list holds none, or several
+std::string models_only(const api_named & list);
+
+// what a list says of one model, JSON, empty when it lists no such model
+std::string models_described(const api_named & list, const std::string & model);

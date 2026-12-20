@@ -18,6 +18,11 @@ constexpr const char * JSON_TYPE   = "application/json";
 constexpr const char * TEXT_TYPE   = "text/plain";
 constexpr const char * EVENTS_TYPE = "text/event-stream";
 
+// the header that names the type of a body, and the status of an answer that
+// went
+constexpr const char * TYPE_HEADER = "Content-Type";
+constexpr int          HTTP_OK     = 200;
+
 // between the endpoint and its model in the item of a model: e/m
 constexpr const char * MODEL_SEPARATOR = "/";
 
@@ -98,6 +103,12 @@ struct api_caseless {
 };
 
 using api_headers = std::multimap<std::string, std::string, api_caseless>;
+
+// the value of a header, empty when none of that name is carried
+inline std::string api_header(const api_headers & h, const std::string & name) {
+    const auto it = h.find(name);
+    return it == h.end() ? "" : it->second;
+}
 
 // a protocol: its name, the paths of a reply and of the model list, whether
 // it reads what the list says of a model, the header of the key unless

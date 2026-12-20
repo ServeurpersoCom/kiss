@@ -9,7 +9,7 @@
 // the models of every endpoint at once, by endpoint, each asked in a thread
 // of its own, one that fails holding why
 static std::vector<engine_group> models_items(const engine_reader & config) {
-    const std::vector<endpoint> all = api_endpoints(config);
+    const std::vector<endpoint> all = models_endpoints(config);
     std::vector<engine_group>   out(all.size());
     std::vector<std::thread>    asking;
     for (size_t i = 0; i < all.size(); i++) {

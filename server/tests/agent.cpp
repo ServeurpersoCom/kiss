@@ -939,6 +939,24 @@ int main() {
 #endif
     }
 
+    // a request to a url no client reaches goes nowhere, and tells why
+    {
+        remote_request nowhere;
+        nowhere.method = "GET";
+        nowhere.url    = "http://127.0.0.1:99999/v1";
+        api_stop          going;
+        bool              answered = false;
+        const std::string why      = api_send(
+            nowhere, going,
+            [&](int, const std::string &, const api_headers &) {
+                answered = true;
+                return true;
+            },
+            [](const char *, size_t) { return true; });
+        law(!answered && why == "a bad port, or https on a build without TLS",
+            "a request to a url no client reaches goes nowhere, and tells why");
+    }
+
     // a stop ends at once a request whose body an endpoint stops reading,
     // its client blocked in a send: the endpoint reads the head and a part
     // of the body, then nothing more

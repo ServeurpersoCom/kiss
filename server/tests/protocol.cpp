@@ -270,6 +270,12 @@ int main() {
         const auto        piece = [&](reply_asked & a, const std::string & s) {
             return reply_piece(a, s.data(), s.size(), delta);
         };
+        // the headers of an answer of a type
+        const auto typed = [](const std::string & type) {
+            return api_headers{
+                { TYPE_HEADER, type }
+            };
+        };
         // why a reply ends, none when it does not throw
         const auto thrown = [](reply_asked & a, const std::string & unanswered) {
             try {
@@ -281,44 +287,46 @@ int main() {
         };
 
         reply_asked a = reply_ask(e, ask, {});
-        law(a.headers.count("authorization") == 1 && a.headers.find("Content-Type")->second == JSON_TYPE &&
-                a.body.find("\"model\":\"m\"") != std::string::npos && a.attempt == 1,
-            "a reply asked sends the key of its endpoint and a JSON body");
+        law(a.sent.method == "POST" && a.sent.url == "http://e/v1/chat/completions" &&
+                a.sent.headers.count("authorization") == 1 && api_header(a.sent.headers, TYPE_HEADER) == JSON_TYPE &&
+                a.sent.body.find("\"model\":\"m\"") != std::string::npos && a.attempt == 1,
+            "a reply asked sends the key of its endpoint and a JSON body to the path of its protocol");
 
-        law(reply_head(a, 503, "Service Unavailable", TEXT_TYPE) && piece(a, "busy"), "a status that passes is read");
+        law(reply_head(a, 503, "Service Unavailable", typed(TEXT_TYPE)) && piece(a, "busy"),
+            "a status that passes is read");
         const auto again = reply_end(a, "");
         law(again && again->status == 503 && again->attempt == 1 && again->attempts == 2 && again->pause == 0.5 &&
                 a.attempt == 2 && a.status == 0 && a.refused.empty(),
             "a status that passes asks the endpoint again after its pause");
 
-        law(reply_head(a, 200, "OK", EVENTS_TYPE) && piece(a, hello.substr(0, 9)) && piece(a, hello.substr(9)) &&
+        law(reply_head(a, 200, "OK", typed(EVENTS_TYPE)) && piece(a, hello.substr(0, 9)) && piece(a, hello.substr(9)) &&
                 text == "hi" && !piece(a, done) && !reply_end(a, ""),
             "a stream gives a delta per event, however its pieces come, until its last");
 
         reply_asked spent = reply_ask(e, ask, {});
         bool        asked = true;
         for (int attempt = 1; attempt <= e.retries; attempt++) {
-            reply_head(spent, 429, "Too Many Requests", TEXT_TYPE);
+            reply_head(spent, 429, "Too Many Requests", typed(TEXT_TYPE));
             asked = asked && thrown(spent, "").empty();
         }
-        reply_head(spent, 429, "Too Many Requests", TEXT_TYPE);
+        reply_head(spent, 429, "Too Many Requests", typed(TEXT_TYPE));
         piece(spent, "slow down");
         law(asked && thrown(spent, "") == "http://e/v1 answers 429 slow down",
             "an endpoint is asked again as many times as it takes, then fails with what it said");
 
         reply_asked refused = reply_ask(e, ask, {});
-        reply_head(refused, 401, "Unauthorized", JSON_TYPE);
+        reply_head(refused, 401, "Unauthorized", typed(JSON_TYPE));
         piece(refused, "{\"error\":{\"message\":\"bad key\"}}");
         law(thrown(refused, "") == "http://e/v1 answers 401 bad key -> set endpoints key <name> <key>",
             "a status that does not pass fails at once, with the command that fixes it");
 
         reply_asked cut = reply_ask(e, ask, {});
-        reply_head(cut, 200, "OK", EVENTS_TYPE);
+        reply_head(cut, 200, "OK", typed(EVENTS_TYPE));
         piece(cut, hello);
         law(thrown(cut, "") == "the stream ended before [DONE]", "a stream that ends before its last event fails");
 
         reply_asked web = reply_ask(e, ask, {});
-        law(!reply_head(web, 200, "OK", "text/html; charset=utf-8") &&
+        law(!reply_head(web, 200, "OK", typed("text/html; charset=utf-8")) &&
                 thrown(web, "") == "http://e/v1 answers a web page, not an LLM -> set endpoints url <name> <url>",
             "a web page is not read, and is no LLM");
 
@@ -328,7 +336,7 @@ int main() {
             "an endpoint that does not answer fails with why");
 
         reply_asked broken = reply_ask(e, ask, {});
-        reply_head(broken, 200, "OK", EVENTS_TYPE);
+        reply_head(broken, 200, "OK", typed(EVENTS_TYPE));
         law(!piece(broken, "data: {not json\n\n" + hello) && text == "hihi" &&
                 thrown(broken, "") == "http://e/v1 sent an event that does not read: {not json",
             "an event that does not read ends the reply, no event after it read");

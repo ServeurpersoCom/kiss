@@ -1,9 +1,12 @@
 // turn.cpp: the laws of one turn of the agent, run as the build ends, the
 // turn handed by the law itself what a host would hand it, with no thread, no
-// socket and a clock the law sets: a round prepared sends the request of its
-// model; a call in consent asks the user, an answer that names another
-// question or another kind settling nothing; a call granted is written as
-// sent, then run, one refused never reaches its tool; what comes under a number the turn awaits no more changes
+// socket and a clock the law sets: a round asks its endpoint for its models
+// once, then sends the request of its model; a round chat model names no
+// model for takes the one its endpoint lists, and fails when it lists
+// several; a list that fails ends the turn on why; a call in consent asks the
+// user, an answer that names another question or another kind settling
+// nothing; a call granted is written as sent, then run, one refused never
+// reaches its tool; what comes under a number the turn awaits no more changes
 // nothing; the time a question stands is out of what the turn spent; an
 // endpoint that answers a status that passes is asked again after its pause;
 // a turn stopped while its tool runs keeps the call as stopped, one stopped
@@ -17,7 +20,6 @@
 #include "factory.h"
 #include "laws.h"
 #include "lib/agent.h"
-#include "lib/api.h"
 #include "lib/library.h"
 
 #include <filesystem>
@@ -26,10 +28,10 @@
 
 namespace fs = std::filesystem;
 
-// the head of a stream, and the events of the test: a call of the config
-// tool, a text, the end
-static const char * const STREAM = "text/event-stream";
-static const std::string  CALL =
+// the models the endpoint of the test lists, and the events of its stream: a
+// call of the config tool, a text, the end
+static const std::string LIST = "{\"data\":[{\"id\":\"m\"}]}";
+static const std::string CALL =
     "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"function\":{\"name\":\"config\","
     "\"arguments\":\"{\\\"description\\\":\\\"d\\\",\\\"lines\\\":\\\"show version\\\"}\"}}]}}]}\n\n";
 static const std::string TEXT = "data: {\"choices\":[{\"delta\":{\"content\":\"done\"}}]}\n\n";
@@ -49,19 +51,6 @@ int main() {
     laws_factory();
     engine_start((root / "configs").u8string(), "test");
     library_open((root / "conversations").u8string());
-
-    // one round as a host prepares it: the endpoint, its model, the config
-    // tool
-    turn_round made;
-    made.model = "m";
-    engine_with([&](const engine_reader & config) {
-        made.e = api_endpoints(config)[0];
-        for (const tool & own : tools_list(config)) {
-            if (own.suffix == TOOL_CONFIG) {
-                made.tools.push_back(own);
-            }
-        }
-    });
 
     // a conversation holding one message of the user, and a turn answering it
     std::string id, reply;
@@ -95,26 +84,73 @@ int main() {
     const auto       told = [&] {
         return library_follow(page, 0, {});
     };
-    // a stream handed whole to the turn: its head, its events, its end
-    const auto stream = [&](turn & t, double now, const std::string & events) {
-        const uint64_t n = t.awaited;
-        turn_head(t, n, 200, "OK", STREAM);
-        turn_piece(t, n, now, events.data(), events.size());
+    // an answer handed whole to the turn: its head, its body, its end
+    const auto answered = [&](turn & t, double now, int status, const char * type, const std::string & body) {
+        const uint64_t    n = t.awaited;
+        const api_headers headers{
+            { TYPE_HEADER, type }
+        };
+        turn_head(t, n, status, "", headers);
+        turn_piece(t, n, now, body.data(), body.size());
         turn_ended(t, n, now, "");
     };
+    const auto stream = [&](turn & t, double now, const std::string & events) {
+        answered(t, now, HTTP_OK, EVENTS_TYPE, events);
+    };
+    // a round whose MCP servers listed nothing
+    const auto prepared = [&](turn & t, double now) {
+        turn_prepared(t, t.awaited, now, {});
+    };
+
+    {
+        turn t;
+        open(t, START);
+        prepared(t, START);
+        law(t.state == TURN_PICKING && turn_sent(t).method == "GET" && turn_sent(t).url == "http://e/v1/models",
+            "a round asks its endpoint for its models, whose protocol reads what it says of them");
+        answered(t, START, 401, JSON_TYPE, "{\"error\":{\"message\":\"bad key\"}}");
+        law(t.state == TURN_DONE &&
+                answer().error ==
+                    std::optional<std::string>("http://e/v1 answers 401 bad key -> set endpoints key <name> <key>"),
+            "a list that fails ends the turn on why");
+    }
+
+    {
+        engine_run("no chat model", ENGINE_ADMIN);
+        turn t;
+        open(t, START);
+        prepared(t, START);
+        answered(t, START, HTTP_OK, JSON_TYPE, LIST);
+        law(t.state == TURN_STREAMING && turn_sent(t).method == "POST" &&
+                turn_sent(t).url == "http://e/v1/chat/completions" &&
+                t.reply.sent.body.find("\"model\":\"m\"") != std::string::npos,
+            "a round chat model names no model for takes the one its endpoint lists");
+        turn_stopped(t, START);
+        turn several;
+        open(several, START);
+        prepared(several, START);
+        law(several.state == TURN_PICKING, "the one model of an endpoint is read from its list at every round");
+        answered(several, START, HTTP_OK, JSON_TYPE, "{\"data\":[{\"id\":\"m\"},{\"id\":\"o\"}]}");
+        law(several.state == TURN_DONE &&
+                answer().error ==
+                    std::optional<std::string>("Chat model is not set -> set chat model <endpoint/model>"),
+            "an endpoint that lists several models leaves the round no model, which ends the turn on why");
+        engine_run("set chat model e/m", ENGINE_ADMIN);
+    }
 
     {
         engine_run("set tools use config consent", ENGINE_ADMIN);
         turn t;
-        law(open(t, START).empty() && t.state == TURN_PREPARING, "a turn that starts awaits its round");
+        law(open(t, START).empty() && t.state == TURN_PREPARING && t.set.servers.empty() && t.set.chosen == "e/m",
+            "a turn that starts read the configuration, and awaits the tools of its MCP servers");
         const uint64_t preparing = t.awaited;
-        turn_prepared(t, preparing, START + TICK, made);
+        prepared(t, START + TICK);
         law(t.state == TURN_STREAMING && t.awaited == preparing + 1 &&
-                t.reply.body.find("\"model\":\"m\"") != std::string::npos &&
-                t.reply.body.find("\"name\":\"config\"") != std::string::npos,
-            "a round prepared sends the request of its model, with its tools");
+                t.reply.sent.body.find("\"model\":\"m\"") != std::string::npos &&
+                t.reply.sent.body.find("\"name\":\"config\"") != std::string::npos,
+            "a round whose endpoint listed its models before sends the request of its model, with its tools");
         const uint64_t streaming = t.awaited;
-        turn_prepared(t, preparing, START + TICK, made);
+        turn_prepared(t, preparing, START + TICK, {});
         law(t.state == TURN_STREAMING && t.awaited == streaming,
             "what comes under a number the turn awaits no more changes nothing");
 
@@ -150,7 +186,7 @@ int main() {
             "a tool that answers twice settles its call once");
 
         now += TICK;
-        turn_prepared(t, t.awaited, now, made);
+        prepared(t, now);
         now += TICK;
         stream(t, now, TEXT + DONE);
         const conversation_entry whole = answer();
@@ -166,11 +202,10 @@ int main() {
     {
         turn t;
         open(t, START);
-        turn_prepared(t, t.awaited, START, made);
+        prepared(t, START);
         const uint64_t first = t.awaited;
-        turn_head(t, first, 503, "Service Unavailable", TEXT_TYPE);
-        turn_ended(t, first, START + TICK, "");
-        law(t.state == TURN_PAUSING && t.pause == made.e.pause && t.p.phase == PHASE_RETRYING && t.p.status == 503 &&
+        answered(t, START + TICK, 503, TEXT_TYPE, "");
+        law(t.state == TURN_PAUSING && t.pause == t.set.e.pause && t.p.phase == PHASE_RETRYING && t.p.status == 503 &&
                 t.p.attempt == 1,
             "an endpoint that answers a status that passes is asked again after its pause");
         turn_woken(t, t.awaited, START + 2 * TICK);
@@ -196,7 +231,7 @@ int main() {
         engine_run("set tools use config consent", ENGINE_ADMIN);
         turn t;
         open(t, START);
-        turn_prepared(t, t.awaited, START, made);
+        prepared(t, START);
         stream(t, START + TICK, CALL + DONE);
         turn_answered(t, ASK_CALL, t.question.number, VERDICT_REFUSE, START + 2 * TICK);
         const conversation_call refused = answer().rounds[0].calls[0];
@@ -210,7 +245,7 @@ int main() {
         engine_run("set tools use config consent", ENGINE_ADMIN);
         turn t;
         open(t, START);
-        turn_prepared(t, t.awaited, START, made);
+        prepared(t, START);
         stream(t, START + TICK, CALL + DONE);
         const uint64_t question = t.question.number;
         turn_stopped(t, START + 2 * TICK);

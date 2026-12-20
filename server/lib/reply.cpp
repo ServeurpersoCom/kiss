@@ -9,10 +9,9 @@
 #include <algorithm>
 #include <cstring>
 
-// the statuses a reply reads: answered, a key refused, no such path, and
-// those of an endpoint busy or down for a while: a timeout, too many
-// requests, a server or gateway error, overloaded
-static const int HTTP_OK       = 200;
+// the statuses a reply reads past the one that went: a key refused, no such
+// path, and those of an endpoint busy or down for a while: a timeout, too
+// many requests, a server or gateway error, overloaded
 static const int KEY_REFUSED[] = { 401, 403 };
 static const int HTTP_UNKNOWN  = 404;
 static const int TRANSIENT[]   = { 408, 429, 500, 502, 503, 504, 529 };
@@ -44,6 +43,10 @@ api_headers reply_headers(const endpoint & e) {
     api_headers h = remote_carried(e.server);
     e.speaks->headers(h);
     return h;
+}
+
+std::string reply_url(const endpoint & e, const char * path) {
+    return e.server.url.substr(0, e.server.url.find_last_not_of('/') + 1) + path;
 }
 
 api_error reply_failure(const endpoint &    e,
@@ -98,10 +101,13 @@ bool api_events::feed(const char * piece, size_t n, const std::function<bool(con
 
 reply_asked reply_ask(const endpoint & e, const api_request & r, const words_t & secrets) {
     reply_asked a;
-    a.asked   = e;
-    a.headers = reply_headers(e);
-    a.headers.emplace("Content-Type", JSON_TYPE);
-    seal_json(e.speaks->body(r), secrets, a.body);
+    a.asked        = e;
+    a.sent.method  = "POST";
+    a.sent.url     = reply_url(e, e.speaks->path);
+    a.sent.headers = reply_headers(e);
+    a.sent.headers.emplace(TYPE_HEADER, JSON_TYPE);
+    a.sent.timeout = e.server.timeout;
+    seal_json(e.speaks->body(r), secrets, a.sent.body);
     a.read = e.speaks->reader();
     return a;
 }
@@ -111,10 +117,10 @@ static bool page(const reply_asked & a) {
     return a.status == HTTP_OK && a.type.find("html") != std::string::npos;
 }
 
-bool reply_head(reply_asked & a, int status, const std::string & said, const std::string & type) {
+bool reply_head(reply_asked & a, int status, const std::string & said, const api_headers & headers) {
     a.status = status;
     a.said   = said;
-    a.type   = type;
+    a.type   = api_header(headers, TYPE_HEADER);
     return !page(a);
 }
 

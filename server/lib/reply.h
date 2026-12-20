@@ -37,6 +37,10 @@ api_headers remote_carried(const remote & r);
 // endpoint, with those of its protocol
 api_headers reply_headers(const endpoint & e);
 
+// the url of a path of the protocol of an endpoint: the url of the endpoint,
+// its last slash dropped, then the path
+std::string reply_url(const endpoint & e, const char * path);
+
 // what an endpoint answered wrong: the server's own JSON error message, else
 // its text, else what the status says, with the command that fixes it when
 // the configuration is the cause
@@ -63,8 +67,7 @@ struct api_events {
 // came of it so far
 struct reply_asked {
     endpoint                                                          asked;
-    api_headers                                                       headers;
-    std::string                                                       body;
+    remote_request                                                    sent;
     std::function<std::optional<api_delta>(const std::string & data)> read;
     int                                                               attempt = 1;
     // the status the attempt answered, none before its head, what that status
@@ -85,8 +88,8 @@ struct reply_asked {
 reply_asked reply_ask(const endpoint & e, const api_request & r, const words_t & secrets);
 
 // the head of the answer to the attempt: its status, what that status says,
-// the type of its body; false when the body is not worth reading, a web page
-bool reply_head(reply_asked & a, int status, const std::string & said, const std::string & type);
+// its headers; false when the body is not worth reading, a web page
+bool reply_head(reply_asked & a, int status, const std::string & said, const api_headers & headers);
 
 // a piece of the body of the answer, each event it ends a delta as it comes;
 // false once the reply is read far enough, its last event come or the

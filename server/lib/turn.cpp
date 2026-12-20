@@ -6,6 +6,7 @@
 
 #include "engine/keychain.h"
 #include "engine/parse.h"
+#include "engine/schema.h"
 #include "engine/seal.h"
 #include "lib/agent.h"
 #include "lib/compaction.h"
@@ -27,6 +28,15 @@ static std::atomic<size_t> g_pages{ 0 };
 // the text the user typed in a form of an MCP server, sealed out of every
 // outcome as the keychain seals its secrets
 static words_t g_typed;
+
+// the models each endpoint listed, by the url of its list and the key that
+// asks it, kept for the life of the server
+static std::map<std::string, api_named> g_lists;
+
+// the models the endpoint of the round listed, none when it listed none yet
+static api_named & kept(const turn & t) {
+    return g_lists[t.models.sent.url + " " + t.set.e.server.value];
+}
 
 size_t turn_attached(int more) {
     return g_pages += more;
@@ -255,6 +265,48 @@ template <typename F> static void step(turn & t, double now, F && made) {
     }
 }
 
+// what the round reads of the running configuration, as it stands now; a
+// server the configuration no longer names is forgotten
+static void read(turn & t) {
+    turn_round & set = t.set;
+    set              = {};
+    set.taken        = { AGENT_CLIENT_TOOL };
+    words_t named;
+    engine_with([&](const engine_reader & config) {
+        set.endpoints = models_endpoints(config);
+        set.chosen    = config.get("chat model").value_or("");
+        set.system    = config.get("chat system-prompt").value_or("");
+        for (const std::string & name : config.names("mcp")) {
+            set.servers.push_back(remote_of(config, "mcp", name, BEARER));
+            named.push_back(name);
+        }
+        const engine_module * m = find_module("models");
+        for (const std::string & item : config.names("models")) {
+            for (const engine_key & k : m->keys) {
+                const auto v = config.get("models " + k.name, item);
+                if (!v) {
+                    continue;
+                }
+                if (k.name == COMPACTION_TRIGGER) {
+                    set.triggers[item] = std::stod(*v);
+                } else if (k.name == COMPACTION_PRESERVE) {
+                    set.preserves[item] = std::stoi(*v);
+                } else {
+                    set.parameters[item].emplace_back(k.name, k.kind == ENGINE_NUMBER ? *v : json_quote(*v));
+                }
+            }
+        }
+        for (tool & own : tools_list(config)) {
+            set.taken.insert(own.suffix);
+            if (config.get("tools use", own.suffix).value_or(USE_OFF) != USE_OFF) {
+                set.tools.push_back(std::move(own));
+            }
+        }
+        set.pages = turn_attached() > 0 && config.get("tools use", AGENT_CLIENT_TOOL).value_or(USE_OFF) != USE_OFF;
+    });
+    mcp_forget(named);
+}
+
 // the next round, rounds streamed until a round calls nothing
 static void next_round(turn & t, double now, bool more) {
     if (!more) {
@@ -268,6 +320,7 @@ static void next_round(turn & t, double now, bool more) {
     t.p.round = (int) t.round + 1;
     pulse_mark(t.p, PHASE_PREPARING, "", now);
     beat(t);
+    read(t);
     await(t, TURN_PREPARING);
 }
 
@@ -320,46 +373,121 @@ static void summarize(turn & t, double now, const compaction_fold & fold) {
     await(t, TURN_STREAMING);
 }
 
-void turn_prepared(turn & t, uint64_t n, double now, const turn_round & made) {
+// the tools the MCP servers listed, each named as the model sees it, those
+// its item does not turn off served; a name prefixed and a tool left out log
+// once a turn, a tool left out as an error
+static void name(turn & t, std::vector<mcp_tool> listed) {
+    engine_with([&](const engine_reader & config) {
+        for (mcp_tool & served : listed) {
+            served.served          = mcp_unique(t.set.taken, served.server, served.name);
+            served.item            = mcp_item(served.server, served.name);
+            const std::string told = "MCP server " + served.server + ": tool " + served.name +
+                                     (served.served.empty() ? " left out, " + mcp_prefixed(served.server, served.name) +
+                                                                  " is taken or no tool name" :
+                                                              " served as " + served.served);
+            if (served.served != served.name && t.renamed.insert(told).second) {
+                if (served.served.empty()) {
+                    log_error("Agent", "%s", told.c_str());
+                } else {
+                    log_info("Agent", "%s", told.c_str());
+                }
+            }
+            if (!served.served.empty() && config.get("tools use", served.item).value_or(USE_OFF) != USE_OFF) {
+                t.set.served.push_back(served);
+            }
+        }
+    });
+}
+
+// the request of the round, from what it read and picked, what its endpoint
+// lists of the model in it when its protocol reads it; the history first
+// compacted when the last request held as many tokens as the trigger of the
+// model, or when asked; a turn that compacts fails when no step lies past
+// the preserved ones
+static void compose(turn & t, double now) {
+    const turn_round & set  = t.set;
+    const std::string  item = set.e.server.name + MODEL_SEPARATOR + set.model;
+    t.request               = {};
+    t.request.model         = set.model;
+    t.request.system        = set.system;
+    if (set.e.speaks->described) {
+        t.request.info = models_described(kept(t), set.model);
+    }
+    const auto parameters = set.parameters.find(item);
+    if (parameters != set.parameters.end()) {
+        t.request.parameters = parameters->second;
+    }
+    for (const tool & own : set.tools) {
+        t.request.tools.push_back({ own.suffix, own.description, own.input });
+    }
+    if (set.pages) {
+        const tool page = turn_page_tool();
+        t.request.tools.push_back({ page.suffix, page.description, page.input });
+    }
+    for (const mcp_tool & served : set.served) {
+        t.request.tools.push_back({ served.served, served.description, served.input });
+    }
+    const auto trigger  = set.triggers.find(item);
+    const auto preserve = set.preserves.find(item);
+    if (t.asked || (trigger != set.triggers.end() && t.context && *t.context >= trigger->second)) {
+        const auto fold = compaction_folding(history(t), preserve == set.preserves.end() ? 0 : preserve->second);
+        if (t.compact && !fold) {
+            throw api_error("Nothing to compact");
+        }
+        if (fold) {
+            summarize(t, now, *fold);
+            return;
+        }
+    }
+    stream(t, now);
+}
+
+// the endpoint and the model of the round picked; the endpoint lists its
+// models first when the round reads them: its one model while chat model
+// names none, and what it says of the model when its protocol reads it,
+// unless it listed some before
+static void pick(turn & t, double now) {
+    const auto named = models_pick(t.set.endpoints, t.set.chosen);
+    t.set.e          = named.first;
+    t.set.model      = named.second;
+    t.models         = models_ask(t.set.e);
+    if (t.set.model.empty() || (t.set.e.speaks->described && kept(t).empty())) {
+        await(t, TURN_PICKING);
+        return;
+    }
+    compose(t, now);
+}
+
+// the models the endpoint lists came, kept from then on: the one it lists is
+// the model of a round chat model names none for
+static void picked(turn & t, double now, const std::string & unanswered) {
+    kept(t) = models_end(t.models, unanswered);
+    if (t.set.model.empty()) {
+        t.set.model = models_only(kept(t));
+    }
+    compose(t, now);
+}
+
+void turn_prepared(turn & t, uint64_t n, double now, const std::vector<mcp_tool> & listed) {
     if (!awaits(t, n, TURN_PREPARING)) {
         return;
     }
     step(t, now, [&] {
-        t.set                = made;
-        t.request            = {};
-        t.request.model      = made.model;
-        t.request.system     = made.system;
-        t.request.info       = made.info;
-        t.request.parameters = made.parameters;
-        for (const tool & own : made.tools) {
-            t.request.tools.push_back({ own.suffix, own.description, own.input });
-        }
-        if (made.pages) {
-            const tool page = turn_page_tool();
-            t.request.tools.push_back({ page.suffix, page.description, page.input });
-        }
-        for (const mcp_tool & served : made.served) {
-            t.request.tools.push_back({ served.served, served.description, served.input });
-        }
-        // the history first compacted when the last request held as many
-        // tokens as the trigger of the model, or when asked; a turn that
-        // compacts fails when no step lies past the preserved ones
-        if (t.asked || (made.trigger && t.context && *t.context >= *made.trigger)) {
-            const auto fold = compaction_folding(history(t), made.preserve);
-            if (t.compact && !fold) {
-                throw api_error("Nothing to compact");
-            }
-            if (fold) {
-                summarize(t, now, *fold);
-                return;
-            }
-        }
-        stream(t, now);
+        name(t, listed);
+        pick(t, now);
     });
 }
 
-bool turn_head(turn & t, uint64_t n, int status, const std::string & said, const std::string & type) {
-    return awaits(t, n, TURN_STREAMING) && reply_head(t.reply, status, said, type);
+const remote_request & turn_sent(const turn & t) {
+    return t.state == TURN_PICKING ? t.models.sent : t.reply.sent;
+}
+
+bool turn_head(turn & t, uint64_t n, int status, const std::string & said, const api_headers & headers) {
+    if (awaits(t, n, TURN_PICKING)) {
+        models_head(t.models, status, said, headers);
+        return true;
+    }
+    return awaits(t, n, TURN_STREAMING) && reply_head(t.reply, status, said, headers);
 }
 
 // a delta of the summary, written into its round
@@ -437,6 +565,10 @@ static void streamed(turn & t, double now, const api_delta & d) {
 }
 
 bool turn_piece(turn & t, uint64_t n, double now, const char * piece, size_t size) {
+    if (awaits(t, n, TURN_PICKING)) {
+        models_piece(t.models, piece, size);
+        return true;
+    }
     return awaits(t, n, TURN_STREAMING) && reply_piece(t.reply, piece, size, [&](const api_delta & d) {
                if (t.summary) {
                    summarized(t, now, d);
@@ -447,6 +579,10 @@ bool turn_piece(turn & t, uint64_t n, double now, const char * piece, size_t siz
 }
 
 void turn_ended(turn & t, uint64_t n, double now, const std::string & unanswered) {
+    if (awaits(t, n, TURN_PICKING)) {
+        step(t, now, [&] { picked(t, now, unanswered); });
+        return;
+    }
     if (!awaits(t, n, TURN_STREAMING)) {
         return;
     }

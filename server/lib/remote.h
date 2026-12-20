@@ -4,6 +4,7 @@
 // and the rules every such module holds
 
 #include "engine/engine.h"
+#include "lib/protocol.h"
 
 #include <string>
 
@@ -17,6 +18,19 @@ struct remote {
     std::string value;
     // Name: value pairs split by ;
     std::string headers;
+    double      timeout = 0;
+};
+
+// a request to a remote server as whoever hosts KiSS sends it, the one thing
+// a host does on a network: its method, its whole url, its headers, its body,
+// and the seconds the server is given to answer; the host hands back the head
+// of the answer, its status, what that status says and its headers, then the
+// pieces of its body, then how it ended, telling why when no head came
+struct remote_request {
+    std::string method;
+    std::string url;
+    api_headers headers;
+    std::string body;
     double      timeout = 0;
 };
 

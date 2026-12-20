@@ -1,35 +1,13 @@
-// api.cpp: the client of every endpoint: the model list, and the request of
-// a reply sent in the protocol the endpoint speaks
+// api.cpp: the client of every remote server: the stop of a request, the
+// request sent, and the model list of an endpoint waited for
 
 #include "lib/api.h"
-
-#include "engine/text.h"
-#include "lib/http.h"
-#include "lib/json.h"
 
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
-#include <cstring>
-#include <map>
 #include <mutex>
 #include <set>
-
-// the command that fixes a chat model that names no endpoint
-static const char * const MODEL_FIX = "set chat model <endpoint/model>";
-
-std::vector<endpoint> api_endpoints(const engine_reader & config) {
-    std::vector<endpoint> out;
-    for (const std::string & name : config.names("endpoints")) {
-        endpoint e;
-        e.speaks  = api_protocol(config.get("endpoints protocol", name).value_or(""));
-        e.server  = remote_of(config, "endpoints", name, e.speaks->key);
-        e.retries = std::stoi(*config.get("endpoints max-retries", name));
-        e.pause   = std::stod(*config.get("endpoints retry-pause", name));
-        out.push_back(e);
-    }
-    return out;
-}
 
 static std::condition_variable g_woken;
 
@@ -85,19 +63,31 @@ void api_stop::stop() {
     }
 }
 
-std::shared_ptr<httplib::Client> api_client(const remote & r, api_stop & stop, std::string & path) {
+// why no client reaches a url
+static const char * const UNREACHED = "a bad port, or https on a build without TLS";
+
+// a client of a url, the seconds it gives its server, which the stop stops
+// and which lives no longer than the stop, path the path of the url; none
+// once the stop is set, or when no client reaches the url, why telling which
+static std::shared_ptr<httplib::Client> made(const std::string & url,
+                                             double              timeout,
+                                             api_stop &          stop,
+                                             std::string &       path,
+                                             std::string &       why) {
     if (stop.stopped) {
-        throw api_error(TURN_STOPPED);
+        why = TURN_STOPPED;
+        return nullptr;
     }
     std::string host;
-    remote_split(r.url, host, path);
+    remote_split(url, host, path);
     const auto client = std::make_shared<httplib::Client>(host);
     if (!client->is_valid()) {
-        throw api_error(r.url + " cannot be reached: a bad port, or https on a build without TLS", ENDPOINT_URL_FIX);
+        why = UNREACHED;
+        return nullptr;
     }
-    const std::chrono::duration<double> timeout(r.timeout);
-    client->set_connection_timeout(timeout);
-    client->set_read_timeout(timeout);
+    const std::chrono::duration<double> waited(timeout);
+    client->set_connection_timeout(waited);
+    client->set_read_timeout(waited);
     // httplib forgets a stop that comes before its request goes out, so the
     // client stops itself once the request makes its socket, when the stop
     // came by then
@@ -116,6 +106,18 @@ std::shared_ptr<httplib::Client> api_client(const remote & r, api_stop & stop, s
     return client;
 }
 
+std::shared_ptr<httplib::Client> api_client(const remote & r, api_stop & stop, std::string & path) {
+    std::string why;
+    const auto  client = made(r.url, r.timeout, stop, path, why);
+    if (!client && why == TURN_STOPPED) {
+        throw api_error(why);
+    }
+    if (!client) {
+        throw api_error(r.url + " cannot be reached: " + why, ENDPOINT_URL_FIX);
+    }
+    return client;
+}
+
 // the headers of a request as httplib takes them
 static httplib::Headers taken(const api_headers & h) {
     return httplib::Headers(h.begin(), h.end());
@@ -125,122 +127,50 @@ httplib::Headers remote_headers(const remote & r) {
     return taken(remote_carried(r));
 }
 
-// the path of a request: the url of the endpoint, its last slash dropped,
-// then the path of the protocol
-static std::string joined(const std::string & base, const char * path) {
-    return base.substr(0, base.find_last_not_of('/') + 1) + path;
-}
-
-// the models an endpoint serves, by id, each as its list writes it, JSON
-static api_named api_list(const endpoint & e, api_stop & stop) {
-    std::string      base;
-    const auto       client = api_client(e.server, stop, base);
-    httplib::Request req;
-    req.method                = "GET";
-    req.path                  = joined(base, e.speaks->models);
-    req.headers               = taken(reply_headers(e));
-    const httplib::Result res = client->send(req);
-    if (stop.stopped) {
-        throw api_error(TURN_STOPPED);
-    }
-    if (!res) {
-        throw api_error(e.server.url + " does not answer", ENDPOINT_URL_FIX);
-    }
-    const std::string type = res->get_header_value("Content-Type");
-    if (res->status != httplib::StatusCode::OK_200) {
-        throw reply_failure(e, res->status, httplib::status_message(res->status), type, res->body);
-    }
-    if (type.find("json") == std::string::npos) {
-        throw api_error(e.server.url + " answers a web page, not an LLM", ENDPOINT_URL_FIX);
-    }
-    api_named      out;
-    const json_doc doc = json_read(res->body);
-    size_t         i, n;
-    yyjson_val *   m;
-    yyjson_arr_foreach(yyjson_obj_get(yyjson_doc_get_root(doc.get()), "data"), i, n, m) {
-        yyjson_val * id = yyjson_obj_get(m, "id");
-        if (yyjson_is_str(id)) {
-            const std::string json = json_write(m);
-            out.emplace_back(yyjson_get_str(id), json);
-        }
-    }
-    return out;
-}
-
-std::vector<std::string> api_models(const endpoint & e, api_stop & stop) {
-    std::vector<std::string> out;
-    for (const auto & m : api_list(e, stop)) {
-        out.push_back(m.first);
-    }
-    return out;
-}
-
-std::string api_describe(const endpoint & e, const std::string & model, api_stop & stop) {
-    static std::mutex                       m;
-    static std::map<std::string, api_named> lists;
-    const std::string                       id = joined(e.server.url, e.speaks->models) + " " + e.server.value;
-    api_named                               all;
-    {
-        std::lock_guard<std::mutex> lock(m);
-        const auto                  it = lists.find(id);
-        if (it != lists.end()) {
-            all = it->second;
-        }
-    }
-    if (all.empty()) {
-        all = api_list(e, stop);
-        std::lock_guard<std::mutex> lock(m);
-        lists[id] = all;
-    }
-    for (const auto & listed : all) {
-        if (listed.first == model) {
-            return listed.second;
-        }
-    }
-    return "";
-}
-
-std::pair<endpoint, std::string> api_pick(const std::vector<endpoint> & all,
-                                          const std::string &           chosen,
-                                          api_stop &                    stop) {
-    if (all.empty()) {
-        throw api_error("no endpoint yet", ENDPOINT_URL_FIX);
-    }
-    if (chosen.empty()) {
-        const auto models = all.size() == 1 ? api_list(all[0], stop) : api_named{};
-        if (models.size() != 1) {
-            throw api_error("chat model is not set", MODEL_FIX);
-        }
-        return { all[0], models[0].first };
-    }
-    const size_t cut = chosen.find(MODEL_SEPARATOR);
-    for (const endpoint & e : all) {
-        if (cut != std::string::npos && chosen.substr(0, cut) == e.server.name) {
-            return { e, chosen.substr(cut + std::strlen(MODEL_SEPARATOR)) };
-        }
-    }
-    throw api_error("chat model " + chosen + " names no endpoint", MODEL_FIX);
-}
-
-std::string api_post(const reply_asked &                                                        asked,
+std::string api_send(const remote_request &                                                     sent,
                      api_stop &                                                                 stop,
-                     const std::function<bool(int, const std::string &, const std::string &)> & head,
+                     const std::function<bool(int, const std::string &, const api_headers &)> & head,
                      const std::function<bool(const char *, size_t)> &                          piece) {
-    const endpoint & e = asked.asked;
-    std::string      base;
-    const auto       client = api_client(e.server, stop, base);
+    std::string path, why;
+    const auto  client = made(sent.url, sent.timeout, stop, path, why);
+    if (!client) {
+        return why;
+    }
     httplib::Request req;
-    req.method           = "POST";
-    req.path             = joined(base, e.speaks->path);
-    req.headers          = taken(asked.headers);
-    req.body             = asked.body;
+    req.method           = sent.method;
+    req.path             = path;
+    req.headers          = taken(sent.headers);
+    req.body             = sent.body;
     req.response_handler = [&](const httplib::Response & res) {
-        return head(res.status, httplib::status_message(res.status), res.get_header_value("Content-Type"));
+        return head(res.status, httplib::status_message(res.status),
+                    api_headers(res.headers.begin(), res.headers.end()));
     };
     req.content_receiver = [&](const char * data, size_t n, size_t, size_t) {
         return piece(data, n);
     };
     return httplib::to_string(client->send(req).error());
+}
+
+std::vector<std::string> api_models(const endpoint & e, api_stop & stop) {
+    models_asked      asked      = models_ask(e);
+    const std::string unanswered = api_send(
+        asked.sent, stop,
+        [&](int status, const std::string & said, const api_headers & headers) {
+            models_head(asked, status, said, headers);
+            return true;
+        },
+        [&](const char * piece, size_t n) {
+            models_piece(asked, piece, n);
+            return true;
+        });
+    if (stop.stopped) {
+        throw api_error(TURN_STOPPED);
+    }
+    std::vector<std::string> out;
+    for (const auto & m : models_end(asked, unanswered)) {
+        out.push_back(m.first);
+    }
+    return out;
 }
 
 void api_pause(api_stop & stop, double seconds) {

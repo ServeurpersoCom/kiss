@@ -1,0 +1,104 @@
+// models.cpp: the models of the endpoints: the endpoints the configuration
+// names, the model list of one as it is asked and read, and the endpoint and
+// the model chat model names
+
+#include "lib/models.h"
+
+#include "lib/json.h"
+
+#include <cstring>
+
+// the command that fixes a chat model that names no endpoint
+static const char * const MODEL_FIX = "set chat model <endpoint/model>";
+
+std::vector<endpoint> models_endpoints(const engine_reader & config) {
+    std::vector<endpoint> out;
+    for (const std::string & name : config.names("endpoints")) {
+        endpoint e;
+        e.speaks  = api_protocol(config.get("endpoints protocol", name).value_or(""));
+        e.server  = remote_of(config, "endpoints", name, e.speaks->key);
+        e.retries = std::stoi(*config.get("endpoints max-retries", name));
+        e.pause   = std::stod(*config.get("endpoints retry-pause", name));
+        out.push_back(e);
+    }
+    return out;
+}
+
+models_asked models_ask(const endpoint & e) {
+    models_asked a;
+    a.asked        = e;
+    a.sent.method  = "GET";
+    a.sent.url     = reply_url(e, e.speaks->models);
+    a.sent.headers = reply_headers(e);
+    a.sent.timeout = e.server.timeout;
+    return a;
+}
+
+void models_head(models_asked & a, int status, const std::string & said, const api_headers & headers) {
+    a.status = status;
+    a.said   = said;
+    a.type   = api_header(headers, TYPE_HEADER);
+}
+
+void models_piece(models_asked & a, const char * piece, size_t n) {
+    a.body.append(piece, n);
+}
+
+api_named models_end(const models_asked & a, const std::string & unanswered) {
+    const endpoint & e = a.asked;
+    if (a.status == 0) {
+        throw api_error(e.server.url + " does not answer: " + unanswered, ENDPOINT_URL_FIX);
+    }
+    if (a.status != HTTP_OK) {
+        throw reply_failure(e, a.status, a.said, a.type, a.body);
+    }
+    if (a.type.find("json") == std::string::npos) {
+        throw api_error(e.server.url + " answers a web page, not an LLM", ENDPOINT_URL_FIX);
+    }
+    api_named      out;
+    const json_doc doc = json_read(a.body);
+    size_t         i, n;
+    yyjson_val *   m;
+    yyjson_arr_foreach(yyjson_obj_get(yyjson_doc_get_root(doc.get()), "data"), i, n, m) {
+        yyjson_val * id = yyjson_obj_get(m, "id");
+        if (yyjson_is_str(id)) {
+            out.emplace_back(yyjson_get_str(id), json_write(m));
+        }
+    }
+    return out;
+}
+
+std::pair<endpoint, std::string> models_pick(const std::vector<endpoint> & all, const std::string & chosen) {
+    if (all.empty()) {
+        throw api_error("no endpoint yet", ENDPOINT_URL_FIX);
+    }
+    if (chosen.empty()) {
+        if (all.size() != 1) {
+            throw api_error("chat model is not set", MODEL_FIX);
+        }
+        return { all[0], "" };
+    }
+    const size_t cut = chosen.find(MODEL_SEPARATOR);
+    for (const endpoint & e : all) {
+        if (cut != std::string::npos && chosen.substr(0, cut) == e.server.name) {
+            return { e, chosen.substr(cut + std::strlen(MODEL_SEPARATOR)) };
+        }
+    }
+    throw api_error("chat model " + chosen + " names no endpoint", MODEL_FIX);
+}
+
+std::string models_only(const api_named & list) {
+    if (list.size() != 1) {
+        throw api_error("chat model is not set", MODEL_FIX);
+    }
+    return list[0].first;
+}
+
+std::string models_described(const api_named & list, const std::string & model) {
+    for (const auto & listed : list) {
+        if (listed.first == model) {
+            return listed.second;
+        }
+    }
+    return "";
+}

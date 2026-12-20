@@ -1,15 +1,12 @@
 // agent.cpp: the agent of the server, the host of the turn of each
-// conversation: one thread per turn does the one thing the turn awaits, a
-// round prepared, a request sent, a pause, a tool run, the wait for the user,
-// and hands back what came of it; what a page sends reaches the turn the same
-// way
+// conversation: one thread per turn does the one thing the turn awaits, the
+// tools of the MCP servers listed, a request sent, a pause, a tool run, the
+// wait for the user, and hands back what came of it; what a page sends
+// reaches the turn the same way
 
 #include "lib/agent.h"
 
-#include "engine/keychain.h"
-#include "engine/schema.h"
 #include "lib/api.h"
-#include "lib/compaction.h"
 #include "lib/json.h"
 #include "lib/log.h"
 #include "lib/mcp.h"
@@ -24,19 +21,12 @@
 #include <mutex>
 #include <set>
 
-// what a turn met: the servers that failed, as they were named, and the
-// names prefixed or left out, as logged
-struct met_t {
-    std::set<std::string> down;
-    std::set<std::string> renamed;
-};
-
 // a turn as it runs: the turn itself, what stops the work done for it, and
-// what its rounds met
+// the MCP servers that failed in it, as they were named
 struct running_t {
-    turn     t;
-    api_stop stop;
-    met_t    met;
+    turn                  t;
+    api_stop              stop;
+    std::set<std::string> down;
 };
 
 // the turn of each conversation
@@ -48,153 +38,42 @@ static std::map<std::string, std::shared_ptr<running_t>> g_turns;
 static std::mutex              g_core;
 static std::condition_variable g_moved;
 
-// what one round reads of the running configuration, as it stands when the
-// round starts: the endpoints, the model chosen, the system prompt, the
-// parameters of every model, numbers as numbers, the tokens that compact the
-// history of a model and the steps its summary keeps, each tool of the server
-// not off by its own name, then each tool of every MCP server its item does
-// not turn off, by its own name or, once a tool before holds it, by its server
-// and its name; a server that fails serves the tools it listed last, each call
-// answering its error, and is not asked again in the turn, the turn holding it
-// as it was named, so a new url, key or header tries it again, and a server no
-// longer named is forgotten; a failure, a name prefixed and a tool left out log
-// once a turn, a tool left out as an error
-struct setup_t {
-    std::vector<endpoint>            endpoints;
-    std::string                      chosen;
-    std::string                      system;
-    std::map<std::string, api_named> parameters;
-    std::map<std::string, double>    triggers;
-    std::map<std::string, int>       preserves;
-    std::vector<tool>                tools;
-    bool                             pages = false;
-    std::vector<mcp_tool>            served;
-};
-
 // a server as it is named: its name, url, headers and key
 static std::string signature(const remote & r) {
     return r.name + "\n" + r.url + "\n" + r.headers + "\n" + r.value;
 }
 
-static setup_t setup(api_stop & stop, met_t & met) {
-    setup_t               s;
-    std::vector<remote>   servers;
-    // every name of a tool of this server and of the pages, on or off, so the
-    // name of a tool of an MCP server never depends on what the user turns off
-    std::set<std::string> taken = { AGENT_CLIENT_TOOL };
-    engine_with([&](const engine_reader & config) {
-        s.endpoints = api_endpoints(config);
-        s.chosen    = config.get("chat model").value_or("");
-        s.system    = config.get("chat system-prompt").value_or("");
-        for (const std::string & name : config.names("mcp")) {
-            servers.push_back(remote_of(config, "mcp", name, BEARER));
-        }
-        const engine_module * m = find_module("models");
-        for (const std::string & item : config.names("models")) {
-            for (const engine_key & k : m->keys) {
-                const auto v = config.get("models " + k.name, item);
-                if (!v) {
-                    continue;
-                }
-                if (k.name == COMPACTION_TRIGGER) {
-                    s.triggers[item] = std::stod(*v);
-                } else if (k.name == COMPACTION_PRESERVE) {
-                    s.preserves[item] = std::stoi(*v);
-                } else {
-                    s.parameters[item].emplace_back(k.name, k.kind == ENGINE_NUMBER ? *v : json_quote(*v));
-                }
-            }
-        }
-        for (tool & t : tools_list(config)) {
-            taken.insert(t.suffix);
-            if (config.get("tools use", t.suffix).value_or(USE_OFF) != USE_OFF) {
-                s.tools.push_back(std::move(t));
-            }
-        }
-        s.pages = turn_attached() > 0 && config.get("tools use", AGENT_CLIENT_TOOL).value_or(USE_OFF) != USE_OFF;
-    });
-    words_t named;
-    for (const remote & r : servers) {
-        named.push_back(r.name);
-    }
-    mcp_forget(named);
+// the tools the MCP servers of a round list, those of each server in turn; a
+// server that fails serves the tools it listed last, each call answering its
+// error, and is not asked again in the turn, the turn holding it as it was
+// named, so a new url, key or header tries it again; a failure logs once a
+// turn
+static std::vector<mcp_tool> list(running_t & r, const std::vector<remote> & servers) {
     std::vector<mcp_tool> listed;
-    for (const remote & r : servers) {
+    for (const remote & server : servers) {
         std::vector<mcp_tool> tools;
-        if (met.down.count(signature(r))) {
-            tools = mcp_kept(r);
+        if (r.down.count(signature(server))) {
+            tools = mcp_kept(server);
         } else {
             try {
-                tools = mcp_tools(r, stop);
+                tools = mcp_tools(server, r.stop);
             } catch (const std::exception & e) {
-                if (stop.stopped) {
+                if (r.stop.stopped) {
                     throw;
                 }
-                met.down.insert(signature(r));
-                tools = mcp_kept(r);
+                r.down.insert(signature(server));
+                tools = mcp_kept(server);
                 if (tools.empty()) {
-                    log_error("Agent", "MCP server %s serves no tool: %s", r.name.c_str(), e.what());
+                    log_error("Agent", "MCP server %s serves no tool: %s", server.name.c_str(), e.what());
                 } else {
-                    log_error("Agent", "MCP server %s serves the %zu tools it listed last: %s", r.name.c_str(),
+                    log_error("Agent", "MCP server %s serves the %zu tools it listed last: %s", server.name.c_str(),
                               tools.size(), e.what());
                 }
             }
         }
         listed.insert(listed.end(), tools.begin(), tools.end());
     }
-    engine_with([&](const engine_reader & config) {
-        for (mcp_tool & t : listed) {
-            t.served = mcp_unique(taken, t.server, t.name);
-            t.item   = mcp_item(t.server, t.name);
-            const std::string told =
-                "MCP server " + t.server + ": tool " + t.name +
-                (t.served.empty() ? " left out, " + mcp_prefixed(t.server, t.name) + " is taken or no tool name" :
-                                    " served as " + t.served);
-            if (t.served != t.name && met.renamed.insert(told).second) {
-                if (t.served.empty()) {
-                    log_error("Agent", "%s", told.c_str());
-                } else {
-                    log_info("Agent", "%s", told.c_str());
-                }
-            }
-            if (!t.served.empty() && config.get("tools use", t.item).value_or(USE_OFF) != USE_OFF) {
-                s.served.push_back(t);
-            }
-        }
-    });
-    return s;
-}
-
-// one round as the turn reads it, the endpoint and the model picked, what the
-// endpoint lists of the model when its protocol reads it; throws what keeps
-// the round from being prepared
-static turn_round prepare(running_t & r) {
-    const setup_t     s    = setup(r.stop, r.met);
-    const auto        pick = api_pick(s.endpoints, s.chosen, r.stop);
-    const std::string item = pick.first.server.name + MODEL_SEPARATOR + pick.second;
-    turn_round        made;
-    made.e                = pick.first;
-    made.model            = pick.second;
-    made.system           = s.system;
-    made.tools            = s.tools;
-    made.pages            = s.pages;
-    made.served           = s.served;
-    const auto parameters = s.parameters.find(item);
-    if (parameters != s.parameters.end()) {
-        made.parameters = parameters->second;
-    }
-    const auto trigger = s.triggers.find(item);
-    if (trigger != s.triggers.end()) {
-        made.trigger = trigger->second;
-    }
-    const auto preserve = s.preserves.find(item);
-    if (preserve != s.preserves.end()) {
-        made.preserve = preserve->second;
-    }
-    if (made.e.speaks->described) {
-        made.info = api_describe(made.e, made.model, r.stop);
-    }
-    return made;
+    return listed;
 }
 
 // what the host did for the turn is over: a turn stopped meanwhile takes the
@@ -217,40 +96,41 @@ static void fail(running_t & r, uint64_t n, const std::exception & e) {
     hand(r, [&](double now) { turn_failed(r.t, n, now, why); });
 }
 
-// the round the turn awaits, prepared
+// the tools of the MCP servers the turn awaits, listed
 static void preparing(running_t & r, uint64_t n) {
+    std::vector<remote> servers;
+    {
+        std::lock_guard<std::mutex> lock(g_core);
+        servers = r.t.set.servers;
+    }
     try {
-        const turn_round made = prepare(r);
-        hand(r, [&](double now) { turn_prepared(r.t, n, now, made); });
+        const std::vector<mcp_tool> listed = list(r, servers);
+        hand(r, [&](double now) { turn_prepared(r.t, n, now, listed); });
     } catch (const std::exception & e) {
         fail(r, n, e);
     }
 }
 
-// the request of the reply the turn awaits, sent, its answer handed as it
+// the request the turn awaits the answer of, sent, its answer handed as it
 // comes
 static void sending(running_t & r, uint64_t n) {
-    turn &      t = r.t;
-    reply_asked asked;
+    turn &         t = r.t;
+    remote_request sent;
     {
         std::lock_guard<std::mutex> lock(g_core);
-        asked = t.reply;
+        sent = turn_sent(t);
     }
-    try {
-        const std::string unanswered = api_post(
-            asked, r.stop,
-            [&](int status, const std::string & said, const std::string & type) {
-                std::lock_guard<std::mutex> lock(g_core);
-                return turn_head(t, n, status, said, type);
-            },
-            [&](const char * piece, size_t size) {
-                std::lock_guard<std::mutex> lock(g_core);
-                return turn_piece(t, n, pulse_now(), piece, size);
-            });
-        hand(r, [&](double now) { turn_ended(t, n, now, unanswered); });
-    } catch (const std::exception & e) {
-        fail(r, n, e);
-    }
+    const std::string unanswered = api_send(
+        sent, r.stop,
+        [&](int status, const std::string & said, const api_headers & headers) {
+            std::lock_guard<std::mutex> lock(g_core);
+            return turn_head(t, n, status, said, headers);
+        },
+        [&](const char * piece, size_t size) {
+            std::lock_guard<std::mutex> lock(g_core);
+            return turn_piece(t, n, pulse_now(), piece, size);
+        });
+    hand(r, [&](double now) { turn_ended(t, n, now, unanswered); });
 }
 
 // the pause the turn awaits, waited
@@ -342,6 +222,7 @@ static void drive(const std::shared_ptr<running_t> & r) {
             case TURN_PREPARING:
                 preparing(*r, n);
                 break;
+            case TURN_PICKING:
             case TURN_STREAMING:
                 sending(*r, n);
                 break;
