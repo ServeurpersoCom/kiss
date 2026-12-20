@@ -159,9 +159,11 @@ server/lib/sync.cpp|h      the Conversations API: the stream of events of a page
                            as they come over HTTP
 server/lib/actions.cpp|h   the actions of the user of a page on the conversations, reaching no
                            socket
-server/lib/agent.cpp|h     the agent: the host of the turn of each conversation, on its own
-                           thread, doing the one thing the turn awaits: a request sent, a
-                           pause, a tool of the server run, the user awaited
+server/lib/agent.cpp|h     the agent: the host of the turns, each on its own thread, doing the
+                           one thing its turn awaits: a request sent, a pause, the file of the
+                           conversation written, a tool of the server run, the user awaited
+server/lib/turns.cpp|h     the turns of the conversations, one at most in each, held for the
+                           host that runs them
 server/lib/turn.cpp|h      one turn of the agent as it goes, a machine that starts no thread,
                            reaches no socket and reads no clock
 server/lib/pulse.cpp|h     the clock of a turn, its moments those its host gives it, the twin of
@@ -207,8 +209,8 @@ server/tests/mcp.cpp       the laws of lib/mcp.cpp, its exchanges sent to a serv
                            built and run the same way
 server/tests/turn.cpp      the laws of lib/turn.cpp, the turn handed by the law what a host would
                            hand it, with no thread, no socket and a clock the law sets
-server/tests/actions.cpp   the laws of lib/actions.cpp, on a server that names no endpoint, built
-                           and run the same way
+server/tests/actions.cpp   the laws of lib/actions.cpp and lib/turns.cpp, with no thread and no
+                           endpoint named, built and run the same way
 server/tests/agent.cpp     the laws of lib/agent.cpp, a turn against an endpoint and MCP servers of
                            the test, built and run the same way
 server/tests/compaction.cpp

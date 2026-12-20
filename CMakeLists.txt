@@ -124,9 +124,9 @@ add_custom_command(TARGET protocol_test POST_BUILD COMMAND protocol_test)
 # failing the build: mcp_test, the client of the MCP servers against a server
 # of the test; turn_test, a turn of the agent handed by the test what its host
 # would hand it; agent_test, a turn of the agent against an endpoint and MCP
-# servers of the test; actions_test, the actions of the user of a page on a
-# server that names no endpoint; place_test, the place the tools on files act
-# on, the
+# servers of the test; actions_test, the actions of the user of a page and
+# the turns they start, with no thread and no endpoint named; place_test, the
+# place the tools on files act on, the
 # machine of the server and a POSIX shell answering alike; engine_test, the
 # engine, twins of the laws of the page; http_test, the admission of a
 # request, against the server listening on loopback; compaction_test, the

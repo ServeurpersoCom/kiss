@@ -9,7 +9,6 @@
 #include "engine/run.h"
 #include "engine/schema.h"
 #include "engine/seal.h"
-#include "lib/agent.h"
 #include "lib/compaction.h"
 #include "lib/json.h"
 #include "lib/library.h"

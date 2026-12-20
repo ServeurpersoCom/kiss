@@ -1,14 +1,14 @@
 // actions.cpp: the actions of the user of a page on the conversations, each
 // checked against its body, the conversation and the turn, in that order,
-// then applied to the library and the agent
+// then applied to the library and the turns
 
 #include "lib/actions.h"
 
 #include "engine/text.h"
-#include "lib/agent.h"
 #include "lib/json.h"
 #include "lib/library.h"
 #include "lib/mcp.h"
+#include "lib/turns.h"
 
 #include <algorithm>
 #include <cmath>
@@ -92,14 +92,6 @@ static refusal taken(const std::string & why) {
     return unless(why, why == AGENT_BUSY ? CONFLICT : FAILED);
 }
 
-// the model answers the message of the user that user names, writing it
-// first when it enters with the turn
-static refusal answer(const std::string &                                id,
-                      const std::function<std::string(conversation &)> & user,
-                      bool                                               compact = false) {
-    return taken(agent_answer(id, user, compact));
-}
-
 // an action as it runs: its body, the moment it runs at, the seed its ids
 // come of, the conversation it names, when it names one, and the entry it
 // names; what it hands back, the conversation a line went in
@@ -113,20 +105,28 @@ struct acting {
     std::string  created;
 };
 
+// the model answers, in the conversation of an action, the message of the
+// user that user names, writing it first when it enters with the turn, the
+// ids of the turn coming of the seed past those the action took
+static refusal answer(acting & a, const std::function<std::string(conversation &)> & user, bool compact = false) {
+    return taken(turns_answer(a.id, user, compact, a.now, a.seed));
+}
+
 // a message of the user entering the conversation of an action after the
 // entry parent names, else after the thread, the model answering it; the
 // conversation takes its title from it while it has none
 static refusal say(acting &                                          a,
                    const std::string &                               text,
                    const std::optional<std::optional<std::string>> & parent = std::nullopt) {
-    return answer(a.id, [&](conversation & c) {
+    const std::string entry = conversation_next(a.seed);
+    return answer(a, [&](conversation & c) {
         if (c.title.empty()) {
             c.title = cut(text, TITLE_LENGTH);
         }
         conversation_entry e;
         e.role = ROLE_USER;
         e.text = text;
-        return c.entries[conversation_append(c, parent ? *parent : c.leaf, e, conversation_next(a.seed), a.now)].id;
+        return c.entries[conversation_append(c, parent ? *parent : c.leaf, e, entry, a.now)].id;
     });
 }
 
@@ -143,7 +143,7 @@ static refusal enter(acting & a, const char * field, const char * missing, bool 
     if (!text_field(a.body, field, line) || trim(line).empty()) {
         return { MALFORMED, missing };
     }
-    if (a.named && agent_busy(a.id)) {
+    if (a.named && turns_busy(a.id)) {
         return { CONFLICT, AGENT_BUSY };
     }
     if (!a.named) {
@@ -156,7 +156,7 @@ static refusal enter(acting & a, const char * field, const char * missing, bool 
         a.id = c.id;
     }
     a.created = a.id;
-    return message ? say(a, line) : taken(agent_command(a.id, line));
+    return message ? say(a, line) : taken(turns_command(a.id, line, a.now, a.seed));
 }
 
 static refusal send(acting & a) {
@@ -183,14 +183,14 @@ static refusal erase(acting & a) {
         gone.push_back(one);
     }
     for (const std::string & one : gone) {
-        agent_stop(one);
+        turns_stop(one, a.now);
     }
     library_remove(gone);
     return {};
 }
 
 static refusal stop(acting & a) {
-    agent_stop(a.id);
+    turns_stop(a.id, a.now);
     return {};
 }
 
@@ -209,13 +209,13 @@ static refusal answered(acting & a) {
         if (!yyjson_is_bool(ok)) {
             return { MALFORMED, "the body holds an output without ok" };
         }
-        return unless(agent_ran(a.id, question, output, yyjson_get_bool(ok)), CONFLICT);
+        return unless(turns_ran(a.id, question, output, yyjson_get_bool(ok), a.now), CONFLICT);
     }
     if (response) {
         if (!a_response(response)) {
             return { MALFORMED, "the response is neither accept with its content nor cancel" };
         }
-        return unless(agent_fill(a.id, question, json_write(response)), CONFLICT);
+        return unless(turns_answered(a.id, ASK_FORM, question, json_write(response), a.now), CONFLICT);
     }
     if (!text_field(a.body, "verdict", verdict)) {
         return { MALFORMED, "the body names no verdict, no response and no output" };
@@ -225,7 +225,7 @@ static refusal answered(acting & a) {
         return { MALFORMED,
                  "\"" + verdict + "\" is not " + VERDICT_ONCE + ", " + VERDICT_ALWAYS + " or " + VERDICT_REFUSE };
     }
-    return unless(agent_grant(a.id, question, verdict), CONFLICT);
+    return unless(turns_answered(a.id, ASK_CALL, question, verdict, a.now), CONFLICT);
 }
 
 static refusal pin(acting & a) {
@@ -284,7 +284,7 @@ static refusal retry(acting & a) {
     // a summary writes itself again after the entry it follows, whatever
     // that entry is now
     const std::string user = e.role == ROLE_ASSISTANT ? *e.parent : a.entry;
-    return answer(a.id, [&](conversation &) { return user; }, e.compaction);
+    return answer(a, [&](conversation &) { return user; }, e.compaction);
 }
 
 // a change of the tree: a turn taken before it refuses it, one taken after
@@ -292,7 +292,7 @@ static refusal retry(acting & a) {
 // the lock of the change
 static refusal moved(const acting & a, const std::function<void(conversation &)> & move) {
     return changed(a.id, [&](conversation & c) {
-        if (agent_busy(a.id)) {
+        if (turns_busy(a.id)) {
             return refusal{ CONFLICT, AGENT_BUSY };
         }
         move(c);

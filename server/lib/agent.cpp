@@ -23,20 +23,24 @@
 #include <memory>
 #include <mutex>
 
-// a turn as it runs: the turn itself, and what stops the work done for it
+// a turn as it runs: the turn itself, what stops the work done for it, and
+// whether that work was told the turn stopped
 struct running_t {
-    turn     t;
-    api_stop stop;
-};
+    std::shared_ptr<turn> held;
+    turn &                t;
+    api_stop              stop;
+    bool                  told = false;
 
-// the turn of each conversation
-static std::mutex                                        g_mutex;
-static std::map<std::string, std::shared_ptr<running_t>> g_turns;
+    explicit running_t(std::shared_ptr<turn> of) : held(std::move(of)), t(*held) {}
+};
 
 // the lock every call of a turn is made under, one at a time, and what tells
 // the thread of a turn that waits for the user that its turn moved
 static std::mutex              g_core;
 static std::condition_variable g_moved;
+
+// the turns a thread runs, by conversation, under the lock
+static std::map<std::string, std::shared_ptr<running_t>> g_running;
 
 // what the host did for the turn is over: a turn stopped meanwhile takes the
 // stop, else what came of it, as fed tells the turn
@@ -127,15 +131,9 @@ static void running(running_t & r, uint64_t n) {
     }
 }
 
-// the turn of a conversation given back
-static void leave(const std::string & id) {
-    std::lock_guard<std::mutex> lock(g_mutex);
-    g_turns.erase(id);
-}
-
 // the thread of a turn: the one thing the turn awaits, done, until it awaits
 // nothing; a turn that awaits the user waits here until what a page sends
-// moves it
+// moves it; done, its conversation takes a turn again
 static void drive(const std::shared_ptr<running_t> & r) {
     turn & t = r->t;
     for (;;) {
@@ -148,6 +146,11 @@ static void drive(const std::shared_ptr<running_t> & r) {
             if (state == TURN_GRANTING || state == TURN_FILLING || state == TURN_PAGING) {
                 g_moved.wait(lock, [&] { return t.awaited != n; });
                 continue;
+            }
+            if (state == TURN_DONE) {
+                g_running.erase(t.id);
+                turns_leave(t.id);
+                return;
             }
         }
         switch (state) {
@@ -163,74 +166,55 @@ static void drive(const std::shared_ptr<running_t> & r) {
             case TURN_KEEPING:
                 keeping(*r, n);
                 break;
-            case TURN_RUNNING:
+            default:
                 running(*r, n);
                 break;
-            default:
-                leave(t.id);
-                return;
         }
     }
 }
 
-// the turn of a conversation taken, none while one runs
-static std::shared_ptr<running_t> take(const std::string & id) {
-    const auto                  r = std::make_shared<running_t>();
-    std::lock_guard<std::mutex> lock(g_mutex);
-    if (g_turns.count(id)) {
-        return nullptr;
+// the turns as they stand once a call moved them: one that started gets its
+// thread, the work done for one that stopped is told so, at whatever step it
+// stands, outside the lock, as a stop waits for a client that connects
+static void tend(std::unique_lock<std::mutex> & lock) {
+    std::vector<std::shared_ptr<running_t>> stopped;
+    for (const std::shared_ptr<turn> & t : turns_all()) {
+        auto & r = g_running[t->id];
+        if (!r) {
+            r = std::make_shared<running_t>(t);
+            quit_thread([r] { drive(r); });
+        }
+        if (t->stopped && !r->told) {
+            r->told = true;
+            stopped.push_back(r);
+        }
     }
-    g_turns[id] = r;
-    return r;
-}
-
-// the turn that runs in a conversation, none when none does
-static std::shared_ptr<running_t> turn_of(const std::string & id) {
-    std::lock_guard<std::mutex> lock(g_mutex);
-    const auto                  it = g_turns.find(id);
-    return it == g_turns.end() ? nullptr : it->second;
-}
-
-// every turn that runs
-static std::vector<std::shared_ptr<running_t>> turns() {
-    std::vector<std::shared_ptr<running_t>> all;
-    std::lock_guard<std::mutex>             lock(g_mutex);
-    for (const auto & t : g_turns) {
-        all.push_back(t.second);
-    }
-    return all;
-}
-
-// the answer to the question a conversation asks, handed to its turn
-static std::string answer(const std::string & id, const char * kind, uint64_t question, const std::string & said) {
-    const auto r = turn_of(id);
-    if (!r) {
-        return "nothing is asked in this conversation";
-    }
-    std::string why;
-    {
-        std::lock_guard<std::mutex> lock(g_core);
-        why = turn_answered(r->t, kind, question, said, clock_now());
+    lock.unlock();
+    for (const auto & r : stopped) {
+        r->stop.stop();
     }
     g_moved.notify_all();
-    return why;
+}
+
+// a call of the turns, made under the lock at the moment of the server, the
+// turns tended once it is made
+template <typename F> static auto core(F && call) {
+    std::unique_lock<std::mutex> lock(g_core);
+    auto                         out = call(clock_now());
+    tend(lock);
+    return out;
 }
 
 std::string agent_grant(const std::string & id, uint64_t question, const std::string & verdict) {
-    return answer(id, ASK_CALL, question, verdict);
+    return core([&](double now) { return turns_answered(id, ASK_CALL, question, verdict, now); });
 }
 
 std::string agent_fill(const std::string & id, uint64_t question, const std::string & response) {
-    return answer(id, ASK_FORM, question, response);
+    return core([&](double now) { return turns_answered(id, ASK_FORM, question, response, now); });
 }
 
 std::string agent_ran(const std::string & id, uint64_t question, const std::string & output, bool ok) {
-    const json_mut   made = json_new();
-    yyjson_mut_val * out  = yyjson_mut_obj(made.get());
-    yyjson_mut_doc_set_root(made.get(), out);
-    json_put(made.get(), out, "output", output);
-    yyjson_mut_obj_add_bool(made.get(), out, "ok", ok);
-    return answer(id, ASK_RUN, question, json_write(made));
+    return core([&](double now) { return turns_ran(id, question, output, ok, now); });
 }
 
 void agent_attach() {
@@ -240,72 +224,45 @@ void agent_attach() {
 void agent_detach() {
     const size_t pages = turn_attached(-1);
     log_info("Agent", "A page detaches, %zu attached", pages);
-    if (pages) {
-        return;
+    if (!pages) {
+        core([&](double now) {
+            turns_left(now);
+            return true;
+        });
     }
-    for (const auto & r : turns()) {
-        std::lock_guard<std::mutex> lock(g_core);
-        turn_left(r->t, clock_now());
-    }
-    g_moved.notify_all();
 }
 
 bool agent_busy(const std::string & id) {
-    return turn_of(id) != nullptr;
-}
-
-// a turn stops: the turn first, so it ends on the stop, then the work done
-// for it, which ends at whatever step it stands
-static void stop(running_t & r) {
-    {
-        std::lock_guard<std::mutex> lock(g_core);
-        turn_stopped(r.t, clock_now());
-    }
-    r.stop.stop();
-    g_moved.notify_all();
+    std::lock_guard<std::mutex> lock(g_core);
+    return turns_busy(id);
 }
 
 void agent_stop(const std::string & id) {
-    if (const auto r = turn_of(id)) {
-        stop(*r);
-    }
+    core([&](double now) {
+        turns_stop(id, now);
+        return true;
+    });
 }
 
 void agent_quit() {
-    for (const auto & r : turns()) {
-        stop(*r);
-    }
+    core([&](double now) {
+        for (const std::shared_ptr<turn> & t : turns_all()) {
+            turn_stopped(*t, now);
+        }
+        return true;
+    });
 }
 
 std::string agent_command(const std::string & id, const std::string & input) {
-    const auto r = take(id);
-    if (!r) {
-        return AGENT_BUSY;
-    }
-    {
-        std::lock_guard<std::mutex> lock(g_core);
-        turn_command(r->t, id, input, clock_now(), random_seed());
-    }
-    quit_thread([r] { drive(r); });
-    return "";
+    return core([&](double now) { return turns_command(id, input, now, random_seed()); });
 }
 
 std::string agent_answer(const std::string &                                id,
                          const std::function<std::string(conversation &)> & user,
                          bool                                               compact) {
-    const auto r = take(id);
-    if (!r) {
-        return AGENT_BUSY;
-    }
-    std::string why;
-    {
-        std::lock_guard<std::mutex> lock(g_core);
-        why = turn_answer(r->t, id, user, compact, clock_now(), random_seed());
-    }
-    if (!why.empty()) {
-        leave(id);
-        return why;
-    }
-    quit_thread([r] { drive(r); });
-    return "";
+    return core([&](double now) { return turns_answer(id, user, compact, now, random_seed()); });
+}
+
+action_done agent_act(const std::string & name, const std::string & body) {
+    return core([&](double now) { return actions_run(name, body, now, random_seed()); });
 }

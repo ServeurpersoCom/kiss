@@ -1,24 +1,15 @@
 #pragma once
-// agent.h: the agent of the server, the twin of agent.ts of the page: a turn
-// answers a message of the user round by round, each round reading the
-// configuration as it stands, until a round calls nothing; it runs on its
-// own, a page following it or not
+// agent.h: the agent of the server, the host of the turns of its
+// conversations: it gives them the clock and the chance of the server, makes
+// every call of them one at a time, and runs each on a thread of its own, a
+// page following it or not
+
+#include "lib/actions.h"
+#include "lib/turns.h"
 
 #include <cstdint>
 #include <functional>
 #include <string>
-
-struct conversation;
-
-// what keeps a turn from starting in a conversation where one runs
-constexpr const char * AGENT_BUSY = "a turn runs in this conversation";
-
-// the verdicts a user gives a call in consent: once, always, which turns the
-// tool on, or refuse
-constexpr const char * VERDICT_ONCE     = "once";
-constexpr const char * VERDICT_ALWAYS   = "always";
-constexpr const char * VERDICT_REFUSE   = "refuse";
-constexpr const char * AGENT_VERDICTS[] = { VERDICT_ONCE, VERDICT_ALWAYS, VERDICT_REFUSE };
 
 // the model answers a message of the user in a conversation, from the path up
 // to it, the answer entering as a new entry beside those it had, or when it
@@ -37,10 +28,6 @@ std::string agent_answer(const std::string &                                id,
 // history after it when it asks to compact; the message of what keeps it from
 // starting, AGENT_BUSY while a turn runs there, empty once it runs
 std::string agent_command(const std::string & id, const std::string & input);
-
-// the config tool of the pages attached to this server, one for all of them,
-// the model seeing it while a page is attached
-constexpr const char * AGENT_CLIENT_TOOL = "client_config";
 
 // a page attaches, every attached page running the calls of the config tool
 // of the pages
@@ -77,3 +64,8 @@ void agent_stop(const std::string & id);
 
 // every turn stops, as the process ends
 void agent_quit();
+
+// an action of the user of a page, as lib/actions runs it, at the moment and
+// with the chance of the server: the turns it starts run, those it stops
+// stop
+action_done agent_act(const std::string & name, const std::string & body);

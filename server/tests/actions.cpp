@@ -1,30 +1,29 @@
 // actions.cpp: the laws of the actions of the user of a page, run as the
-// build ends on a server that names no endpoint, so every turn ends at once
-// on why and no law reaches a network: a message opens a conversation under
+// build ends with no thread and no endpoint named, so every turn ends at once
+// on why, the law itself doing what a host would for the line that runs
+// alone, and no law reaches a network: a message opens a conversation under
 // the ids its seed gives, titled by its first characters, whole; a body that
 // does not hold, a conversation or an entry unknown and a question that does
 // not stand are refused each by its status, changing nothing; an edit enters
 // beside the message it edits, the same text entering nothing; browse brings
 // a version back; a retry answers again beside the answer; a line runs as the
-// config tool runs it, and leaves with its conversation once dropped; pin,
-// stop and erase apply
+// config tool runs it, and leaves with its conversation once dropped; a
+// conversation takes one turn at a time; pin, stop and erase apply
 
 #include "lib/actions.h"
 
 #include "engine/engine.h"
 #include "factory.h"
 #include "laws.h"
-#include "lib/agent.h"
 #include "lib/conversation.h"
 #include "lib/json.h"
 #include "lib/library.h"
-#include "lib/quit.h"
+#include "lib/tools.h"
+#include "lib/turns.h"
 
-#include <chrono>
 #include <filesystem>
 #include <optional>
 #include <random>
-#include <thread>
 
 namespace fs = std::filesystem;
 
@@ -42,11 +41,15 @@ static std::optional<conversation> held(const std::string & id) {
     return out;
 }
 
-// the turn of a conversation over
+// what a host does for the turn of a conversation: the line that runs alone
+// runs as the config tool runs it, and the turn, done, is let go
 static void settled(const std::string & id) {
-    for (int i = 0; i < 1000 && agent_busy(id); i++) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    const auto t = turns_of(id);
+    if (t && t->state == TURN_RUNNING) {
+        const json_doc doc = json_read(t->tool.args);
+        turn_ran(*t, t->awaited, NOW, tools_config(yyjson_doc_get_root(doc.get()), {}, id, [] { return true; }));
     }
+    turns_leave(id);
 }
 
 int main() {
@@ -125,6 +128,10 @@ int main() {
         "an answer to a question that does not stand is a conflict, one that is no answer does not hold");
 
     const action_done typed = run("command", "{\"input\":\"show version\"}");
+    turns_leave(typed.created);
+    law(run("command", "{\"input\":\"show version\",\"id\":" + quoted(typed.created) + "}").status == ACTION_CONFLICT &&
+            run("browse", "{\"id\":" + quoted(typed.created) + ",\"entry\":\"none\"}").status == ACTION_UNKNOWN,
+        "a conversation whose turn is not done takes no other, however its host lets it go");
     settled(typed.created);
     const auto line = held(typed.created);
     law(typed.status == 0 && line && line->entries.size() == 1 && line->entries[0].role == ROLE_CLI &&
@@ -146,7 +153,6 @@ int main() {
             run("erase", "{\"ids\":[" + quoted(id) + "]}").status == 0 && !held(id),
         "erase takes every conversation it names or none");
 
-    quit_all();
     fs::remove_all(root);
     return laws_told();
 }

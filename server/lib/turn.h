@@ -49,6 +49,17 @@ enum turn_state {
     TURN_DONE,
 };
 
+// the verdicts a user gives a call in consent: once, always, which turns the
+// tool on, or refuse
+constexpr const char * VERDICT_ONCE     = "once";
+constexpr const char * VERDICT_ALWAYS   = "always";
+constexpr const char * VERDICT_REFUSE   = "refuse";
+constexpr const char * AGENT_VERDICTS[] = { VERDICT_ONCE, VERDICT_ALWAYS, VERDICT_REFUSE };
+
+// the config tool of the pages attached to a host, one for all of them, the
+// model seeing it while a page is attached
+constexpr const char * AGENT_CLIENT_TOOL = "client_config";
+
 // the kinds of question a turn asks: a call to grant, a form to fill, the
 // lines of a call the attached pages run
 constexpr const char * ASK_CALL = "call";

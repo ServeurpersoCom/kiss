@@ -5,7 +5,6 @@
 
 #include "engine/engine.h"
 #include "engine/keychain.h"
-#include "lib/actions.h"
 #include "lib/agent.h"
 #include "lib/clock.h"
 #include "lib/http.h"
@@ -14,7 +13,6 @@
 #include "lib/listener.h"
 #include "lib/log.h"
 #include "lib/quit.h"
-#include "lib/random.h"
 
 #include <atomic>
 #include <chrono>
@@ -140,7 +138,7 @@ void sync_action(const httplib::Request & req, httplib::Response & res, const st
         complete(req, res);
         return;
     }
-    const action_done done  = actions_run(name, req.body, clock_now(), random_seed());
+    const action_done done  = agent_act(name, req.body);
     const std::string named = conversation_shown(done.id);
     if (done.status) {
         log_error("Sync", "%s %s %s: %s", req.remote_addr.c_str(), name.c_str(), named.c_str(), done.why.c_str());
