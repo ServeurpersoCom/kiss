@@ -312,7 +312,7 @@ static std::string turn_of(const held & h, library_held & mine) {
     return out;
 }
 
-std::string library_follow(library_follower & f, int wait_ms, const words_t & secrets) {
+std::string library_follow(library_follower & f, int wait_ms, const words_t & secrets, double now) {
     std::unique_lock<std::mutex> lock(g_mutex);
     if (f.started) {
         g_changed.wait_for(lock, std::chrono::milliseconds(wait_ms), [&] { return g_version != f.seen; });
@@ -327,8 +327,8 @@ std::string library_follow(library_follower & f, int wait_ms, const words_t & se
             f.held[h.c.id] = whole(h);
             turns += turn_of(h, f.held[h.c.id]);
         }
-        const std::string head = "{\"protocol\":" + std::to_string(LIBRARY_PROTOCOL) +
-                                 ",\"now\":" + std::to_string((int64_t) conversation_now());
+        const std::string head =
+            "{\"protocol\":" + std::to_string(LIBRARY_PROTOCOL) + ",\"now\":" + std::to_string((int64_t) now);
         return set_event("", head + ",\"conversations\":[" + list + "]}") + turns;
     }
     std::string out;

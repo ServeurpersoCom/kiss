@@ -30,6 +30,9 @@
 namespace fs = std::filesystem;
 
 // a conversation holding one turn of each kind, as the page writes it
+// the moment the laws give the library and the entries they append
+static const double NOW = 1000.5;
+
 static const char * const DEMO = R"({
     "kiss": "conversations",
     "conversations": [{
@@ -334,17 +337,17 @@ int main() {
 
     library_follower  f;
     const words_t     secrets = { "sk-secret-0001" };
-    const std::string first   = library_follow(f, 0, secrets);
-    law(first.find("{\"set\":[],\"value\":{\"protocol\":1,\"now\":") == 0 &&
+    const std::string first   = library_follow(f, 0, secrets, NOW);
+    law(first.find("{\"set\":[],\"value\":{\"protocol\":1,\"now\":1000,\"conversations\":") == 0 &&
             first.find(",\"conversations\":[{\"id\":\"one\"") != std::string::npos,
         "a follower first gets every conversation, with the protocol and the moment of the server");
-    law(library_follow(f, 10, secrets).empty(), "a follower gets nothing while nothing changes");
+    law(library_follow(f, 10, secrets, NOW).empty(), "a follower gets nothing while nothing changes");
     const std::string pinned  = library_change("one", [](conversation & c) {
         c.pinned = false;
         c.title  = "key sk-secret-0001";
         return std::string();
     });
-    const std::string changed = library_follow(f, 10, secrets);
+    const std::string changed = library_follow(f, 10, secrets, NOW);
     law(pinned.empty() &&
             changed.rfind("{\"set\":[\"one\"],\"value\":{\"id\":\"one\",\"title\":\"key <removed>\"", 0) == 0 &&
             changed.find("pinned") == std::string::npos,
@@ -359,7 +362,7 @@ int main() {
         "a change owes its file, written whole once the store keeps it, read as the page reads it, no secret in it");
     law(library_owed(secrets).empty(), "a file written is owed no more");
     law(library_change("one", [](conversation &) { return std::string("no"); }) == "no" &&
-            library_follow(f, 10, secrets).empty(),
+            library_follow(f, 10, secrets, NOW).empty(),
         "a change refused changes nothing and tells nobody");
     {
         // a turn grows an entry: a follower gets what it gained, never the
@@ -368,16 +371,19 @@ int main() {
         library_change("one", [&](conversation & c) {
             conversation_entry e;
             e.role = ROLE_ASSISTANT;
-            live   = c.entries[conversation_append(c, c.leaf, e)].id;
+            live   = c.entries[conversation_append(c, c.leaf, e, NOW)].id;
             return std::string();
         });
-        library_follow(f, 10, secrets);
+        const std::string appended = library_follow(f, 10, secrets, NOW);
+        law(appended.find("\"time\":1000,") != std::string::npos ||
+                appended.find("\"time\":1000}") != std::string::npos,
+            "an entry enters at the moment its host gives, in whole milliseconds");
         const std::string at = "[\"one\",\"entries\",3,";
         law(library_grow("one", live, [](conversation_entry &) {}) &&
-                library_follow(f, 10, secrets).rfind("{\"set\":[\"one\"],", 0) == 0,
+                library_follow(f, 10, secrets, NOW).rfind("{\"set\":[\"one\"],", 0) == 0,
             "an entry a turn starts to grow comes whole with its conversation");
         law(library_grow("one", live, [](conversation_entry & e) { e.rounds.emplace_back(); }) &&
-                library_follow(f, 10, secrets) ==
+                library_follow(f, 10, secrets, NOW) ==
                     "{\"add\":" + at + "\"rounds\"],\"value\":{\"reasoning\":\"\",\"text\":\"\",\"calls\":[]}}\n",
             "a round that comes is pushed");
         library_grow("one", live, [](conversation_entry & e) {
@@ -388,12 +394,12 @@ int main() {
             e.rounds[0].text += "lo sk-secret-0001";
             e.rounds[0].calls[0].name += "sh";
         });
-        law(library_follow(f, 10, secrets) ==
+        law(library_follow(f, 10, secrets, NOW) ==
                 "{\"add\":" + at + "\"rounds\",0,\"text\"],\"text\":\"Hello <removed>\"}\n" + "{\"add\":" + at +
                     "\"rounds\",0,\"calls\"],\"value\":{\"id\":\"c1\",\"name\":\"bash\",\"args\":\"{\\\"c\"}}\n",
             "what a string gained comes as text, sealed, a call that comes is pushed whole");
         library_grow("one", live, [](conversation_entry & e) { e.rounds[0].calls[0].result = "par sk-secret-0001"; });
-        law(library_follow(f, 10, secrets) ==
+        law(library_follow(f, 10, secrets, NOW) ==
                 "{\"add\":" + at + "\"rounds\",0,\"calls\",0,\"result\"],\"text\":\"par <removed>\"}\n",
             "the output a running call gives comes as text, sealed");
         library_grow("one", live, [](conversation_entry & e) {
@@ -401,48 +407,49 @@ int main() {
             e.rounds[0].calls[0].result = "done";
             e.rounds[0].calls[0].ok     = true;
         });
-        law(library_follow(f, 10, secrets) ==
+        law(library_follow(f, 10, secrets, NOW) ==
                 "{\"set\":" + at + "\"rounds\",0,\"calls\",0],\"value\":{\"id\":\"c1\",\"name\":\"bash\",\"args\":" +
                     "\"{\\\"c\\\":1}\",\"result\":\"done\",\"ok\":true}}\n",
             "a call whose outcome came is set whole, its result in place of the output it gave");
         library_follower late;
-        library_follow(late, 0, secrets);
+        library_follow(late, 0, secrets, NOW);
         library_grow("one", live, [](conversation_entry & e) { e.rounds[0].text += "!"; });
-        law(library_follow(late, 10, secrets) == "{\"add\":" + at + "\"rounds\",0,\"text\"],\"text\":\"!\"}\n",
+        law(library_follow(late, 10, secrets, NOW) == "{\"add\":" + at + "\"rounds\",0,\"text\"],\"text\":\"!\"}\n",
             "a follower that came during a turn gets what grew since it came");
         law(!library_grow("one", "gone", [](conversation_entry &) {}), "an entry gone grows no more");
         library_turn("one", "{\"round\":1,\"phase\":\"writing\"}");
-        law(library_follow(late, 10, secrets) ==
+        law(library_follow(late, 10, secrets, NOW) ==
                 "{\"set\":[\"one\",\"turn\"],\"value\":{\"round\":1,\"phase\":\"writing\"}}\n",
             "a follower is told the pulse of a turn");
         library_turn("one", "");
-        law(library_follow(late, 10, secrets) == "{\"set\":[\"one\",\"turn\"],\"value\":null}\n", "and that it ended");
+        law(library_follow(late, 10, secrets, NOW) == "{\"set\":[\"one\",\"turn\"],\"value\":null}\n",
+            "and that it ended");
         store_keep(secrets);
         library_grow("one", live, [](conversation_entry & e) { e.rounds[0].text += "?"; });
-        library_follow(late, 10, secrets);
+        library_follow(late, 10, secrets, NOW);
         const bool unowed = library_owed(secrets).empty();
         library_keep("one");
-        const bool  told = !library_follow(late, 10, secrets).empty();
+        const bool  told = !library_follow(late, 10, secrets, NOW).empty();
         std::string grown;
         law(store_kept("one", secrets).empty() && file_load(root / "one.json", SIZE_MAX, grown).empty() &&
                 grown.find("Hello <removed>!?") != std::string::npos && unowed && !told,
             "what a turn grows owes no file, a conversation kept owes its file as it stands, what grew in it "
             "included, and tells no follower anything");
         library_asking("one", "{\"kind\":\"call\",\"tool\":\"x\",\"args\":\"{}\"}");
-        law(library_follow(late, 10, secrets) ==
+        law(library_follow(late, 10, secrets, NOW) ==
                 "{\"set\":[\"one\",\"asking\"],\"value\":{\"kind\":\"call\",\"tool\":\"x\",\"args\":\"{}\"}}\n",
             "a follower is told what a turn asks the user");
         library_asking("one", "");
-        law(library_follow(late, 10, secrets) == "{\"set\":[\"one\",\"asking\"],\"value\":null}\n",
+        law(library_follow(late, 10, secrets, NOW) == "{\"set\":[\"one\",\"asking\"],\"value\":null}\n",
             "and that it asks no more");
-        library_follow(f, 10, secrets);
+        library_follow(f, 10, secrets, NOW);
     }
     library_remove({ "one" });
     const bool stands = fs::exists(root / "one.json");
     store_keep(secrets);
     law(listed().empty() && stands && !fs::exists(root / "one.json") && fs::exists(root / "two.json"),
         "an erased conversation goes at once, its file alone once the store keeps it");
-    law(library_follow(f, 10, secrets) == "{\"set\":[\"one\"],\"value\":null}\n",
+    law(library_follow(f, 10, secrets, NOW) == "{\"set\":[\"one\"],\"value\":null}\n",
         "a follower gets an erased conversation as null");
 
     {
@@ -482,7 +489,7 @@ int main() {
                     library_change(id, [&](conversation & c) {
                         conversation_entry e;
                         e.text = word();
-                        conversation_append(c, c.leaf, e);
+                        conversation_append(c, c.leaf, e, NOW);
                         c.updated = step;
                         return std::string();
                     });
@@ -498,7 +505,7 @@ int main() {
                     library_change(id, [&](conversation & c) {
                         conversation_entry e;
                         e.role   = ROLE_ASSISTANT;
-                        live[id] = c.entries[conversation_append(c, c.leaf, e)].id;
+                        live[id] = c.entries[conversation_append(c, c.leaf, e, NOW)].id;
                         return std::string();
                     });
                     break;
@@ -572,15 +579,15 @@ int main() {
             }
             for (int k = 0; k < 3; k++) {
                 if (fair(pace[k])) {
-                    take(pages[k], library_follow(followers[k], 0, none));
+                    take(pages[k], library_follow(followers[k], 0, none, NOW));
                 }
             }
             if (step % 20 == 19) {
                 library_follower fresh;
                 page_t           now;
-                take(now, library_follow(fresh, 0, none));
+                take(now, library_follow(fresh, 0, none, NOW));
                 for (int k = 0; k < 3; k++) {
-                    take(pages[k], library_follow(followers[k], 0, none));
+                    take(pages[k], library_follow(followers[k], 0, none, NOW));
                     held = held && !pages[k].lost && held_by(pages[k]) == held_by(now);
                 }
                 held = held && now.protocol == LIBRARY_PROTOCOL;

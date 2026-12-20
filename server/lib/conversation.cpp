@@ -9,7 +9,7 @@
 #include "lib/json.h"
 
 #include <algorithm>
-#include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -601,15 +601,13 @@ std::string conversation_uuid() {
     return out;
 }
 
-double conversation_now() {
-    using namespace std::chrono;
-    return (double) duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
-}
-
-size_t conversation_append(conversation & c, const std::optional<std::string> & parent, conversation_entry e) {
+size_t conversation_append(conversation &                     c,
+                           const std::optional<std::string> & parent,
+                           conversation_entry                 e,
+                           double                             now) {
     e.id     = conversation_uuid();
     e.parent = parent;
-    e.time   = conversation_now();
+    e.time   = std::floor(now);
     c.leaf   = e.id;
     c.entries.push_back(std::move(e));
     return c.entries.size() - 1;

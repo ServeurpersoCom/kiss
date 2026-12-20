@@ -137,7 +137,7 @@ static void withdraw(turn & t, double now) {
 // it answers, or when it compacts, any entry it writes the summary of the
 // history after, the reply holding so, appended with the path up to that
 // entry; the message of what keeps it from it, empty once appended
-static std::string reply(turn & t, const std::function<std::string(conversation &)> & from) {
+static std::string reply(turn & t, double now, const std::function<std::string(conversation &)> & from) {
     return library_change(t.id, [&](conversation & c) {
         const std::string asked = from(c);
         const auto        e     = std::find_if(c.entries.begin(), c.entries.end(),
@@ -150,7 +150,7 @@ static std::string reply(turn & t, const std::function<std::string(conversation 
         conversation_entry r;
         r.role             = ROLE_ASSISTANT;
         r.compaction       = t.compact;
-        const size_t index = conversation_append(c, asked, r);
+        const size_t index = conversation_append(c, asked, r, now);
         t.entry            = c.entries[index].id;
         c.updated          = c.entries[index].time;
         return std::string();
@@ -190,13 +190,13 @@ static void lined(turn & t, double now, const std::string & output, bool ok, boo
     e.ok     = ok;
     std::string line;
     logged(t.id, library_change(t.id, [&](conversation & c) {
-               line = c.entries[conversation_append(c, c.leaf, e)].id;
+               line = c.entries[conversation_append(c, c.leaf, e, now)].id;
                return std::string();
            }));
     log_info("Agent", "%s ran %s", conversation_shown(t.id).c_str(), ok ? "a line" : "a line that failed");
     t.lining  = false;
     t.compact = compact && !t.stopped;
-    if (t.compact && reply(t, [&](conversation &) { return line; }).empty()) {
+    if (t.compact && reply(t, now, [&](conversation &) { return line; }).empty()) {
         begin(t, now);
         return;
     }
@@ -1115,7 +1115,7 @@ std::string turn_answer(turn &                                             t,
                         double                                             now) {
     t.id                  = id;
     t.compact             = compact;
-    const std::string why = reply(t, user);
+    const std::string why = reply(t, now, user);
     if (why.empty()) {
         begin(t, now);
     }

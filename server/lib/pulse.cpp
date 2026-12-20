@@ -4,14 +4,8 @@
 
 #include "lib/json.h"
 
-#include <chrono>
 #include <cmath>
 #include <memory>
-
-double pulse_now() {
-    using namespace std::chrono;
-    return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
-}
 
 pulse pulse_start(double now) {
     pulse p;
@@ -69,10 +63,8 @@ std::optional<conversation_stats> pulse_stats(pulse & p, double now) {
 }
 
 std::string pulse_json(const pulse & p) {
-    // a moment of pulse_now() on the clock of conversation_now()
-    const double shift = conversation_now() - pulse_now();
-    const auto   at    = [&](double t) {
-        return (int64_t) std::llround(t + shift);
+    const auto at = [](double t) {
+        return (int64_t) std::llround(t);
     };
     const json_mut   doc = json_new();
     yyjson_mut_val * o   = yyjson_mut_obj(doc.get());

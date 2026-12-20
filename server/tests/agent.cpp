@@ -23,6 +23,7 @@
 #include "httplib.h"
 #include "laws.h"
 #include "lib/api.h"
+#include "lib/clock.h"
 #include "lib/conversation.h"
 #include "lib/job.h"
 #include "lib/library.h"
@@ -277,7 +278,7 @@ int main() {
     c.id = conversation_uuid();
     conversation_entry user;
     user.text = "go";
-    conversation_append(c, std::nullopt, user);
+    conversation_append(c, std::nullopt, user, clock_now());
     library_create(c);
     const std::string first = c.entries[0].id;
     law(agent_answer(c.id, [&](conversation &) { return first; }).empty(), "a turn starts");
@@ -309,7 +310,7 @@ int main() {
         streamed.id = conversation_uuid();
         conversation_entry asked;
         asked.text = "stream";
-        conversation_append(streamed, std::nullopt, asked);
+        conversation_append(streamed, std::nullopt, asked, clock_now());
         library_create(streamed);
         const std::string opening = streamed.entries[0].id;
         agent_answer(streamed.id, [&](conversation &) { return opening; });
@@ -357,7 +358,7 @@ int main() {
         conversation stopped;
         stopped.id = conversation_uuid();
         asked.text = "long";
-        conversation_append(stopped, std::nullopt, asked);
+        conversation_append(stopped, std::nullopt, asked, clock_now());
         library_create(stopped);
         const std::string first = stopped.entries[0].id;
         agent_answer(stopped.id, [&](conversation &) { return first; });
@@ -397,7 +398,7 @@ int main() {
         conversation many;
         many.id    = conversation_uuid();
         asked.text = "many";
-        conversation_append(many, std::nullopt, asked);
+        conversation_append(many, std::nullopt, asked, clock_now());
         library_create(many);
         const std::string opening_many = many.entries[0].id;
         agent_answer(many.id, [&](conversation &) { return opening_many; });
@@ -444,7 +445,7 @@ int main() {
     library_follower watcher;
     std::string      seen;
     const auto       number = [&]() -> uint64_t {
-        seen += library_follow(watcher, 0, {});
+        seen += library_follow(watcher, 0, {}, clock_now());
         const size_t at = seen.rfind("\"question\":");
         return at == std::string::npos ? 0 : std::stoull(seen.substr(at + 11));
     };
@@ -467,7 +468,7 @@ int main() {
                             [&](conversation & x) {
                                 conversation_entry e;
                                 e.text = text;
-                                return x.entries[conversation_append(x, x.leaf, e)].id;
+                                return x.entries[conversation_append(x, x.leaf, e, clock_now())].id;
                             })
             .empty();
     };
@@ -557,7 +558,7 @@ int main() {
     library_follower page;
     agent_attach();
     agent_attach();
-    library_follow(page, 0, {});
+    library_follow(page, 0, {}, clock_now());
     law(message("page"), "a turn calling the pages starts");
     const size_t count = entries().size();
     law(!message("again") && entries().size() == count, "a message sent while a turn runs enters nothing");
@@ -567,7 +568,7 @@ int main() {
     when([&] { return agent_grant(c.id, number(), "once").empty(); });
     std::string asked;
     when([&] {
-        asked += library_follow(page, 0, {});
+        asked += library_follow(page, 0, {}, clock_now());
         return asked.find("\"kind\":\"run\",\"lines\":\"show version\"") != std::string::npos;
     });
     law(asked.find("\"lines\":\"show version\"") != std::string::npos, "the call asks the pages to run its lines");
@@ -577,7 +578,7 @@ int main() {
         "the first page that answers settles the call: " + called().result);
     law(!agent_ran(c.id, run, "! page ran too", true).empty() && called().result == "! page ran",
         "the answer of another page settles nothing more");
-    library_follow(page, 0, {});
+    library_follow(page, 0, {}, clock_now());
     {
         std::lock_guard<std::mutex> lock(g_mutex);
         law(g_tools.back().find("client_config") != std::string::npos,
@@ -588,7 +589,7 @@ int main() {
     when([&] { return agent_grant(c.id, number(), "once").empty(); });
     asked.clear();
     when([&] {
-        asked += library_follow(page, 0, {});
+        asked += library_follow(page, 0, {}, clock_now());
         return asked.find("\"kind\":\"run\"") != std::string::npos;
     });
     agent_detach();
@@ -609,16 +610,16 @@ int main() {
         folded.id = conversation_uuid();
         conversation_entry first;
         first.text = opening;
-        conversation_append(folded, std::nullopt, first);
+        conversation_append(folded, std::nullopt, first, clock_now());
         conversation_entry earlier;
         earlier.role = ROLE_ASSISTANT;
         earlier.rounds.emplace_back();
         earlier.rounds[0].text = "first";
         earlier.stats          = conversation_stats{ 1, 1, 1, 150 };
-        conversation_append(folded, folded.leaf, earlier);
+        conversation_append(folded, folded.leaf, earlier, clock_now());
         conversation_entry asked;
         asked.text            = question;
-        const std::string ask = folded.entries[conversation_append(folded, folded.leaf, asked)].id;
+        const std::string ask = folded.entries[conversation_append(folded, folded.leaf, asked, clock_now())].id;
         library_create(folded);
         agent_answer(folded.id, [&](conversation &) { return ask; });
         for (int i = 0; i < 1000 && agent_busy(folded.id); i++) {
@@ -706,12 +707,12 @@ int main() {
     typed.id = conversation_uuid();
     conversation_entry asked_one;
     asked_one.text = "one";
-    conversation_append(typed, std::nullopt, asked_one);
+    conversation_append(typed, std::nullopt, asked_one, clock_now());
     conversation_entry first_reply;
     first_reply.role = ROLE_ASSISTANT;
     first_reply.rounds.emplace_back();
     first_reply.rounds[0].text = "first";
-    conversation_append(typed, typed.leaf, first_reply);
+    conversation_append(typed, typed.leaf, first_reply, clock_now());
     library_create(typed);
     law(agent_command(typed.id, "compact").empty(), "a line that compacts starts");
     std::vector<conversation_entry> after = waited(typed.id);
@@ -768,12 +769,12 @@ int main() {
     lone_line.role             = ROLE_CLI;
     lone_line.input            = "compact";
     lone_line.ok               = true;
-    const std::string  line_id = lone.entries[conversation_append(lone, std::nullopt, lone_line)].id;
+    const std::string  line_id = lone.entries[conversation_append(lone, std::nullopt, lone_line, clock_now())].id;
     conversation_entry lone_reply;
     lone_reply.role            = ROLE_ASSISTANT;
     lone_reply.compaction      = true;
     lone_reply.error           = "Nothing to compact";
-    const std::string reply_id = lone.entries[conversation_append(lone, lone.leaf, lone_reply)].id;
+    const std::string reply_id = lone.entries[conversation_append(lone, lone.leaf, lone_reply, clock_now())].id;
     conversation_drop(lone, line_id);
     library_create(lone);
     httplib::Request  retry_req;
@@ -789,8 +790,8 @@ int main() {
     cut.id = conversation_uuid();
     conversation_entry asked_cut;
     asked_cut.text = "cut";
-    conversation_append(cut, std::nullopt, asked_cut);
-    conversation_append(cut, cut.leaf, first_reply);
+    conversation_append(cut, std::nullopt, asked_cut, clock_now());
+    conversation_append(cut, cut.leaf, first_reply, clock_now());
     library_create(cut);
     law(agent_command(cut.id, "compact").empty(), "a line whose summary is cut starts");
     after = waited(cut.id);
@@ -803,7 +804,7 @@ int main() {
     folding.id = conversation_uuid();
     conversation_entry fold;
     fold.text                = "fold";
-    const std::string folded = folding.entries[conversation_append(folding, std::nullopt, fold)].id;
+    const std::string folded = folding.entries[conversation_append(folding, std::nullopt, fold, clock_now())].id;
     library_create(folding);
     law(agent_answer(folding.id, [&](conversation &) { return folded; }).empty(), "a turn that folds starts");
     after = waited(folding.id);
@@ -827,7 +828,7 @@ int main() {
     gone.id = conversation_uuid();
     conversation_entry vanish;
     vanish.text = "vanish";
-    conversation_append(gone, std::nullopt, vanish);
+    conversation_append(gone, std::nullopt, vanish, clock_now());
     library_create(gone);
     const std::string asked_gone = gone.entries[0].id;
     law(agent_answer(gone.id, [&](conversation &) { return asked_gone; }).empty(), "a turn that vanishes starts");
@@ -844,7 +845,7 @@ int main() {
     mute.id = conversation_uuid();
     conversation_entry hush;
     hush.text = "silent";
-    conversation_append(mute, std::nullopt, hush);
+    conversation_append(mute, std::nullopt, hush, clock_now());
     library_create(mute);
     const std::string asked_mute = mute.entries[0].id;
     law(agent_answer(mute.id, [&](conversation &) { return asked_mute; }).empty(),
@@ -879,7 +880,7 @@ int main() {
     shaking.id = conversation_uuid();
     conversation_entry hello;
     hello.text = "hello";
-    conversation_append(shaking, std::nullopt, hello);
+    conversation_append(shaking, std::nullopt, hello, clock_now());
     library_create(shaking);
     const std::string asked_shaking = shaking.entries[0].id;
     law(agent_answer(shaking.id, [&](conversation &) { return asked_shaking; }).empty(),

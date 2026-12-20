@@ -161,7 +161,9 @@ server/lib/agent.cpp|h     the agent: the host of the turn of each conversation,
                            pause, a tool of the server run, the user awaited
 server/lib/turn.cpp|h      one turn of the agent as it goes, a machine that starts no thread,
                            reaches no socket and reads no clock
-server/lib/pulse.cpp|h     the clock of a turn, the twin of pulse.ts of the page
+server/lib/pulse.cpp|h     the clock of a turn, its moments those its host gives it, the twin of
+                           pulse.ts of the page
+server/lib/clock.cpp|h     the one clock of the server: the time of the machine, never going back
 server/lib/compaction.cpp|h
                            the compaction of a history, which the page runs too
 server/lib/protocol.cpp|h  how an endpoint speaks: a request as a protocol writes it, an event

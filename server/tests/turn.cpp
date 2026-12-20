@@ -76,7 +76,7 @@ int main() {
         c.id = conversation_uuid();
         conversation_entry user;
         user.text = "go";
-        conversation_append(c, std::nullopt, user);
+        conversation_append(c, std::nullopt, user, now);
         library_create(c);
         id                      = c.id;
         const std::string first = c.entries[0].id;
@@ -99,7 +99,7 @@ int main() {
     // what a page following the conversations is told since it last read
     library_follower page;
     const auto       told = [&] {
-        return library_follow(page, 0, {});
+        return library_follow(page, 0, {}, START);
     };
     // an answer handed whole to the turn: its head, its body, its end
     const auto handed = [&](turn & t, double now, int status, const api_headers & headers, const std::string & body) {
@@ -121,6 +121,11 @@ int main() {
     {
         turn t;
         open(t, START);
+        const std::string began = told();
+        law(began.find("\"protocol\":1,\"now\":1000,") != std::string::npos &&
+                began.find("\"phase\":\"preparing\"") != std::string::npos &&
+                began.find("\"since\":1000,") != std::string::npos,
+            "the pulse of a turn tells its moments as its host gave them, on the clock a page is told");
         law(t.state == TURN_PICKING && turn_sent(t).method == "GET" && turn_sent(t).url == "http://e/v1/models",
             "a round asks its endpoint for its models, whose protocol reads what it says of them");
         answered(t, START, 401, JSON_TYPE, "{\"error\":{\"message\":\"bad key\"}}");

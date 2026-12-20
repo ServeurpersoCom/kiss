@@ -22,7 +22,8 @@ constexpr const char * PHASE_CALLING    = "calling";
 constexpr const char * PHASE_RUNNING    = "running";
 constexpr const char * PHASE_COMPACTING = "compacting";
 
-// the clock of one turn, in milliseconds of pulse_now()
+// the clock of one turn, its moments those its host gives it, in
+// milliseconds since the epoch
 struct pulse {
     // the round streamed now, from 1
     int         round = 1;
@@ -47,9 +48,6 @@ struct pulse {
     double      generation = 0;
 };
 
-// the monotonic clock of the server, in milliseconds
-double pulse_now();
-
 // a turn that starts now
 pulse pulse_start(double now);
 
@@ -72,8 +70,8 @@ void pulse_held(pulse & p, double ms);
 // what the turn spent, once it streamed anything
 std::optional<conversation_stats> pulse_stats(pulse & p, double now);
 
-// the pulse as a page shows it, its moments on the clock of conversation_now()
-// so that it holds as written until it changes: {"round","phase","name",
+// the pulse as a page shows it, its moments as they were given, so that it
+// holds as written until it changes: {"round","phase","name",
 // "status","attempt","attempts","since" the phase began,"first" and "last"
 // chunk of the round, null before them,"tokens" of the round}
 std::string pulse_json(const pulse & p);

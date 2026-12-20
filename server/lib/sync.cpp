@@ -6,6 +6,7 @@
 #include "engine/engine.h"
 #include "engine/keychain.h"
 #include "lib/agent.h"
+#include "lib/clock.h"
 #include "lib/http.h"
 #include "lib/json.h"
 #include "lib/library.h"
@@ -17,6 +18,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <functional>
 #include <memory>
@@ -95,7 +97,7 @@ void sync_events(const httplib::Request &                                req,
     agent_attach();
     log_info("Sync", "%s follows the conversations", from.c_str());
     for (int idle = 0; open();) {
-        const std::string events = library_follow(f, TICK_MS, keychain_known());
+        const std::string events = library_follow(f, TICK_MS, keychain_known(), clock_now());
         idle                     = events.empty() ? idle + TICK_MS : 0;
         if ((!events.empty() || idle >= IDLE_MS) && !ws.send(events)) {
             break;
@@ -205,7 +207,7 @@ static refusal say(const std::string &                               id,
         conversation_entry e;
         e.role = ROLE_USER;
         e.text = text;
-        return c.entries[conversation_append(c, parent ? *parent : c.leaf, e)].id;
+        return c.entries[conversation_append(c, parent ? *parent : c.leaf, e, clock_now())].id;
     });
 }
 
@@ -242,7 +244,7 @@ static refusal enter(acting & a, const char * field, const char * missing, bool 
         // it
         conversation c;
         c.id      = conversation_uuid();
-        c.updated = conversation_now();
+        c.updated = std::floor(clock_now());
         library_create(c);
         a.id = c.id;
     }

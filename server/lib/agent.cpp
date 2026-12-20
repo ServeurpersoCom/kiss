@@ -8,6 +8,7 @@
 
 #include "engine/keychain.h"
 #include "lib/api.h"
+#include "lib/clock.h"
 #include "lib/json.h"
 #include "lib/log.h"
 #include "lib/pulse.h"
@@ -42,9 +43,9 @@ static void hand(running_t & r, const std::function<void(double now)> & fed) {
     {
         std::lock_guard<std::mutex> lock(g_core);
         if (r.stop.stopped) {
-            turn_stopped(r.t, pulse_now());
+            turn_stopped(r.t, clock_now());
         } else {
-            fed(pulse_now());
+            fed(clock_now());
         }
     }
     g_moved.notify_all();
@@ -73,7 +74,7 @@ static void sending(running_t & r, uint64_t n) {
         },
         [&](const char * piece, size_t size) {
             std::lock_guard<std::mutex> lock(g_core);
-            return turn_piece(t, n, pulse_now(), piece, size);
+            return turn_piece(t, n, clock_now(), piece, size);
         });
     hand(r, [&](double now) { turn_ended(t, n, now, unanswered); });
 }
@@ -213,7 +214,7 @@ static std::string answer(const std::string & id, const char * kind, uint64_t qu
     std::string why;
     {
         std::lock_guard<std::mutex> lock(g_core);
-        why = turn_answered(r->t, kind, question, said, pulse_now());
+        why = turn_answered(r->t, kind, question, said, clock_now());
     }
     g_moved.notify_all();
     return why;
@@ -248,7 +249,7 @@ void agent_detach() {
     }
     for (const auto & r : turns()) {
         std::lock_guard<std::mutex> lock(g_core);
-        turn_left(r->t, pulse_now());
+        turn_left(r->t, clock_now());
     }
     g_moved.notify_all();
 }
@@ -262,7 +263,7 @@ bool agent_busy(const std::string & id) {
 static void stop(running_t & r) {
     {
         std::lock_guard<std::mutex> lock(g_core);
-        turn_stopped(r.t, pulse_now());
+        turn_stopped(r.t, clock_now());
     }
     r.stop.stop();
     g_moved.notify_all();
@@ -287,7 +288,7 @@ std::string agent_command(const std::string & id, const std::string & input) {
     }
     {
         std::lock_guard<std::mutex> lock(g_core);
-        turn_command(r->t, id, input, pulse_now());
+        turn_command(r->t, id, input, clock_now());
     }
     quit_thread([r] { drive(r); });
     return "";
@@ -303,7 +304,7 @@ std::string agent_answer(const std::string &                                id,
     std::string why;
     {
         std::lock_guard<std::mutex> lock(g_core);
-        why = turn_answer(r->t, id, user, compact, pulse_now());
+        why = turn_answer(r->t, id, user, compact, clock_now());
     }
     if (!why.empty()) {
         leave(id);

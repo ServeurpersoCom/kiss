@@ -146,13 +146,13 @@ conversation conversation_stored(const conversation & c);
 // a random UUID, version 4 of RFC 9562
 std::string conversation_uuid();
 
-// now, in milliseconds since the epoch
-double conversation_now();
-
 // a message entering the conversation after an entry, none for a first one,
-// with a new id and the moment it entered; the leaf moves to it; returns its
-// index
-size_t conversation_append(conversation & c, const std::optional<std::string> & parent, conversation_entry e);
+// with a new id and now, the moment it enters, in milliseconds since the
+// epoch; the leaf moves to it; returns its index
+size_t conversation_append(conversation &                     c,
+                           const std::optional<std::string> & parent,
+                           conversation_entry                 e,
+                           double                             now);
 
 // the entries from the first one to the leaf: the thread, and the history the
 // model reads
