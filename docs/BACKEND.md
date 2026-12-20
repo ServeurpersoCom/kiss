@@ -418,7 +418,8 @@ conversation alone, named by its id. The server reads them all as it starts; a f
 read as the page reads it is logged and left out. Copying a file out exports a conversation, copying
 one in imports it at the next start. `show conversations` lists them, the newest first, the one a
 batch runs in marked `* `, and `erase` removes a conversation with its file, an MCP client asking
-the user first as the page does, `Erase "title"`, else `Erase this conversation`.
+the user first as the page does, `Erase "title"`, else `Erase this conversation`. The yes names the
+conversations the question was about: one that came since has it asked anew, nothing erased.
 
 The pages that show them follow them, as many as are open, and never write one: the server alone
 changes a conversation, at once in its memory, and tells every page. The files follow as a page

@@ -678,6 +678,23 @@ int main() {
     law(erase.asks.size() == 1 && erase.asks[0].question == "erase this conversation",
         "an erase asks for a conversation as the page asks: " +
             (erase.asks.empty() ? std::string() : erase.asks[0].question));
+    // the yes to an erase names the conversations asked about: one that came
+    // since has the question asked anew, nothing erased
+    {
+        const engine_result every = engine_run("erase conversations", ENGINE_MCP);
+        conversation        came;
+        came.id = "came-since";
+        library_create(came);
+        const engine_typed yes = {
+            { every.asks.empty() ? "" : every.asks[0].key, ENGINE_YES }
+        };
+        const engine_result since = engine_run("erase conversations", ENGINE_MCP, yes);
+        bool                stays = false;
+        library_each([&](const conversation & each) { stays = stays || each.id == c.id; });
+        law(every.asks.size() == 1 && since.asks.size() == 1 && since.asks[0].key != every.asks[0].key && stays,
+            "a yes to an erase erases no conversation that came since its question");
+        library_remove({ came.id });
+    }
     // a batch that asks several things asks them under one question, each on
     // a line of its own as the lines of the batch, the CLI as written
     const std::string batch =

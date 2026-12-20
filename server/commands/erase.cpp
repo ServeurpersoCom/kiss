@@ -55,7 +55,13 @@ static step_t compile_erase(const words_t & args) {
         const std::string titled   = gone.size() == 1 ? conversation_titled(gone[0].title) : "";
         const std::string question = gone.size() == 1 ? "erase" + (titled.empty() ? " this conversation" : titled) :
                                                         "erase " + std::to_string(gone.size()) + " conversations";
-        if (!engine_confirmed(ctx, "erase " + name, question, true)) {
+        // the yes names what it erases: one that answers an earlier question
+        // erases no conversation that came since, the question asked anew
+        words_t           ids;
+        for (const conversation & c : gone) {
+            ids.push_back(c.id);
+        }
+        if (!engine_confirmed(ctx, "erase " + join(ids, " "), question, true)) {
             return std::string();
         }
         words_t out;

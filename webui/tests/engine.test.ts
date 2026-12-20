@@ -969,6 +969,20 @@ describe('an erase', () => {
 		).toBe('% nobody is here to confirm the erase');
 	});
 
+	it('asks anew when a conversation came since its question', async () => {
+		const k = await page();
+		const all = shelf([talk('ab12-1', 'one', 2), talk('cd56-3', 'two', 1)]);
+		const confirm = async (question: string) => {
+			all.asked.push(question);
+			if (all.asked.length === 1) local.library.unpack(file([talk('ef78-4', 'late', 3)]));
+			return true;
+		};
+		expect((await k.run('erase conversations', 'llm', { ...all, confirm })).text).toBe(
+			'- ef78-4 late\n- ab12-1 one\n- cd56-3 two'
+		);
+		expect(all.asked).toEqual(['Erase 2 conversations?', 'Erase 3 conversations?']);
+	});
+
 	it('takes a configuration whole before a conversation of the same word', async () => {
 		const k = await page();
 		await k.run('set chat system-prompt blue', 'user');
