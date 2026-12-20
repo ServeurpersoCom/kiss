@@ -214,7 +214,7 @@ function turned(id: string, t: Turn | null): void {
 	p.since = at(t.since);
 	p.first = at(t.first);
 	p.last = at(t.last);
-	p.tokens = t.tokens;
+	p.tokens = t.tokens ?? NaN;
 	turns.set(id, p);
 }
 

@@ -19,6 +19,9 @@ describe('the line of a turn', () => {
 		const three = told({ phase: 'writing', since: 140, first: 100, last: 140, tokens: 3 });
 		expect(line(three, 1340)).toBe('Writing - 1,200 ms - 3 tokens - 50.0 t/s');
 		expect(line(told({ phase: 'writing', since: 10 }), 60)).toBe('Writing - 50 ms - 0 tokens');
+		// an endpoint whose chunks are no tokens counts them once the round ends
+		const coarse = told({ phase: 'writing', since: 10, first: 10, last: 40, tokens: NaN });
+		expect(line(coarse, 60)).toBe('Writing - 50 ms');
 	});
 
 	it('names the call written and the tool run, and the round from the second on', () => {

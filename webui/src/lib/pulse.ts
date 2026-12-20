@@ -34,7 +34,9 @@ export interface Pulse {
 	// the first chunk of the round and the last of the turn, NaN before them
 	first: number;
 	last: number;
-	// the tokens of the round, one per chunk until the endpoint counts them
+	// the tokens of the round, one per chunk until the endpoint counts them,
+	// NaN while the endpoint streams chunks that are no tokens and counts them
+	// itself once the round ends
 	tokens: number;
 }
 
@@ -72,13 +74,15 @@ const PHASES: Record<Phase, string> = {
 
 // the line of a turn at a moment, each of its parts capital: its round from the
 // second on, the phase and its clock, and while it streams its tokens and their
-// rate, from its second token, between its first chunk and its last
+// rate, from its second token, between its first chunk and its last, when its
+// chunks are tokens
 export function line(p: Pulse, now: number): string {
 	const parts = p.round > 1 ? [`round ${p.round}`] : [];
 	parts.push(p.name ? `${PHASES[p.phase]} ${p.name}` : p.phase);
 	if (p.phase === 'retrying') parts.push(`error ${p.status}`, `attempt ${p.attempt}/${p.attempts}`);
 	parts.push(ms(now - p.since));
-	if (p.phase === 'thinking' || p.phase === 'writing' || p.phase === 'compacting') {
+	const streams = p.phase === 'thinking' || p.phase === 'writing' || p.phase === 'compacting';
+	if (streams && !Number.isNaN(p.tokens)) {
 		parts.push(tokens(p.tokens));
 		if (p.tokens > 1) parts.push(rate(p.tokens - 1, p.last - p.first));
 	}

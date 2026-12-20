@@ -99,6 +99,12 @@ std::string pulse_json(const pulse & p) {
         yyjson_mut_obj_add_int(doc.get(), o, "first", at(p.first));
         yyjson_mut_obj_add_int(doc.get(), o, "last", at(p.last));
     }
-    yyjson_mut_obj_add_int(doc.get(), o, "tokens", (int64_t) std::llround(p.tokens));
+    // an endpoint that tells when its model begins streams chunks that are no
+    // tokens, and counts them itself once the round ends
+    if (p.begun < 0) {
+        yyjson_mut_obj_add_int(doc.get(), o, "tokens", (int64_t) std::llround(p.tokens));
+    } else {
+        yyjson_mut_obj_add_null(doc.get(), o, "tokens");
+    }
     return json_write(doc);
 }

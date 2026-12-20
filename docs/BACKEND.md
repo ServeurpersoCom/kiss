@@ -491,8 +491,9 @@ one of `preparing`, `waiting`, `retrying`, `thinking`, `writing`, `calling`, `ru
 `compacting`, since when it began, the endpoint or the tool it names, or the server a round waits
 for before it streams as the configuration names it, `mcp sandbox`, `endpoints prod`, the status,
 attempt and attempts of an endpoint asked again, and the first and last chunk of the round with its
-tokens, `null` before them. It changes as the turn does; a page reads its moments on its own clock
-from `now`, and runs the line itself.
+tokens, `null` before them, the tokens themselves `null` while an endpoint that tells when its model
+begins streams the round, since its chunks are no tokens. It changes as the turn does; a page reads
+its moments on its own clock from `now`, and runs the line itself.
 
 The question is `{"kind":"call","tool":...,"args":...}` for a call in `consent`,
 `{"kind":"form","server":...,"input":...}` for a form a tool asks the user to fill, `input` the MCP

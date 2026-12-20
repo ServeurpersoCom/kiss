@@ -125,54 +125,6 @@ int main() {
         answered(t, now, HTTP_OK, EVENTS_TYPE, events);
     };
 
-    // the time the tokens of a round took: from when the endpoint told that
-    // the model began, else from the first chunk, counted as long as each of
-    // the others, since it held tokens written before it came
-    {
-        const auto spent = [](bool begun, bool role, int chunks, double usage) {
-            pulse p = pulse_start(0);
-            if (begun) {
-                pulse_begin(p, 100);
-            }
-            if (role) {
-                pulse_chunk(p, false, 150);
-            }
-            for (int i = 0; i < chunks; i++) {
-                pulse_chunk(p, true, 1000 + i * 100);
-            }
-            pulse_close(p, usage);
-            return pulse_stats(p, 2000);
-        };
-        const auto coarse = spent(false, true, 3, 30);
-        const auto told   = spent(true, false, 3, 30);
-        const auto alone  = spent(false, false, 1, 30);
-        law(coarse && coarse->tokens == 30 && coarse->generation == 300 && told && told->generation == 1100 && alone &&
-                alone->tokens == 30 && alone->generation == 0,
-            "the tokens of a round are timed from when the model began, the first chunk as long as the others "
-            "when no endpoint tells it");
-        engine_run("set endpoints protocol e responses", ENGINE_ADMIN);
-        turn t;
-        open(t, START);
-        const uint64_t    n = t.awaited;
-        const api_headers events{
-            { TYPE_HEADER, EVENTS_TYPE }
-        };
-        const std::string created = "data: {\"type\":\"response.created\"}\n\n";
-        const std::string written =
-            "data: {\"type\":\"response.output_text.delta\",\"delta\":\"hi\"}\n\n"
-            "data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":5,"
-            "\"output_tokens\":40}}}\n\n";
-        turn_head(t, n, HTTP_OK, "", events);
-        turn_piece(t, n, START + TICK, created.data(), created.size());
-        turn_piece(t, n, START + 11 * TICK, written.data(), written.size());
-        turn_ended(t, n, START + 11 * TICK, "");
-        const conversation_entry said = answer();
-        law(t.state == TURN_DONE && said.rounds.size() == 1 && said.rounds[0].text == "hi" && said.stats &&
-                said.stats->tokens == 40 && said.stats->generation == 10 * TICK,
-            "a round whose endpoint tells that the model began counts its tokens from then, those it thought "
-            "unseen included");
-        engine_run("no endpoints protocol e", ENGINE_ADMIN);
-    }
     {
         const std::string pages = turn_page_tool().description;
         law(pages.find("Configures every KiSS page attached to this server") == 0 &&
@@ -300,6 +252,58 @@ int main() {
             "are out of what the turn spent");
         turn_stopped(t, now + TICK);
         law(!answer().error && answer().rounds.size() == 2, "a stop that comes once the turn ended changes nothing");
+    }
+
+    // the time the tokens of a round took: from when the endpoint told that
+    // the model began, else from the first chunk, counted as long as each of
+    // the others, since it held tokens written before it came
+    {
+        const auto spent = [](bool begun, bool role, int chunks, double usage) {
+            pulse p = pulse_start(0);
+            if (begun) {
+                pulse_begin(p, 100);
+            }
+            if (role) {
+                pulse_chunk(p, false, 150);
+            }
+            for (int i = 0; i < chunks; i++) {
+                pulse_chunk(p, true, 1000 + i * 100);
+            }
+            pulse_close(p, usage);
+            return pulse_stats(p, 2000);
+        };
+        const auto coarse = spent(false, true, 3, 30);
+        const auto began  = spent(true, false, 3, 30);
+        const auto alone  = spent(false, false, 1, 30);
+        law(coarse && coarse->tokens == 30 && coarse->generation == 300 && began && began->generation == 1100 &&
+                alone && alone->tokens == 30 && alone->generation == 0,
+            "the tokens of a round are timed from when the model began, the first chunk as long as the others "
+            "when no endpoint tells it");
+        engine_run("set endpoints protocol e responses", ENGINE_ADMIN);
+        turn t;
+        open(t, START);
+        const uint64_t    n = t.awaited;
+        const api_headers events{
+            { TYPE_HEADER, EVENTS_TYPE }
+        };
+        const std::string created = "data: {\"type\":\"response.created\"}\n\n";
+        const std::string written =
+            "data: {\"type\":\"response.output_text.delta\",\"delta\":\"hi\"}\n\n"
+            "data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":5,"
+            "\"output_tokens\":40}}}\n\n";
+        turn_head(t, n, HTTP_OK, "", events);
+        const bool counted = told().find("\"tokens\":0") != std::string::npos;
+        turn_piece(t, n, START + TICK, created.data(), created.size());
+        turn_piece(t, n, START + 11 * TICK, written.data(), written.size());
+        law(counted && told().find("\"tokens\":null") != std::string::npos,
+            "a round whose endpoint counts its tokens itself tells a page none while it streams");
+        turn_ended(t, n, START + 11 * TICK, "");
+        const conversation_entry said = answer();
+        law(t.state == TURN_DONE && said.rounds.size() == 1 && said.rounds[0].text == "hi" && said.stats &&
+                said.stats->tokens == 40 && said.stats->generation == 10 * TICK,
+            "a round whose endpoint tells that the model began counts its tokens from then, those it thought "
+            "unseen included");
+        engine_run("no endpoints protocol e", ENGINE_ADMIN);
     }
 
     {

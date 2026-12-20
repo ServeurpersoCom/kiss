@@ -78,7 +78,7 @@ export interface Turn {
 	since: number;
 	first: number | null;
 	last: number | null;
-	tokens: number;
+	tokens: number | null;
 }
 
 // what an MCP server asks the user for: its method, and its parameters

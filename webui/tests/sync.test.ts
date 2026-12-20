@@ -150,6 +150,9 @@ describe('the conversations of a KiSS server', () => {
 		expect(performance.now() - p.since).toBeGreaterThanOrEqual(1500);
 		expect(performance.now() - p.since).toBeLessThan(2500);
 		expect(app.replies.a).toBe(app.conversations.find((c) => c.id === 'a')!.entries[1]);
+		// a round whose endpoint counts its tokens itself tells none meanwhile
+		s.push({ set: ['a', 'turn'], value: { ...turn, tokens: null } });
+		await vi.waitFor(() => expect(turnOf('a')!.tokens).toBeNaN());
 
 		s.push({ set: ['a', 'turn'], value: null });
 		await vi.waitFor(() => expect('a' in app.replies).toBe(false));

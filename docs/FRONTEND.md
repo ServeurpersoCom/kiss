@@ -657,7 +657,9 @@ One line under the turn says what the system does now, redrawn at every frame of
 
 It hides while a question of the turn stands, as the time the user takes is none of the system. A
 request asks the endpoint to count its tokens, `stream_options` of OpenAI, one per chunk counting
-until it does. Once the turn ends, what it spent stays with its answer, beside its time:
+until it does; an endpoint that tells when its model begins, `messages` or `responses`, streams
+chunks that are no tokens, so its line shows its clock alone, `Writing - 3,518 ms`, until it
+counts them. Once the turn ends, what it spent stays with its answer, beside its time:
 `1,204 tokens - 51.3 t/s - 23,512 ms`, the rate over the generation alone, the last figure the whole
 time of the system. The generation of a round runs from when its endpoint tells that the model
 begins, as `messages` and `responses` do, so the tokens a model thinks unseen are timed too; an
