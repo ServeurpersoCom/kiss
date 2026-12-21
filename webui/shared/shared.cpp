@@ -915,6 +915,36 @@ __attribute__((export_name("routed"))) int routed(const char * text, size_t size
     });
 }
 
+// the items of a module a batch sends through a proxy it did not go through
+// before, [{"name", "proxy", "keyed"}], as lib/remote tells them: {"module",
+// "of", "source"}, the configuration the batch writes and the one whose
+// servers are asked, each as a batch asked the page of it, else the one that
+// runs
+__attribute__((export_name("rerouted"))) int rerouted(const char * text, size_t size) {
+    return answering(text, size, [](const std::string & input) {
+        const json_doc   doc = json_read(input);
+        yyjson_val *     v   = yyjson_doc_get_root(doc.get());
+        const json_mut   out = json_new();
+        yyjson_mut_val * all = yyjson_mut_arr(out.get());
+        yyjson_mut_doc_set_root(out.get(), all);
+        // each configuration read in its turn, none inside another
+        words_t servers;
+        configured(yyjson_obj_get(v, "source"), [&](const engine_reader & source) { servers = source.names("mcp"); });
+        const layer  running = engine_running();
+        const reader before(running);
+        configured(yyjson_obj_get(v, "of"), [&](const engine_reader & config) {
+            for (const remote_route & r :
+                 remote_rerouted(json_text(yyjson_obj_get(v, "module")), config, before, servers)) {
+                yyjson_mut_val * one = yyjson_mut_arr_add_obj(out.get(), all);
+                json_put(out.get(), one, "name", r.name);
+                json_put(out.get(), one, "proxy", r.proxy);
+                yyjson_mut_obj_add_bool(out.get(), one, "keyed", r.keyed);
+            }
+        });
+        return json_write(out.get());
+    });
+}
+
 // a value as a line writes it, bare when it reads back so
 __attribute__((export_name("quote"))) int quoted(const char * text, size_t size) {
     return answering(text, size, [](const std::string & value) { return quote(value); });
@@ -1036,12 +1066,19 @@ __attribute__((export_name("ended"))) int ended(int doing, double now, const cha
             if (a->second.chat) {
                 // the model a turn would ask, the one the endpoint lists
                 // when chat model names none, or why a turn would have none
-                json_put(out.get(), o, "endpoint", a->second.models.asked.server.name);
+                // and what a save warns of it: none a turn would find, or one
+                // its endpoint does not serve
+                const std::string endpoint = a->second.models.asked.server.name;
+                std::string       warns;
                 try {
-                    json_put(out.get(), o, "model", a->second.model.empty() ? models_only(list) : a->second.model);
+                    const std::string model = a->second.model.empty() ? models_only(list) : a->second.model;
+                    if (std::find(ids.begin(), ids.end(), model) == ids.end()) {
+                        warns = endpoint + " does not serve " + model + FIX + "show models";
+                    }
                 } catch (const std::exception & e) {
-                    json_put(out.get(), o, "unset", explained(e));
+                    warns = explained(e);
                 }
+                json_put(out.get(), o, "warns", warns);
             }
             g_servers.erase(a);
             return json_write(out.get());
@@ -1249,8 +1286,12 @@ __attribute__((export_name("served"))) int served(const char * text, size_t size
                     yyjson_mut_val * one = yyjson_mut_arr_add_obj(d, list);
                     json_put(d, one, "server", server);
                     json_put(d, one, "name", t.name);
-                    json_put(d, one, "served", mcp_unique(taken, server, t.name));
+                    const std::string served = mcp_unique(taken, server, t.name);
+                    json_put(d, one, "served", served);
                     json_put(d, one, "item", mcp_item(server, t.name));
+                    // a tool left out, as the user reads it
+                    json_put(d, one, "problem",
+                             served.empty() ? "mcp " + server + ": " + mcp_left_out(server, t.name) : "");
                 }
             }
         });

@@ -9,8 +9,8 @@ export default {
 		// headers, the url and key of this one waiting until it goes direct
 		proxy: { kind: 'string', named: true, guard: true, of: 'mcp' }
 	},
-	verify(config, before, source) {
-		return routed('endpoints', config, before, source);
+	verify(config, _before, source) {
+		return routed('endpoints', config, source);
 	},
 	// every endpoint lists its models
 	async check(config) {

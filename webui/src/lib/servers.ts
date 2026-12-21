@@ -1,5 +1,5 @@
 import type { ConfigReader } from '../engine/engine.js';
-import { MODEL_SEPARATOR, SERVED_SEPARATOR, SLASH } from './config.js';
+import { MODEL_SEPARATOR } from './config.js';
 import { ask } from './local.js';
 import { host, type Doors, type Server } from './shared.js';
 
@@ -33,17 +33,14 @@ export function models(
 	);
 }
 
-// what the save of a configuration warns of its chat model: one a turn would
-// not find, or one its endpoint does not serve; a page without an endpoint has
-// no chat to check, and an endpoint that fails is the warning of endpoints
+// what the save of a configuration warns of its chat model, as the core
+// tells it: one a turn would not find, or one its endpoint does not serve; a
+// page without an endpoint has no chat to check, and an endpoint that fails
+// is the warning of endpoints
 export async function chat(config: ConfigReader): Promise<string | null> {
 	if (!endpoints(config).length) return null;
 	const picked = await ask({ chat: true, of: config.asked });
-	if (picked.error) return null;
-	if (picked.unset) return picked.unset;
-	return picked.models!.includes(picked.model!)
-		? null
-		: `${picked.endpoint} does not serve ${picked.model} -> ${SLASH}show models`;
+	return picked.error ? null : picked.warns || null;
 }
 
 // every MCP server of a configuration as it answers now, by name: its tools,
@@ -79,8 +76,7 @@ export async function doors(
 
 // the tools a model of the page sees, as the servers of a configuration last
 // listed them: the item of every tool by the name the model calls it by, and
-// each tool left out, its name taken or no name a model API takes, telling so
-// as a problem the user reads
+// each tool left out, as the core tells it, a problem the user reads
 export function offered(config: ConfigReader): {
 	items: Record<string, string>;
 	problems: string[];
@@ -91,37 +87,23 @@ export function offered(config: ConfigReader): {
 			...own.map((name) => [name, name]),
 			...tools.filter((t) => t.served).map((t) => [t.served, t.item])
 		]),
-		problems: tools
-			.filter((t) => !t.served)
-			.map(
-				(t) =>
-					`mcp ${t.server}: tool ${t.name} left out, ${t.server}${SERVED_SEPARATOR}${t.name} is taken or no tool name`
-			)
+		problems: tools.filter((t) => t.problem).map((t) => t.problem)
 	};
 }
 
 // every item of the module the batch sends through a new proxy finds the
 // route of its name on that server, a route with a key when the item holds
-// one here, so the server it names keeps taking the requests the item sends
+// one here, so the server it names keeps taking the requests the item sends;
+// the core tells which items, and of each whether it goes
 export async function routed(
 	module: string,
 	config: ConfigReader,
-	before: ConfigReader,
 	source: ConfigReader
 ): Promise<string | null> {
-	for (const name of config.names(module)) {
-		const proxy = config.get(`${module} proxy`, name);
-		if (proxy === undefined || proxy === before.get(`${module} proxy`, name)) continue;
-		if (!source.names('mcp').includes(proxy)) continue;
-		const read = await ask({ read: proxy, method: ROUTES, of: source.asked });
+	for (const item of host.rerouted({ module, of: config.asked, source: source.asked })) {
+		const read = await ask({ read: item.proxy, method: ROUTES, of: source.asked });
 		if (read.error) return read.error;
-		const why = host.routed({
-			module,
-			name,
-			proxy,
-			keyed: config.get(`${module} key`, name) !== undefined,
-			result: read.result ?? {}
-		});
+		const why = host.routed({ module, ...item, result: read.result ?? {} });
 		if (why) return why;
 	}
 	return null;

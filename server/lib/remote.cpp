@@ -7,6 +7,8 @@
 #include "engine/text.h"
 #include "lib/json.h"
 
+#include <algorithm>
+
 // the module of the MCP servers, one of which a proxy names, and the key that
 // names it
 static const char * const SERVERS   = "mcp";
@@ -178,4 +180,20 @@ std::string remote_routed(const std::string & module,
         return "";
     }
     return "mcp " + proxy + " has no route " + name + " -> set proxies url " + name + " <url> on mcp " + proxy;
+}
+
+std::vector<remote_route> remote_rerouted(const std::string &              module,
+                                          const engine_reader &            config,
+                                          const engine_reader &            before,
+                                          const std::vector<std::string> & servers) {
+    std::vector<remote_route> out;
+    for (const std::string & name : config.names(module)) {
+        const auto proxy = config.get(module + " proxy", name);
+        if (!proxy || proxy == before.get(module + " proxy", name) ||
+            std::find(servers.begin(), servers.end(), *proxy) == servers.end()) {
+            continue;
+        }
+        out.push_back({ name, *proxy, config.get(module + " key", name).has_value() });
+    }
+    return out;
 }

@@ -7,6 +7,7 @@
 #include "lib/protocol.h"
 
 #include <string>
+#include <vector>
 
 // an item as it names its server
 struct remote {
@@ -25,6 +26,22 @@ struct remote {
 // telling whether the route holds a key
 constexpr const char * ROUTE_URI        = "kiss:proxy/";
 constexpr const char * ROUTE_KEYED_META = "kiss/keyed";
+
+// an item a batch sends through a proxy: its name, the MCP server its proxy
+// names, and whether it holds a key
+struct remote_route {
+    std::string name;
+    std::string proxy;
+    bool        keyed = false;
+};
+
+// the items of a module the configuration a batch writes sends through a
+// proxy they did not go through before, one of the MCP servers of the
+// configuration whose servers are asked: each is to find its route there
+std::vector<remote_route> remote_rerouted(const std::string &              module,
+                                          const engine_reader &            config,
+                                          const engine_reader &            before,
+                                          const std::vector<std::string> & servers);
 
 // why the item of a module does not go through the proxy it names, empty when
 // it does: the KiSS server the proxy names lists, among its resources, as

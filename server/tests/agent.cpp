@@ -21,6 +21,7 @@
 #include "engine/keychain.h"
 #include "engine/parse.h"
 #include "engine/run.h"
+#include "engine/schema.h"
 #include "engine/values.h"
 #include "factory.h"
 #include "httplib.h"
@@ -375,6 +376,15 @@ int main() {
             "a server is kept once it serves its tools with the key typed, one that fails otherwise is not");
         law(doors_next(config, moved, {}, { "locked" }).again && doors_next(config, { open[0] }, {}, {}).again,
             "a server named anew while it answered, or not asked, has every server asked again");
+        // an item sent through a proxy it did not go through before is to find
+        // its route there, when that proxy is a server that is asked
+        layer drafted                           = running;
+        drafted[stored("mcp proxy", "free")]    = "locked";
+        const std::vector<remote_route> through = remote_rerouted("mcp", reader(drafted), config, config.names("mcp"));
+        law(through.size() == 1 && through[0].name == "free" && through[0].proxy == "locked" && !through[0].keyed &&
+                remote_rerouted("mcp", reader(drafted), reader(drafted), config.names("mcp")).empty() &&
+                remote_rerouted("mcp", reader(drafted), config, {}).empty(),
+            "an item a batch sends through a new proxy that is asked is to find its route there");
         engine_run("no mcp url locked\nno mcp url free", ENGINE_ADMIN);
     }
 

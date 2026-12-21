@@ -386,10 +386,9 @@ static void name(turn & t) {
         for (mcp_tool & served : listed) {
             served.served          = mcp_unique(t.set.taken, served.server, served.name);
             served.item            = mcp_item(served.server, served.name);
-            const std::string told = "MCP server " + served.server + ": tool " + served.name +
-                                     (served.served.empty() ? " left out, " + mcp_prefixed(served.server, served.name) +
-                                                                  " is taken or no tool name" :
-                                                              " served as " + served.served);
+            const std::string told = "MCP server " + served.server + ": " +
+                                     (served.served.empty() ? mcp_left_out(served.server, served.name) :
+                                                              "tool " + served.name + " served as " + served.served);
             if (served.served != served.name && t.renamed.insert(told).second) {
                 if (served.served.empty()) {
                     log_error("Agent", "%s", told.c_str());

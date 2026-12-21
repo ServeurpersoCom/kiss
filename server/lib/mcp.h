@@ -53,6 +53,10 @@ std::string mcp_prefixed(const std::string & server, const std::string & name);
 // digits, _ and -, TOOL_NAME_MAX at most
 std::string mcp_unique(std::set<std::string> & taken, const std::string & server, const std::string & name);
 
+// what a tool of a server no name could serve is told: left out, the name it
+// would have borne taken or no name a model API takes
+std::string mcp_left_out(const std::string & server, const std::string & name);
+
 // the tools a server listed last while its url, key and headers stay, none
 // from a server never listed
 std::vector<mcp_tool> mcp_kept(const remote & r);

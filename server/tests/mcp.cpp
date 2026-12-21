@@ -342,6 +342,8 @@ int main() {
     }
     law(threw, "a server that answers what does not read serves nothing");
     law(mcp_kept(bad).empty(), "a server never listed keeps no tools");
+    law(mcp_left_out("s", "t") == "tool t left out, " + mcp_prefixed("s", "t") + " is taken or no tool name",
+        "a tool no name could serve is told left out, with the name it would have borne");
     {
         // a call holds once its server answers its result, an object under
         // the number of the request, whatever the status it answers with

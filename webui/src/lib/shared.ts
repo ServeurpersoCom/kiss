@@ -41,6 +41,7 @@ interface Core extends WebAssembly.Exports {
 	quote: Call;
 	seal: Call;
 	routed: Call;
+	rerouted: Call;
 	head(doing: number, at: number, size: number): number;
 	piece(doing: number, now: number, at: number, size: number): number;
 	ended(doing: number, now: number, at: number, size: number): number;
@@ -393,7 +394,8 @@ export interface Server {
 	models?: string[];
 	endpoint?: string;
 	model?: string;
-	unset?: string;
+	// what a save warns of the chat model, nothing when a turn would find it
+	warns?: string;
 	tools?: string[];
 	says?: { title?: string; description?: string };
 	result?: unknown;
@@ -437,6 +439,8 @@ interface Offered {
 	name: string;
 	served: string;
 	item: string;
+	// why it is left out, as the user reads it, nothing when it is served
+	problem: string;
 }
 
 // the core of the server as the page hosts it: its library holds the
@@ -488,6 +492,15 @@ export const host = {
 	},
 	ask(asked: Asked): Server {
 		return JSON.parse(call(core.ask, JSON.stringify(asked)));
+	},
+	// the items of a module a batch sends through a proxy they did not go
+	// through before, each to find its route on the server its proxy names
+	rerouted(of: {
+		module: string;
+		of?: number;
+		source?: number;
+	}): { name: string; proxy: string; keyed: boolean }[] {
+		return JSON.parse(call(core.rerouted, JSON.stringify(of)));
 	},
 	// why an item does not go through the proxy it names, given what the server
 	// of the proxy lists; empty when it goes

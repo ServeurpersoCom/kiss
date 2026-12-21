@@ -11,8 +11,8 @@ export default {
 		// headers, the url and key of this one waiting until it goes direct
 		proxy: { kind: 'string', named: true, guard: true, of: 'mcp' }
 	},
-	verify(config, before, source) {
-		return routed('mcp', config, before, source);
+	verify(config, _before, source) {
+		return routed('mcp', config, source);
 	},
 	// every server is asked its tools as soon as the configuration names it, so
 	// the first round that needs them finds them listed, the thread reading the

@@ -302,6 +302,10 @@ std::string mcp_unique(std::set<std::string> & taken, const std::string & server
     return valid && taken.insert(served).second ? served : "";
 }
 
+std::string mcp_left_out(const std::string & server, const std::string & name) {
+    return "tool " + name + " left out, " + mcp_prefixed(server, name) + " is taken or no tool name";
+}
+
 void mcp_forget(const words_t & named) {
     std::lock_guard<std::mutex> lock(g_mutex);
     for (auto it = g_sessions.begin(); it != g_sessions.end();) {
