@@ -534,6 +534,11 @@ describe('a detached page', () => {
 		local.erase(ids.slice(0, 2));
 		await vi.advanceTimersByTimeAsync(0);
 		expect(browser.refused).toBe(1);
+		// the turns tended again, as when the turn of the line ends, ask the
+		// browser nothing before the try
+		local.tend();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(browser.refused).toBe(1);
 		// another erase refused meanwhile waits for the same try
 		await k.remove([ids[2]]);
 		await vi.advanceTimersByTimeAsync(0);

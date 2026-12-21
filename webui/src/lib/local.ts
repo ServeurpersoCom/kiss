@@ -88,23 +88,31 @@ function told(): void {
 // before the conversation came back at the next start
 export const KEEP_RETRY_MS = 2000;
 let writing: Promise<void> = Promise.resolve();
-// the next try of an erase refused, one at a time however many are refused
+// the next try of an erase refused, one at a time however many are refused,
+// and the conversations whose erase waits for it: the core owes them at
+// every turn tended, the browser is asked again at the try alone, so no
+// write waits behind an erase it refuses
 let again: ReturnType<typeof setTimeout> | undefined;
+const refused = new Set<string>();
 
-function keep(): Promise<void> {
+function keep(retry = false): Promise<void> {
 	writing = writing.then(async () => {
-		const owed = host.owed();
+		const owed = host.owed().filter((f) => retry || f.text !== null || !refused.has(f.id));
 		if (!owed.length) return;
 		const why = await keepConversations(owed).then(
 			() => '',
 			(e: Error) => e?.message ?? 'the browser refuses to store the conversations'
 		);
-		for (const f of owed) host.written(f.id, why);
-		if (why && owed.some((f) => f.text === null)) {
-			console.error(`the browser erased no conversation: ${why}`);
+		for (const f of owed) {
+			host.written(f.id, why);
+			if (why && f.text === null) refused.add(f.id);
+			else refused.delete(f.id);
+		}
+		if (refused.size) {
+			if (why) console.error(`the browser erased no conversation: ${why}`);
 			again ??= setTimeout(() => {
 				again = undefined;
-				void keep();
+				void keep(true);
 			}, KEEP_RETRY_MS);
 		}
 		told();
