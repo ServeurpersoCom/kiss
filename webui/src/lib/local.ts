@@ -83,7 +83,10 @@ function told(): void {
 
 // the files the core owes stored in the browser, one writer at a time, so a
 // conversation always ends on the last state taken, the core told how each
-// went, a write as an erase, which it owes again while the browser refuses it
+// went, a write as an erase, which it owes again while the browser refuses
+// it: the page tries it again every KEEP_RETRY_MS, as nothing else would
+// before the conversation came back at the next start
+export const KEEP_RETRY_MS = 2000;
 let writing: Promise<void> = Promise.resolve();
 
 function keep(): Promise<void> {
@@ -95,6 +98,10 @@ function keep(): Promise<void> {
 			(e: Error) => e?.message ?? 'the browser refuses to store the conversations'
 		);
 		for (const f of owed) host.written(f.id, why);
+		if (why && owed.some((f) => f.text === null)) {
+			console.error(`the browser erased no conversation: ${why}`);
+			setTimeout(() => void keep(), KEEP_RETRY_MS);
+		}
 		told();
 	});
 	return writing;

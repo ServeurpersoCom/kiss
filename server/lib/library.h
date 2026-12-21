@@ -70,7 +70,8 @@ struct library_file {
     std::optional<std::string> text;
 };
 
-// whether the library owes a file, after up to wait_ms for one
+// whether the library owes a file, after up to wait_ms for one; an erase its
+// host could not make is owed again once the wait is over
 bool library_owing(int wait_ms);
 
 // the files the library owes, each as it stands now, taken: what it owes

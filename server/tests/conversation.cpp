@@ -480,10 +480,13 @@ int main() {
         store_keep(secrets);
         const bool kept = fs::exists(root / "stuck.json");
         fs::remove_all(root / "stuck.json" / "held");
+        // nothing changes in the library: the keeper is told to try again
+        const bool again = library_owing(0);
         store_keep(secrets);
+        const bool rested = !library_owing(0);
         log_level_set(LOG_INFO);
-        law(kept && !fs::exists(root / "stuck.json") && library_owed(secrets).empty(),
-            "a file the store could not erase is owed until it erases it");
+        law(kept && again && rested && !fs::exists(root / "stuck.json") && library_owed(secrets).empty(),
+            "a file the store could not erase is owed, and tried again, until it erases it");
         library_follow(f, 10, secrets, NOW);
     }
 

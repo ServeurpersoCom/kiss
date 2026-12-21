@@ -9,6 +9,7 @@
 #include "lib/log.h"
 
 #include <filesystem>
+#include <map>
 #include <mutex>
 #include <stdexcept>
 #include <system_error>
@@ -17,9 +18,11 @@ namespace fs = std::filesystem;
 
 static const char * const EXTENSION = ".json";
 
-static fs::path   g_dir;
+static fs::path                           g_dir;
 // one writer at a time
-static std::mutex g_writing;
+static std::mutex                         g_writing;
+// why the disk refused the file of a conversation last, by id, under g_writing
+static std::map<std::string, std::string> g_refused;
 
 // the conversation of a file, its id the name of the file
 static conversation read(const fs::path & path) {
@@ -70,7 +73,11 @@ void store_keep(const words_t & secrets) {
             why = ec ? "cannot erase: " + ec.message() : "";
         }
         library_written(f.id, why);
-        if (!why.empty()) {
+        // told once, as an erase the disk refuses is tried again at every tick
+        if (why.empty()) {
+            g_refused.erase(f.id);
+        } else if (g_refused[f.id] != why) {
+            g_refused[f.id] = why;
             log_error("Library", "%s: %s", path.u8string().c_str(), why.c_str());
         }
     }

@@ -477,13 +477,20 @@ describe('a detached page', () => {
 		const id = await k.say('one');
 		await k.over(id);
 		await vi.waitFor(() => expect(browser.kept.has(id)).toBe(true));
+		const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+		vi.useFakeTimers({ toFake: ['setTimeout'] });
 		browser.stuck = true;
 		await k.remove([id]);
-		await local.tend();
+		await vi.waitFor(() => expect(errors).toHaveBeenCalled());
 		expect(browser.kept.has(id)).toBe(true);
+		// with nothing else changing on the page, it tries again by itself
 		browser.stuck = false;
-		await local.tend();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(browser.kept.has(id)).toBe(true);
+		await vi.advanceTimersByTimeAsync(local.KEEP_RETRY_MS);
+		vi.useRealTimers();
 		await vi.waitFor(() => expect(browser.kept.has(id)).toBe(false));
+		errors.mockRestore();
 		// and owes it no more: nothing is asked of the browser again
 		const { host } = await import('../src/lib/shared.js');
 		await vi.waitFor(() => expect(host.owed()).toEqual([]));

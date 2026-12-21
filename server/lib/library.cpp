@@ -191,7 +191,9 @@ static bool owing() {
 
 bool library_owing(int wait_ms) {
     std::unique_lock<std::mutex> lock(g_mutex);
-    return g_changed.wait_for(lock, std::chrono::milliseconds(wait_ms), owing);
+    // an erase its host could not make wakes no one: it is owed again once
+    // the wait is over, so its host tries it again at that pace
+    return g_changed.wait_for(lock, std::chrono::milliseconds(wait_ms), owing) || !g_erasing.empty();
 }
 
 std::vector<library_file> library_owed(const words_t & secrets) {
