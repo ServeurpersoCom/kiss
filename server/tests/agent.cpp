@@ -627,16 +627,14 @@ int main() {
             { "erase " + waiting.id, ENGINE_YES }
         };
         const std::string erased = tools_config(yyjson_doc_get_root(doc.get()), yes, c.id, ALIVE).text;
-        const auto        runs   = [&] {
-            for (const std::shared_ptr<turn> & each : turns_all()) {
-                if (each->id == waiting.id) {
-                    return true;
-                }
-            }
-            return false;
-        };
-        when([&] { return !runs(); });
-        law(started && erased.find("- waiting-") == 0 && !runs(),
+        // its id is free again: a conversation that takes it runs a line,
+        // which a turn left behind would refuse
+        library_create(waiting);
+        const std::string line = "{\"id\":" + json_quote(waiting.id) + ",\"input\":\"show version\"}";
+        bool              free = false;
+        when([&] { return free = acted("command", line).empty(); });
+        when([&] { return !agent_busy(waiting.id); });
+        law(started && erased.find("- waiting-") == 0 && free,
             "a conversation a line erases while its turn waits for the user takes its turn with it: " + erased);
     }
     library_follower page;
