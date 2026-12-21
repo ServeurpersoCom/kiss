@@ -615,11 +615,12 @@ int main() {
         waiting.id = "waiting-conversation";
         library_create(waiting);
         const bool started = acted("send", "{\"id\":" + json_quote(waiting.id) + ",\"text\":\"twin\"}").empty();
+        bool       asked   = false;
         when([&] {
             library_follower look;
             library_follow(look, 0, {}, clock_now());
             const auto held = look.held.find(waiting.id);
-            return held != look.held.end() && !held->second.asking.empty();
+            return asked    = held != look.held.end() && !held->second.asking.empty();
         });
         const std::string                 lines = "{\"lines\":\"erase " + waiting.id + "\"}";
         const std::shared_ptr<yyjson_doc> doc(yyjson_read(lines.data(), lines.size(), 0), yyjson_doc_free);
@@ -634,7 +635,7 @@ int main() {
         bool              free = false;
         when([&] { return free = acted("command", line).empty(); });
         when([&] { return !agent_busy(waiting.id); });
-        law(started && erased.find("- waiting-") == 0 && free,
+        law(started && asked && erased.find("- waiting-") == 0 && free,
             "a conversation a line erases while its turn waits for the user takes its turn with it: " + erased);
         // a batch that erased two, one gone since by another hand: the other
         // goes all the same
