@@ -39,6 +39,7 @@ interface Core extends WebAssembly.Exports {
 	ask: Call;
 	doors: Call;
 	quote: Call;
+	seal: Call;
 	head(doing: number, at: number, size: number): number;
 	piece(doing: number, now: number, at: number, size: number): number;
 	ended(doing: number, now: number, at: number, size: number): number;
@@ -266,6 +267,10 @@ export const engine = {
 	// a value as a line writes it, bare when it reads back so
 	quote(value: string): string {
 		return call(core.quote, value);
+	},
+	// a text with every secret given read <removed>, as the keychain seals
+	seal(text: string, secrets: readonly string[]): string {
+		return call(core.seal, JSON.stringify({ text, secrets }));
 	},
 	boot(
 		factory: string,

@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { hold, secrets } from '../src/engine/keychain.js';
-import { sealText } from '../src/engine/seal.js';
+import { engine } from '../src/lib/shared.js';
 
 // a text sealed with every secret the keychain knows, as the page seals what
 // it answers a server
-const seal = (text: string): string => sealText(text, secrets());
+const seal = (text: string): string => engine.seal(text, secrets());
 
 afterEach(() => hold(() => []));
 

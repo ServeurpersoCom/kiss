@@ -6,10 +6,9 @@ import { keep } from './drafts.js';
 import { fill } from './form.js';
 import { pulse, type Pulse } from './pulse.js';
 import { secrets } from '../engine/keychain.js';
-import { sealText } from '../engine/seal.js';
 import { newest } from './conversation.js';
 import * as local from './local.js';
-import { host } from './shared.js';
+import { engine, host } from './shared.js';
 
 // the page follows the conversations of a KiSS server: it shows them as the
 // events of the server tell them and never writes one, the server changing
@@ -145,7 +144,7 @@ function run(id: string, request: Run & { question: number }): void {
 			const body = {
 				id,
 				question: request.question,
-				output: sealText(out.text, secrets()),
+				output: engine.seal(out.text, secrets()),
 				ok: out.ok
 			};
 			while (!stop.signal.aborted) {
