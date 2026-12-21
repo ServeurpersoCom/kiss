@@ -208,6 +208,32 @@ describe('the conversations of a KiSS server', () => {
 		await vi.waitFor(() => expect(app.asks).toEqual([]));
 	});
 
+	it('ask again a question whose answer did not reach the server, which still asks it', async () => {
+		const s = server();
+		app.conversations = [];
+		app.asks = [];
+		await config(true);
+		follow();
+		s.push({ set: [], value: { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] } });
+		const request = { kind: 'call', tool: 'web_search_exa', args: '{"q":"x"}', question: 1 };
+		s.push({ set: ['a', 'asking'], value: request });
+		await vi.waitFor(() => expect(app.asks.map((q) => q.from)).toEqual(['a']));
+		const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const taking = globalThis.fetch;
+		vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('down')));
+		const [ask] = app.asks;
+		if (ask.kind === 'grant') ask.settle('once');
+		await vi.waitFor(() => expect(errors).toHaveBeenCalled());
+		vi.stubGlobal('fetch', taking);
+		await vi.waitFor(() => expect(app.asks.map((q) => q.from)).toEqual(['a']));
+		const [again] = app.asks;
+		if (again.kind === 'grant') again.settle('once');
+		await vi.waitFor(() =>
+			expect(s.sent.some((r) => r.url.endsWith('/conversations/answer'))).toBe(true)
+		);
+		errors.mockRestore();
+	});
+
 	it('ask the next question of a turn the server asks once the one before it settled, unseen by the page', async () => {
 		const s = server();
 		app.conversations = [];

@@ -176,7 +176,16 @@ function ask(id: string, request: NonNullable<Conversation['asking']>): void {
 					question,
 					verdict
 				}));
-	void answered.then((body) => act('answer', body)).catch((e: Error) => console.error(e.message));
+	// an answer that does not reach the server leaves its turn waiting: the
+	// question is asked again while it stands
+	void answered.then(
+		(body) =>
+			act('answer', body).catch((e: Error) => {
+				console.error(e.message);
+				if (questions.get(id) === asked) ask(id, request);
+			}),
+		(e: Error) => console.error(e.message)
+	);
 }
 
 // the conversation the page shows, the one the URL names, the answer each
