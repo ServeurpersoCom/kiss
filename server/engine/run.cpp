@@ -278,10 +278,14 @@ static engine_result failed(std::optional<size_t> line, bool alone, const std::s
             text += ERROR_PREFIX;
         }
     }
+    engine_result r{ false, text, {} };
+    r.line = !line || alone ? 0 : *line + 1;
+    r.why  = split(message, '\n');
     if (!alone) {
-        text += std::string("\n") + ERROR_PREFIX + NOTHING_APPLIED;
+        r.text += std::string("\n") + ERROR_PREFIX + NOTHING_APPLIED;
+        r.why.push_back(NOTHING_APPLIED);
     }
-    return { false, text, {} };
+    return r;
 }
 
 // every line compiles before the first one runs, then runs on a copy of the
@@ -473,9 +477,12 @@ static engine_result batch(layer &                target,
         }
     }
     out.insert(out.end(), change.begin(), change.end());
-    return { true,  out.empty() ? (ctx.compact ? "" : comment("no change")) : join(out, "\n"),
-             {},    ctx.compact,
-             saved, ctx.forget };
+    engine_result r{ true, join(out, "\n"), {}, ctx.compact, saved, ctx.forget };
+    r.unchanged = out.empty() && !ctx.compact;
+    if (r.unchanged) {
+        r.text = comment("no change");
+    }
+    return r;
 }
 
 // the block a line that compiles belongs to, as IOS groups the lines of an

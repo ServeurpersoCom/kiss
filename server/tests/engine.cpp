@@ -108,6 +108,19 @@ int main() {
                 back == wrote && read(conf) == before,
             "write keeps one key in the startup-config, every other line of it as it was: " + wrote + " / " + kept);
         const engine_result asked = engine_run("write tools max-rounds", ENGINE_MCP);
+        {
+            // a batch tells its host what it would else read in its words
+            engine_run("set server hostname alone", ENGINE_ADMIN);
+            const engine_result same   = engine_run("set server hostname alone", ENGINE_ADMIN);
+            const engine_result broken = engine_run("set server hostname other\nbogus", ENGINE_ADMIN);
+            const engine_result lone   = engine_run("bogus", ENGINE_ADMIN);
+            law(same.ok && same.unchanged && same.text == "! no change" && !broken.ok && broken.line == 2 &&
+                    broken.why.size() == 2 && broken.why[1] == "nothing applied" &&
+                    broken.text == "% line 2: " + broken.why[0] + "\n% nothing applied" && lone.line == 0 &&
+                    lone.why.size() == 1 && lone.text == "% " + lone.why[0] && !lone.unchanged,
+                "a batch tells that it changed nothing, and of one that fails its line and why: " + broken.text);
+            engine_run("no server hostname", ENGINE_ADMIN);
+        }
         law(asked.asks.size() == 1 && asked.asks[0].kind == ENGINE_ASK_COMMAND &&
                 asked.asks[0].absent == "nobody is here to confirm the write" &&
                 asked.asks[0].refused == "the user wrote nothing" && asked.asks[0].shows.empty(),

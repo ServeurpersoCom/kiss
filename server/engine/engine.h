@@ -177,13 +177,20 @@ struct engine_result {
     std::string              text;
     std::vector<engine_ask>  asks;
     // the batch asks the conversation it ran in to compact its history
-    bool                     compact = false;
+    bool                     compact   = false;
     // the batch copied the running configuration: its host tells what the
     // checks of its modules find in it
-    bool                     saved   = false;
+    bool                     saved     = false;
     // the conversations the batch erases, which whoever hosts their turns
     // lets go, stopping the turn of each first
-    std::vector<std::string> forgot  = {};
+    std::vector<std::string> forgot    = {};
+    // of a batch that holds and changed nothing: its text says only that
+    bool                     unchanged = false;
+    // of a batch that fails: the line that failed, from 1, none for a batch
+    // of one line or one that fails whole, and why, line by line, as the
+    // text says it after what opens each of its lines
+    size_t                   line      = 0;
+    std::vector<std::string> why       = {};
 };
 
 // the values the user typed, by stored key: proxies key deepwiki, a yes

@@ -224,6 +224,17 @@ describe('the engine of the server, hosted by the page', () => {
 		// a copy of the running configuration, which the page checks
 		expect(engine.attempt('show version', 'admin', nothing).saved).toBe(false);
 		expect(engine.attempt('copy running-config kept', 'admin', nothing).saved).toBe(true);
+		// a batch that changed nothing, and one that fails, with its line
+		engine.attempt('set chat system-prompt same', 'admin', nothing);
+		expect(engine.attempt('set chat system-prompt same', 'admin', nothing).unchanged).toBe(true);
+		const broken = engine.attempt('set chat system-prompt other\nbogus', 'admin', nothing);
+		expect([broken.ok, broken.line, broken.why.length, broken.why[1]]).toEqual([
+			false,
+			2,
+			2,
+			'nothing applied'
+		]);
+		expect(engine.attempt('bogus', 'admin', nothing).line).toBe(0);
 		// a command a model sends asks its own yes, a write as a copy
 		const [write] = engine.attempt('write chat system-prompt', 'mcp', nothing).asks;
 		expect(write.kind).toBe('command');

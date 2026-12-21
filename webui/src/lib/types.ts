@@ -130,4 +130,10 @@ export interface Outcome {
 	text: string;
 	// the batch asks the conversation it ran in to compact its history
 	compact?: true;
+	// the batch holds and changed nothing
+	unchanged?: true;
+	// of a batch that fails: why, line by line, and the line of it that
+	// failed, from 1, when one of several did
+	why?: string[];
+	line?: number;
 }

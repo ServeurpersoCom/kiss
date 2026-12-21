@@ -40,9 +40,7 @@ import {
 const SENDER = { user: 'admin', llm: 'mcp' } as const;
 // where the browser keeps the configurations, the startup-config and the saves
 const FOLDER_STORAGE_KEY = 'configs';
-// how the engine opens what it says of a line of a batch that fails, and what
-// names the file it came from
-const LINE = 'line ';
+// what names the file a line that fails came from, before its number
 const FILE = 'file ';
 // how a value writes on a line that reads back, as the engine writes it
 const schema: Schema = {
@@ -89,10 +87,6 @@ function folder(): Record<string, Kept> {
 
 // the saves the browser keeps, by name, the startup-config aside
 const saves = (): string[] => Object.keys(folder()).filter((name) => name !== STARTUP_CONFIG);
-
-// a line of what a batch that failed says, without what opens it
-const bare = (line: string): string =>
-	line.startsWith(ERROR_PREFIX) ? line.slice(ERROR_PREFIX.length) : line;
 
 // the running configuration as the engine holds it now
 let now: Snapshot = { values: {}, names: {}, resets: {} };
@@ -186,10 +180,11 @@ function context(role: Role, scope: Scope): Context {
 			const ran = await run(text, role, scope);
 			if (!ran.ok) {
 				// a line that fails names its place in the file
-				const why = ran.text.split(NEWLINE).map(bare);
-				throw new Error(why.map((l) => (l.startsWith(LINE) ? FILE + l : l)).join(NEWLINE));
+				const [first = '', ...rest] = ran.why ?? [];
+				const where = ran.line ? `${FILE}line ${ran.line}: ` : '';
+				throw new Error([where + first, ...rest].join(NEWLINE));
 			}
-			return ran.text === comment('no change') ? '' : ran.text;
+			return ran.unchanged ? '' : ran.text;
 		}
 	};
 }
@@ -237,7 +232,7 @@ async function verified(asked: Verify): Promise<{ id: number; text: string }> {
 	return { id: asked.id, text: why ?? '' };
 }
 
-const failed = (why: string): Outcome => ({ ok: false, text: ERROR_PREFIX + why });
+const failed = (why: string): Outcome => ({ ok: false, text: ERROR_PREFIX + why, why: [why] });
 
 // what the user answers the questions of a batch, typed by their key: every
 // change the model asks goes on one card, once or refuse, a command that
@@ -371,7 +366,9 @@ export async function run(text: string, role: Role, scope: Scope = {}): Promise<
 			return {
 				ok: attempt.ok,
 				text: lines.join(NEWLINE),
-				...(attempt.compact ? { compact: true } : {})
+				...(attempt.compact ? { compact: true } : {}),
+				...(attempt.unchanged && lines.length === 1 ? { unchanged: true } : {}),
+				...(attempt.ok ? {} : { why: attempt.why, line: attempt.line })
 			};
 		}
 	} finally {

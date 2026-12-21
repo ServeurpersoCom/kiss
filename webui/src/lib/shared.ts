@@ -164,6 +164,12 @@ export interface Attempt {
 	// the batch copied the running configuration: the page tells what the
 	// checks of its modules find in it
 	saved: boolean;
+	// the batch holds and changed nothing
+	unchanged: boolean;
+	// of a batch that fails: the line that failed, from 1, none for a batch of
+	// one line, and why, line by line
+	line: number;
+	why: string[];
 	wants: Verify[];
 	calls: string[][];
 	verifies: Verify[];
