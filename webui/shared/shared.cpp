@@ -668,6 +668,40 @@ __attribute__((export_name("library_open"))) int library_open(const char * text,
     });
 }
 
+// what another tab of the browser stored since the page read it: the
+// conversations it changed, each as the file of one, and those it erased,
+// which the library takes as they stand; answers those that do not read, and
+// why
+__attribute__((export_name("taken"))) int taken(double now, const char * text, size_t size) {
+    return answering(text, size, [=](const std::string & input) {
+        const json_doc            doc = json_read(input);
+        std::vector<conversation> found;
+        words_t                   gone, skipped;
+        size_t                    i, n;
+        yyjson_val *              v;
+        yyjson_arr_foreach(yyjson_obj_get(yyjson_doc_get_root(doc.get()), "files"), i, n, v) {
+            try {
+                std::vector<conversation> held = conversation_parse(json_text(v));
+                if (held.size() != 1) {
+                    throw std::runtime_error("file.conversations: not one conversation");
+                }
+                found.push_back(std::move(held[0]));
+            } catch (const std::runtime_error & e) {
+                skipped.push_back(e.what());
+            }
+        }
+        yyjson_arr_foreach(yyjson_obj_get(yyjson_doc_get_root(doc.get()), "gone"), i, n, v) {
+            gone.push_back(json_text(v));
+        }
+        actions_taken(std::move(found), gone, now);
+        const json_mut   out = json_new();
+        yyjson_mut_val * o   = yyjson_mut_obj(out.get());
+        yyjson_mut_doc_set_root(out.get(), o);
+        words_put(out.get(), o, "skipped", skipped);
+        return json_write(out.get());
+    });
+}
+
 // what the page holds of the conversations, as a page that follows a server
 static library_follower g_page;
 

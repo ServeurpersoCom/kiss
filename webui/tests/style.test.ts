@@ -8,7 +8,8 @@ import type { ConfigReader as Config } from '../src/engine/engine.js';
 // the browser database stays out: the conversations live in the page alone
 vi.mock('../src/lib/db.js', () => ({
 	listConversations: async () => [],
-	keepConversations: async () => {}
+	keepConversations: async () => [],
+	takeConversations: async () => ({ files: [], gone: [] })
 }));
 
 // every component of the page, its source by its file

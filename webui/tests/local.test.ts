@@ -11,7 +11,9 @@ const browser = vi.hoisted(() => ({
 	kept: new Map<string, object>(),
 	full: null as string | null,
 	stuck: false,
-	refused: 0
+	refused: 0,
+	// the conversations another tab stored since the page read them
+	theirs: new Set<string>()
 }));
 
 vi.mock('../src/lib/db.js', () => ({
@@ -26,10 +28,23 @@ vi.mock('../src/lib/db.js', () => ({
 			browser.refused++;
 			throw new Error('the browser lets nothing go');
 		}
-		for (const f of owed) {
+		const mine = owed.filter((f) => !browser.theirs.has(f.id));
+		for (const f of mine) {
 			if (f.text === null) browser.kept.delete(f.id);
 			else browser.kept.set(f.id, JSON.parse(f.text).conversations[0]);
 		}
+		return owed.filter((f) => browser.theirs.has(f.id)).map((f) => f.id);
+	},
+	takeConversations: async (ids: string[]) => {
+		for (const id of ids) browser.theirs.delete(id);
+		return {
+			files: ids
+				.filter((id) => browser.kept.has(id))
+				.map((id) =>
+					JSON.stringify({ kiss: 'conversations', conversations: [browser.kept.get(id)] })
+				),
+			gone: ids.filter((id) => !browser.kept.has(id))
+		};
 	}
 }));
 
@@ -93,6 +108,7 @@ beforeEach(() => {
 	browser.full = null;
 	browser.stuck = false;
 	browser.refused = 0;
+	browser.theirs.clear();
 	vi.unstubAllGlobals();
 	history.pushState(null, '', location.pathname);
 });
@@ -620,6 +636,52 @@ describe('a detached page', () => {
 		await vi.waitFor(() => expect(browser.kept.has(id)).toBe(false));
 		vi.stubGlobal('localStorage', real);
 		errors.mockRestore();
+	});
+
+	it('takes what another tab stored of a conversation, and what it erased, storing neither', async () => {
+		const k = await page();
+		const id = await k.say('one');
+		await k.over(id);
+		const gone = await k.say('two');
+		await k.over(gone);
+		await vi.waitFor(() => expect(browser.kept.has(gone)).toBe(true));
+		const theirs = { ...browser.kept.get(id), title: 'theirs' };
+		browser.kept.set(id, theirs);
+		browser.kept.delete(gone);
+		const tab = new BroadcastChannel(storeName('library'));
+		tab.postMessage([id, gone]);
+		await vi.waitFor(() =>
+			expect(k.app.conversations.map((c) => [c.id, c.title])).toEqual([[id, 'theirs']])
+		);
+		tab.close();
+		expect(browser.kept.get(id)).toBe(theirs);
+		expect(browser.kept.has(gone)).toBe(false);
+	});
+
+	it('leaves a conversation as another tab stored it since, and takes it so', async () => {
+		const k = await page();
+		const id = await k.say('one');
+		await k.over(id);
+		await vi.waitFor(() => expect(browser.kept.has(id)).toBe(true));
+		const theirs = { ...browser.kept.get(id), title: 'theirs' };
+		browser.kept.set(id, theirs);
+		browser.theirs.add(id);
+		await k.pin(id);
+		await vi.waitFor(() => expect(k.app.conversations[0].title).toBe('theirs'));
+		expect(k.app.conversations[0].pinned).toBeFalsy();
+		expect(k.app.conversations[0].unwritten).toContain('another tab stored this conversation');
+		expect(browser.kept.get(id)).toBe(theirs);
+	});
+
+	it('tells the other tabs the conversations it stored', async () => {
+		const k = await page();
+		const tab = new BroadcastChannel(storeName('library'));
+		const told: string[][] = [];
+		tab.onmessage = (e) => told.push(e.data);
+		const id = await k.say('one');
+		await k.over(id);
+		await vi.waitFor(() => expect(told.flat()).toContain(id));
+		tab.close();
 	});
 
 	it('lets a conversation go from the page, the browser and the URL, its draft with it', async () => {

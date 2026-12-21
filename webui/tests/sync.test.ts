@@ -20,7 +20,8 @@ import {
 // the browser database stays out: the conversations live in the page alone
 vi.mock('../src/lib/db.js', () => ({
 	listConversations: async () => [],
-	keepConversations: async () => {}
+	keepConversations: async () => [],
+	takeConversations: async () => ({ files: [], gone: [] })
 }));
 
 // the configuration that runs names the KiSS server backend, with its key

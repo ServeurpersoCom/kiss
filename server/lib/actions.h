@@ -4,6 +4,8 @@
 // its body, the moment and a seed, and gets what it answers; the turns they
 // start, stop and answer are those of the agent of that host
 
+#include "conversation.h"
+
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -45,3 +47,8 @@ action_done actions_run(const std::string & name, const std::string & body, doub
 // another hand erased since is gone as the batch said, and holds none of the
 // others back, where the erase action of the user refuses them all
 void actions_erased(const std::vector<std::string> & ids, double now);
+
+// what another writer of the same files stored is taken as it stands, the
+// turn of each conversation it changed or erased stopped first: the files
+// hold what the other writer made of them, which no turn here saw
+void actions_taken(std::vector<conversation> found, const std::vector<std::string> & gone, double now);

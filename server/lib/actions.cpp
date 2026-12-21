@@ -164,6 +164,16 @@ void actions_erased(const words_t & ids, double now) {
     library_remove(gone);
 }
 
+void actions_taken(std::vector<conversation> found, const words_t & gone, double now) {
+    for (const conversation & c : found) {
+        turns_stop(c.id, now);
+    }
+    for (const std::string & id : gone) {
+        turns_stop(id, now);
+    }
+    library_taken(std::move(found), gone);
+}
+
 static refusal erase(acting & a) {
     yyjson_val * ids = yyjson_obj_get(a.body, "ids");
     if (!yyjson_is_arr(ids)) {

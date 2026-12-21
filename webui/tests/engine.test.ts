@@ -11,7 +11,8 @@ type Local = typeof import('../src/lib/local.js');
 // the browser database stays out: the conversations live in the page alone
 vi.mock('../src/lib/db.js', () => ({
 	listConversations: async () => [],
-	keepConversations: async () => {}
+	keepConversations: async () => [],
+	takeConversations: async () => ({ files: [], gone: [] })
 }));
 
 // the page as the server of its own conversations, as the page loaded last

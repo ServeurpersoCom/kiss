@@ -192,6 +192,32 @@ void library_remove(const words_t & ids) {
     }
 }
 
+void library_taken(std::vector<conversation> found, const words_t & gone) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    for (const std::string & id : gone) {
+        g_held.erase(std::remove_if(g_held.begin(), g_held.end(), [&](const held & h) { return h.c.id == id; }),
+                     g_held.end());
+        ++g_went;
+        log_info("Library", "Let go of %s, erased elsewhere", id.c_str());
+    }
+    for (conversation & c : found) {
+        const auto it = find_held(c.id);
+        held       h;
+        // a follower that holds the one it replaces gets this one whole
+        h.structure = it == g_held.end() ? 0 : it->structure + 1;
+        h.c         = std::move(c);
+        log_info("Library", "Took %s, stored elsewhere", h.c.id.c_str());
+        if (it == g_held.end()) {
+            g_held.push_back(std::move(h));
+        } else {
+            *it = std::move(h);
+        }
+    }
+    sort_held();
+    ++g_version;
+    g_changed.notify_all();
+}
+
 // whether a file is owed, under the lock
 static bool owing() {
     return !g_gone.empty() || std::any_of(g_held.begin(), g_held.end(), [](const held & h) { return h.owed; });

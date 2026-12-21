@@ -1,7 +1,7 @@
 import type { Role } from '../engine/engine.js';
 import type { Outcome } from './types.js';
-import { SECOND_MS } from './config.js';
-import { keepConversations, listConversations } from './db.js';
+import { DB_NAME, SECOND_MS, storeName } from './config.js';
+import { keepConversations, listConversations, takeConversations } from './db.js';
 import { host, type Asked, type Awaited, type Named, type Sent, type Server } from './shared.js';
 
 // a request that carries a key follows no redirect, as those of the server do
@@ -95,14 +95,52 @@ let writing: Promise<void> = Promise.resolve();
 let again: ReturnType<typeof setTimeout> | undefined;
 const refused = new Set<string>();
 
+// the tabs of a browser store the same conversations: each tells the others
+// which ones it stored, and takes those the others stored as they stand, so
+// every tab holds what the browser keeps; no tab but this one hears nothing
+const tabs =
+	typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(storeName(DB_NAME));
+if (tabs) tabs.onmessage = (e: MessageEvent<string[]>) => void take(e.data);
+
+// what a conversation says once it is taken from another tab over what this
+// one did since, which is not kept, until this tab stores it again
+export const OVERTAKEN =
+	'another tab stored this conversation since: what this one did is not in it';
+
+// the conversations another tab stored, taken as the browser holds them, in
+// their turn among the writes so none of them crosses one; those taken over
+// what this tab did since say so
+function take(ids: readonly string[], over = false): Promise<void> {
+	writing = writing.then(async () => {
+		const { files, gone } = await takeConversations(ids).catch((e: Error) => {
+			console.error(`the conversations another tab stored are not read: ${e?.message}`);
+			return { files: [], gone: [] };
+		});
+		if (!files.length && !gone.length) return;
+		for (const why of host.taken(files, gone, now())) console.error(`conversation: ${why}`);
+		if (over) for (const id of ids) host.written(id, OVERTAKEN);
+		tend();
+	});
+	return writing;
+}
+
 function keep(retry = false): Promise<void> {
 	writing = writing.then(async () => {
 		const owed = host.owed().filter((f) => retry || f.text !== null || !refused.has(f.id));
 		if (!owed.length) return;
+		let left: string[] = [];
 		const why = await keepConversations(owed).then(
-			() => '',
+			(stale) => {
+				left = stale;
+				return '';
+			},
 			(e: Error) => e?.message ?? 'the browser refuses to store the conversations'
 		);
+		// a conversation another tab stored since this one read it stays as
+		// that tab left it, and is taken so; the others are told the rest
+		if (left.length) void take(left, true);
+		const mine = owed.filter((f) => !left.includes(f.id)).map((f) => f.id);
+		if (!why && mine.length) tabs?.postMessage(mine);
 		for (const f of owed) {
 			host.written(f.id, why);
 			if (why && f.text === null) refused.add(f.id);

@@ -63,6 +63,11 @@ std::string library_unwritten(const std::string & id);
 // woken
 void library_remove(const words_t & ids);
 
+// what another writer of the same files stored: the conversations found
+// stand as their files hold them, in place of those held, the ones gone
+// leave, no file owed for any, every follower woken and told each whole
+void library_taken(std::vector<conversation> found, const words_t & gone);
+
 // a file the library owes: the conversation it holds, and the text it is to
 // hold, none once the conversation is gone
 struct library_file {

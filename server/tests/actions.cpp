@@ -153,6 +153,24 @@ int main() {
         "a line is not answered again, a message is not dropped, and a line dropped leaves with its conversation "
         "once it was alone in it");
 
+    {
+        // another writer of the same files, as a second tab of a browser is
+        const std::string elsewhere = run("command", "{\"input\":\"show version\"}").created;
+        conversation      theirs    = *held(elsewhere);
+        theirs.title                = "theirs";
+        actions_taken({ theirs }, {}, NOW);
+        bool stopped = false;
+        for (const std::shared_ptr<turn> & t : turns_all()) {
+            stopped = stopped || (t->id == elsewhere && t->state == TURN_DONE);
+        }
+        turns_leave(elsewhere);
+        const bool taken = held(elsewhere) && held(elsewhere)->title == "theirs";
+        actions_taken({}, { elsewhere }, NOW);
+        law(stopped && taken && !held(elsewhere),
+            "a conversation stored elsewhere is taken as it was stored, the turn that ran in it here stopped, and "
+            "one erased elsewhere goes");
+    }
+
     law(run("stop", "{\"id\":" + quoted(id) + "}").status == 0 && run("stop", "{}").status == ACTION_MALFORMED,
         "stop applies whether a turn runs or not, and names its conversation");
     law(run("erase", "{\"ids\":[" + quoted(id) + ",\"none\"]}").status == ACTION_UNKNOWN && held(id) &&

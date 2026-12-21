@@ -868,10 +868,15 @@ startup-config and the saves, the width of the sidebar, the drafts and whether t
 Every store is named after the directory the page is served from, `kiss:/chat/:configs`, the library
 `kiss:/chat/:library`, since one origin holds every page of a site: two pages of KiSS on one site
 keep their configurations, their keys and their conversations apart. The page reads no store named
-otherwise, so what an earlier page kept under another name stays in the browser, unread. A draft is
-what the field of a conversation holds, kept as it is typed; a line that does not go through, its
-server refusing it or not answering, comes back to its field as that draft, so nothing typed is
-lost.
+otherwise, so what an earlier page kept under another name stays in the browser, unread. The tabs of
+a browser share that library: a tab tells the others which conversations it stored, and each takes
+them as the browser holds them, so every tab shows what the last one did. A record counts how many
+times it was stored, and a tab stores a conversation only on the count it last read, within one
+transaction: a tab that missed what another stored neither brings back a conversation erased nor
+drops what was added, it takes the conversation as the other left it, which says so under its thread
+until that tab stores it again. A draft is what the field of a conversation holds, kept as it is
+typed; a line that does not go through, its server refusing it or not answering, comes back to its
+field as that draft, so nothing typed is lost.
 
 ## Rendering
 

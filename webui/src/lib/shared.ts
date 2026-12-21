@@ -35,6 +35,7 @@ interface Core extends WebAssembly.Exports {
 	act(now: number, seed: bigint, at: number, size: number): number;
 	turns: Call;
 	erased(now: number, at: number, size: number): number;
+	taken(now: number, at: number, size: number): number;
 	leave: Call;
 	ask: Call;
 	doors: Call;
@@ -500,6 +501,13 @@ export const host = {
 	// the conversations a batch erased go, as the core lets them go
 	erased(ids: readonly string[], now: number): void {
 		call((at, size) => core.erased(now, at, size), JSON.stringify(ids));
+	},
+	// what another tab stored since the page read it, taken as it stands: the
+	// conversations it changed, each as the file of one, and those it erased;
+	// those that do not read, and why
+	taken(files: readonly string[], gone: readonly string[], now: number): string[] {
+		const out = call((at, size) => core.taken(now, at, size), JSON.stringify({ files, gone }));
+		return JSON.parse(out).skipped;
 	},
 	// the page does nothing more for the turn of a conversation, which is done
 	leave(id: string): void {
