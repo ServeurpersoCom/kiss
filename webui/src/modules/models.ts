@@ -7,12 +7,7 @@ import { models } from '../lib/servers.js';
 // the last steps a summary keeps, none when unset
 export default {
 	name: 'models',
-	// the models of every endpoint at once, by endpoint
-	async items(ctx) {
-		return (await models(ctx.running, ctx.signal)).map((e) => ({
-			group: `endpoints ${e.endpoint}`,
-			names: e.names,
-			...(e.error ? { error: e.error } : {})
-		}));
-	}
+	// the models of every endpoint at once, by endpoint, as the core names
+	// them
+	items: (ctx) => models(ctx.running, ctx.signal)
 } satisfies Module;

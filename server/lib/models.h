@@ -52,5 +52,12 @@ std::pair<endpoint, std::string> models_pick(const std::vector<endpoint> & all, 
 // name; throws when the list holds none, or several
 std::string models_only(const api_named & list);
 
+// the models an endpoint lists as the source of the models module names
+// them: the group of the endpoint, each model as the item chat model takes,
+// endpoint/model, and why the endpoint failed, when it did
+engine_group models_group(const std::string &              endpoint,
+                          const std::vector<std::string> & ids,
+                          const std::string &              error);
+
 // what a list says of one model, JSON, empty when it lists no such model
 std::string models_described(const api_named & list, const std::string & model);

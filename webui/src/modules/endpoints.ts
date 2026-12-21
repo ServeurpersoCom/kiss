@@ -15,8 +15,6 @@ export default {
 	// every endpoint lists its models
 	async check(config) {
 		const failed = (await models(config)).filter((e) => e.error);
-		return failed.length
-			? failed.map((e) => `endpoints ${e.endpoint}: ${e.error}`).join(', ')
-			: null;
+		return failed.length ? failed.map((e) => `${e.group}: ${e.error}`).join(', ') : null;
 	}
 } satisfies Module;

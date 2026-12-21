@@ -12,6 +12,9 @@
 #include <utility>
 #include <vector>
 
+// the group of the tools of KiSS itself, among the sources of the tools module
+constexpr const char * TOOLS_GROUP = "KiSS";
+
 struct yyjson_val;
 struct yyjson_mut_doc;
 struct yyjson_mut_val;

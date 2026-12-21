@@ -14,14 +14,11 @@ static std::vector<engine_group> models_items(const engine_reader & config) {
     std::vector<std::thread>    asking;
     for (size_t i = 0; i < all.size(); i++) {
         asking.emplace_back([&all, &out, i] {
-            out[i].group = "endpoints " + all[i].server.name;
             try {
                 api_stop stop;
-                for (const std::string & id : api_models(all[i], stop)) {
-                    out[i].names.push_back(all[i].server.name + MODEL_SEPARATOR + id);
-                }
+                out[i] = models_group(all[i].server.name, api_models(all[i], stop), "");
             } catch (const std::exception & e) {
-                out[i].error = e.what();
+                out[i] = models_group(all[i].server.name, {}, e.what());
             }
         });
     }

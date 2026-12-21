@@ -18,8 +18,8 @@
 // each tool of an MCP server by its item, <server>/<name>
 static std::vector<engine_group> tools_items(const engine_reader & config) {
     std::vector<engine_group> out = {
-        { "KiSS",  {},                    "" },
-        { "pages", { AGENT_CLIENT_TOOL }, "" }
+        { TOOLS_GROUP, {},                    "" },
+        { "pages",     { AGENT_CLIENT_TOOL }, "" }
     };
     for (const tool & t : tools_list(config)) {
         out[0].names.push_back(t.suffix);
@@ -33,17 +33,11 @@ static std::vector<engine_group> tools_items(const engine_reader & config) {
     std::vector<std::thread> asking;
     for (size_t i = 0; i < servers.size(); i++) {
         asking.emplace_back([&servers, &mcp, i] {
-            mcp[i].group = "mcp " + servers[i].name;
             try {
                 api_stop stop;
-                for (const mcp_tool & t : mcp_tools(servers[i], stop)) {
-                    mcp[i].names.push_back(mcp_item(servers[i].name, t.name));
-                }
+                mcp[i] = mcp_group(servers[i].name, mcp_tools(servers[i], stop), "");
             } catch (const std::exception & e) {
-                mcp[i].error = e.what();
-                for (const mcp_tool & t : mcp_kept(servers[i])) {
-                    mcp[i].names.push_back(mcp_item(servers[i].name, t.name));
-                }
+                mcp[i] = mcp_group(servers[i].name, mcp_kept(servers[i]), e.what());
             }
         });
     }

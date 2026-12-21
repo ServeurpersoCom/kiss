@@ -1,5 +1,4 @@
 import type { Module } from '../engine/engine.js';
-import { NAME, TOOL_SEPARATOR } from '../lib/config.js';
 import { display } from '../rendering/display.svelte.js';
 import { served } from '../lib/servers.js';
 import { host } from '../lib/shared.js';
@@ -23,14 +22,16 @@ export default {
 				.filter(([, argument]) => argument)
 		);
 	},
-	// the tools of KiSS, then those of every MCP server, each by its item
+	// the tools of KiSS, then those of every MCP server, each by its item,
+	// as the core names them
 	async items(ctx) {
 		const mcp = await served(ctx.running, ctx.signal);
+		const own = host.served(ctx.running.asked);
 		return [
-			{ group: NAME, names: host.served(ctx.running.asked).own },
+			{ group: own.group, names: own.own },
 			...mcp.map((s) => ({
-				group: `mcp ${s.server}`,
-				names: (s.tools ?? []).map((name) => s.server + TOOL_SEPARATOR + name),
+				group: s.group ?? '',
+				names: s.items ?? [],
 				...(s.error ? { error: s.error } : {})
 			}))
 		];

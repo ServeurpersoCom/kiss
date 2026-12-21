@@ -302,6 +302,14 @@ std::string mcp_unique(std::set<std::string> & taken, const std::string & server
     return valid && taken.insert(served).second ? served : "";
 }
 
+engine_group mcp_group(const std::string & server, const std::vector<mcp_tool> & tools, const std::string & error) {
+    engine_group g{ "mcp " + server, {}, error };
+    for (const mcp_tool & t : tools) {
+        g.names.push_back(mcp_item(server, t.name));
+    }
+    return g;
+}
+
 std::string mcp_left_out(const std::string & server, const std::string & name) {
     return "tool " + name + " left out, " + mcp_prefixed(server, name) + " is taken or no tool name";
 }

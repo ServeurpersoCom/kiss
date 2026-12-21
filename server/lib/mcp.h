@@ -53,6 +53,11 @@ std::string mcp_prefixed(const std::string & server, const std::string & name);
 // digits, _ and -, TOOL_NAME_MAX at most
 std::string mcp_unique(std::set<std::string> & taken, const std::string & server, const std::string & name);
 
+// the tools a server lists as the source of the tools module names them: the
+// group of the server, each tool by its item, and why the server failed,
+// when it did, the tools then those it listed last
+engine_group mcp_group(const std::string & server, const std::vector<mcp_tool> & tools, const std::string & error);
+
 // what a tool of a server no name could serve is told: left out, the name it
 // would have borne taken or no name a model API takes
 std::string mcp_left_out(const std::string & server, const std::string & name);

@@ -189,6 +189,11 @@ int main() {
     }
 
     {
+        const engine_group listed = models_group("e", { "m" }, "");
+        law(listed.group == "endpoints e" && listed.names == words_t{ "e/m" } && listed.error.empty(),
+            "the source of the models names an endpoint by its group, each model as chat model takes it");
+    }
+    {
         // the models an endpoint listed are those of the endpoint as it is
         // named: a header of it changed, it is asked again
         engine_run("set endpoints headers e \"X-Org: other\"", ENGINE_ADMIN);

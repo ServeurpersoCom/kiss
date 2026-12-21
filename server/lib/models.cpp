@@ -90,6 +90,16 @@ std::pair<endpoint, std::string> models_pick(const std::vector<endpoint> & all, 
     throw api_error("chat model " + chosen + " names no endpoint", MODEL_FIX);
 }
 
+engine_group models_group(const std::string &              endpoint,
+                          const std::vector<std::string> & ids,
+                          const std::string &              error) {
+    engine_group g{ "endpoints " + endpoint, {}, error };
+    for (const std::string & id : ids) {
+        g.names.push_back(endpoint + MODEL_SEPARATOR + id);
+    }
+    return g;
+}
+
 std::string models_only(const api_named & list) {
     if (list.size() != 1) {
         throw api_error("chat model is not set", MODEL_FIX);

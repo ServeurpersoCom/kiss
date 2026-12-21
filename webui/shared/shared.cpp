@@ -788,6 +788,13 @@ __attribute__((export_name("leave"))) int leave(const char * text, size_t size) 
 // MCP server serves, by name, what it says of itself and the result of the
 // request read; or why it fails, with the status it answered and the tools it
 // listed last
+// a server as the source of a module names it: its group and its items, why
+// it failed going by the error of the answer
+static void source_put(yyjson_mut_doc * d, yyjson_mut_val * o, const engine_group & g) {
+    json_put(d, o, "group", g.group);
+    words_put(d, o, "items", g.names);
+}
+
 static std::string served_json(int id, const std::string * failed) {
     asked_t &        a   = g_servers.at(id);
     const json_mut   out = json_new();
@@ -804,13 +811,19 @@ static std::string served_json(int id, const std::string * failed) {
         json_put(d, o, "error", *failed);
         yyjson_mut_obj_add_int(d, o, "status", a.lists ? a.models.status : a.mcp.exchange.status);
     }
-    if (!a.lists) {
+    if (a.lists) {
+        // an endpoint that failed, as the source of the models module names it
+        source_put(d, o, models_group(a.models.asked.server.name, {}, failed ? *failed : ""));
+    } else {
         json_put(d, o, "signature", remote_signature(a.mcp.server));
-        words_t names;
-        for (const mcp_tool & t : failed ? mcp_kept(a.mcp.server) : a.mcp.tools) {
+        const std::vector<mcp_tool> & listed = failed ? mcp_kept(a.mcp.server) : a.mcp.tools;
+        words_t                       names;
+        for (const mcp_tool & t : listed) {
             names.push_back(t.name);
         }
         words_put(d, o, "tools", names);
+        // and as the source of the tools module names it
+        source_put(d, o, mcp_group(a.mcp.server.name, listed, failed ? *failed : ""));
         if (!a.mcp.session.says.empty()) {
             yyjson_mut_obj_add_val(d, o, "says", json_value(d, a.mcp.session.says));
         }
@@ -1063,6 +1076,7 @@ __attribute__((export_name("ended"))) int ended(int doing, double now, const cha
             yyjson_mut_val * o   = yyjson_mut_obj(out.get());
             yyjson_mut_doc_set_root(out.get(), o);
             words_put(out.get(), o, "models", ids);
+            source_put(out.get(), o, models_group(a->second.models.asked.server.name, ids, ""));
             if (a->second.chat) {
                 // the model a turn would ask, the one the endpoint lists
                 // when chat model names none, or why a turn would have none
@@ -1280,6 +1294,7 @@ __attribute__((export_name("served"))) int served(const char * text, size_t size
                 own.push_back(t.suffix);
             }
             words_put(d, o, "own", own);
+            json_put(d, o, "group", TOOLS_GROUP);
             yyjson_mut_val * list = yyjson_mut_obj_add_arr(d, o, "tools");
             for (const std::string & server : config.names("mcp")) {
                 for (const mcp_tool & t : mcp_kept(remote_of(config, "mcp", server, BEARER))) {

@@ -13,14 +13,6 @@ export const storeName = (name: string): string =>
 	`kiss:${location.pathname.replace(/[^/]*$/, '')}:${name}`;
 
 // engine
-// between the endpoint and the model id in the name of a model: prod/qwen3:8b
-export const MODEL_SEPARATOR = '/';
-// between the MCP server and its tool in the item that sets the tool:
-// exa/web_search_exa
-export const TOOL_SEPARATOR = '/';
-// between the MCP server and its tool in the name the model sees a tool by
-// once one before holds its own: exa_search
-export const SERVED_SEPARATOR = '_';
 // a line of the page to the user or the model, its first letter capital, but
 // for one that opens on a URL, written as it is
 const URL_START = /^[a-z][a-z0-9+.-]*:\/\//;

@@ -1,5 +1,4 @@
 import type { ConfigReader } from '../engine/engine.js';
-import { MODEL_SEPARATOR } from './config.js';
 import { ask } from './local.js';
 import { host, type Doors, type Server } from './shared.js';
 
@@ -15,18 +14,19 @@ const ROUTES = 'resources/list';
 // the endpoints of a configuration, by name
 const endpoints = (config: ConfigReader): string[] => config.names('endpoints');
 
-// the models every endpoint serves, by endpoint, each named endpoint/model, an
-// endpoint that fails telling why
+// the models every endpoint serves, as the source of the models module
+// names them: the group of the endpoint, each model the item chat model
+// takes, an endpoint that fails telling why
 export function models(
 	config: ConfigReader,
 	signal?: AbortSignal
-): Promise<{ endpoint: string; names: string[]; error?: string }[]> {
+): Promise<{ group: string; names: string[]; error?: string }[]> {
 	return Promise.all(
 		endpoints(config).map(async (endpoint) => {
 			const listed = await ask({ models: endpoint, of: config.asked }, signal);
 			return {
-				endpoint,
-				names: (listed.models ?? []).map((id) => endpoint + MODEL_SEPARATOR + id),
+				group: listed.group ?? '',
+				names: listed.items ?? [],
 				...(listed.error ? { error: listed.error } : {})
 			};
 		})

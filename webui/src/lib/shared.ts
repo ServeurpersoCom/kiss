@@ -397,6 +397,9 @@ export interface Server {
 	// what a save warns of the chat model, nothing when a turn would find it
 	warns?: string;
 	tools?: string[];
+	// the server as the source of a module names it: its group and its items
+	group?: string;
+	items?: string[];
 	says?: { title?: string; description?: string };
 	result?: unknown;
 	error?: string;
@@ -578,7 +581,7 @@ export const host = {
 	// the tools a model of the page sees under a configuration, from what
 	// each of its MCP servers listed last: those of the page, then those of
 	// the servers
-	served(of?: number): { own: string[]; tools: Offered[] } {
+	served(of?: number): { own: string[]; group: string; tools: Offered[] } {
 		return JSON.parse(call(core.served, of === undefined ? '' : String(of)));
 	},
 	// an MCP server as a request reaches it now: its url, through the route
