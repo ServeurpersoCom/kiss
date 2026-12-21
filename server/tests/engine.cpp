@@ -175,6 +175,19 @@ int main() {
         const std::string held = engine_get("tools use", "bash").value_or("");
         std::ofstream(conf, std::ios::binary) << saved;
         law(held == "never", "a tool whose line of the startup-config stays out is used never: " + held);
+        // the line closes its tool where it stands among the lines of that
+        // tool: after one that opens it, it closes it; before, it is opened
+        std::ofstream(conf, std::ios::binary) << saved << "set tools use bash always\nset tools use bash closed\n";
+        engine_start(configs.u8string(), "test");
+        const std::string after = engine_get("tools use", "bash").value_or("");
+        std::ofstream(conf, std::ios::binary) << saved << "set tools use bash closed\nset tools use bash ask\n";
+        engine_start(configs.u8string(), "test");
+        const std::string before = engine_get("tools use", "bash").value_or("");
+        std::ofstream(conf, std::ios::binary) << saved;
+        law(after == "never" && before == "ask",
+            "a line that stays out closes its tool over the lines before it, a line after it setting the tool "
+            "again: " +
+                after + " / " + before);
     }
     engine_start(configs.u8string(), "test");
     law(!shell("zsh") && !shell("powershell") && shell("bash"), "the boot reads the no lines back");
