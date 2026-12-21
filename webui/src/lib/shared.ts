@@ -154,6 +154,8 @@ export interface Attempt {
 	asks: Ask[];
 	written: Record<string, string>;
 	erased: string[];
+	// the conversations the batch erased, which the page lets go
+	forgot: string[];
 }
 
 // a key the page declares of its own, as a module of the page writes it: css

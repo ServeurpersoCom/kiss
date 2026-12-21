@@ -337,6 +337,7 @@ __attribute__((export_name("engine_attempt"))) int engine_attempt_call(const cha
         yyjson_mut_obj_add_bool(d, o, "ok", r.ok);
         json_put(d, o, "text", r.text);
         yyjson_mut_obj_add_bool(d, o, "compact", r.compact);
+        words_put(d, o, "forgot", r.forgot);
         yyjson_mut_val * wanted = yyjson_mut_obj_add_arr(d, o, "wants");
         for (const engine_asked & asked : wants.sources) {
             asking(d, wanted, asked);

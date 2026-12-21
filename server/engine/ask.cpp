@@ -5,6 +5,7 @@
 #include "engine/engine.h"
 #include "engine/run.h"
 #include "engine/schema.h"
+#include "lib/library.h"
 #include "lib/quit.h"
 
 #include <chrono>
@@ -97,6 +98,14 @@ static engine_known known_items() {
     return out;
 }
 
+// who lets go the conversations a batch erases, none while no host named
+// itself
+static std::function<void(const words_t &)> g_erase;
+
+void engine_erasing(std::function<void(const words_t &)> erase) {
+    g_erase = std::move(erase);
+}
+
 // a batch stops without applying anything when a step reads the items of a
 // module whose sources have not answered: they are asked here, outside the
 // lock of the engine, as they ask over the network, and the batch runs again
@@ -111,6 +120,15 @@ engine_result engine_run(const std::string &           text,
         engine_wants        wants;
         const engine_result r = engine_attempt(text, role, typed, conversation, alive, answers, wants);
         if (wants.empty()) {
+            // out of the lock of the engine, as the host stops turns that read
+            // the configuration
+            if (!r.forgot.empty()) {
+                if (g_erase) {
+                    g_erase(r.forgot);
+                } else {
+                    library_remove(r.forgot);
+                }
+            }
             return r;
         }
         for (const engine_asked & asked : wants.sources) {

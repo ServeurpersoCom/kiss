@@ -230,6 +230,17 @@ void agent_quit() {
     });
 }
 
+void agent_erase(const std::vector<std::string> & ids) {
+    const json_mut   made = json_new();
+    yyjson_mut_val * body = yyjson_mut_obj(made.get());
+    yyjson_mut_doc_set_root(made.get(), body);
+    yyjson_mut_val * list = yyjson_mut_obj_add_arr(made.get(), body, "ids");
+    for (const std::string & id : ids) {
+        yyjson_mut_arr_add_strcpy(made.get(), list, id.c_str());
+    }
+    agent_act("erase", json_write(made));
+}
+
 action_done agent_act(const std::string & name, const std::string & body) {
     return core([&](double now) { return actions_run(name, body, now, random_seed()); });
 }

@@ -7,6 +7,7 @@
 #include "lib/actions.h"
 
 #include <string>
+#include <vector>
 
 // a page attaches, every attached page running the calls of the config tool
 // of the pages
@@ -18,6 +19,10 @@ void agent_detach();
 
 // every turn stops, as the process ends
 void agent_quit();
+
+// the conversations a batch erased go, the turn of each stopped first, as the
+// erase action lets them go
+void agent_erase(const std::vector<std::string> & ids);
 
 // an action of the user of a page, as lib/actions runs it, at the moment and
 // with the chance of the server: the turns it starts run, those it stops

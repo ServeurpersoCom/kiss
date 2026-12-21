@@ -34,6 +34,7 @@
 #include "lib/store.h"
 #include "lib/sync.h"
 #include "lib/tools.h"
+#include "lib/turns.h"
 #include "yyjson.h"
 
 #include <algorithm>
@@ -329,6 +330,7 @@ int main() {
                                                             << "set mcp url twin " << at << "/twin\n";
     laws_factory();
     engine_start((root / "configs").u8string(), "test");
+    engine_erasing(agent_erase);
     store_open((root / "conversations").u8string());
 
     conversation c;
@@ -606,6 +608,37 @@ int main() {
             "a server that fails keeps the tools it listed last as served: " + set);
     }
     g_twin_down = false;
+    // a conversation a line of another erases while its turn waits for the
+    // user takes its turn with it
+    {
+        conversation waiting;
+        waiting.id = "waiting-conversation";
+        library_create(waiting);
+        const bool started = acted("send", "{\"id\":" + json_quote(waiting.id) + ",\"text\":\"twin\"}").empty();
+        when([&] {
+            library_follower look;
+            library_follow(look, 0, {}, clock_now());
+            const auto held = look.held.find(waiting.id);
+            return held != look.held.end() && !held->second.asking.empty();
+        });
+        const std::string                 lines = "{\"lines\":\"erase " + waiting.id + "\"}";
+        const std::shared_ptr<yyjson_doc> doc(yyjson_read(lines.data(), lines.size(), 0), yyjson_doc_free);
+        const engine_typed                yes = {
+            { "erase " + waiting.id, ENGINE_YES }
+        };
+        const std::string erased = tools_config(yyjson_doc_get_root(doc.get()), yes, c.id, ALIVE).text;
+        const auto        runs   = [&] {
+            for (const std::shared_ptr<turn> & each : turns_all()) {
+                if (each->id == waiting.id) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        when([&] { return !runs(); });
+        law(started && erased.find("- waiting-") == 0 && !runs(),
+            "a conversation a line erases while its turn waits for the user takes its turn with it: " + erased);
+    }
     library_follower page;
     agent_attach();
     agent_attach();

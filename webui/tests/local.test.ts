@@ -390,6 +390,21 @@ describe('a detached page', () => {
 		expect(k.app.asks).toEqual([]);
 	});
 
+	it('stops the turn of a conversation a line erases, so no turn of a conversation gone holds the page', async () => {
+		const k = await page();
+		const local = await import('../src/lib/local.js');
+		const lines = { description: 'blue', lines: 'set chat system-prompt blue' };
+		network(endpoint([calling('config', lines)]));
+		await k.run(`${WITH_E}\nset tools use config consent`, 'user');
+		const id = await k.say('go');
+		await vi.waitFor(() => expect(k.askOf(id)?.kind).toBe('grant'));
+		const erased = await k.run(`erase ${id}`, 'user', { confirm: async () => true });
+		expect(erased.text).toContain(`- ${id.slice(0, 8)}`);
+		await vi.waitFor(() => expect(local.busy()).toBe(false));
+		expect(k.app.conversations).toEqual([]);
+		expect(k.app.asks).toEqual([]);
+	});
+
 	it('lets a conversation go from the page, the browser and the URL, its draft with it', async () => {
 		const k = await page();
 		const { draftOf, keep } = await import('../src/lib/drafts.js');

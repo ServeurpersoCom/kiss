@@ -155,11 +155,14 @@ struct engine_ask {
 // url neither the running nor the startup configuration holds, applies
 // nothing and names in asks what the user is to answer, the text left empty
 struct engine_result {
-    bool                    ok;
-    std::string             text;
-    std::vector<engine_ask> asks;
+    bool                     ok;
+    std::string              text;
+    std::vector<engine_ask>  asks;
     // the batch asks the conversation it ran in to compact its history
-    bool                    compact = false;
+    bool                     compact = false;
+    // the conversations the batch erases, which whoever hosts their turns
+    // lets go, stopping the turn of each first
+    std::vector<std::string> forgot  = {};
 };
 
 // the values the user typed, by stored key: proxies key deepwiki, a yes
@@ -169,6 +172,11 @@ constexpr const char * ENGINE_YES = "true";
 
 // the platform this server runs on: linux, macos or windows
 const char * engine_platform();
+
+// whoever hosts the turns of the conversations, which engine_run hands the
+// conversations a batch erases, so the turn of each stops before it goes;
+// with no host they go at once
+void engine_erasing(std::function<void(const std::vector<std::string> &)> erase);
 
 // the words that may complete a line being typed, as Tab and ? of the console
 // complete it: the commands, their keys and items, a filter after a pipe, each

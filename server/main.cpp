@@ -10,6 +10,7 @@
 
 #include "engine/engine.h"
 #include "engine/keychain.h"
+#include "lib/agent.h"
 #include "lib/console.h"
 #include "lib/http.h"
 #include "lib/library.h"
@@ -101,6 +102,7 @@ int main(int argc, char ** argv) {
     }
     http_open(site);
     engine_start(configs, KISS_VERSION);
+    engine_erasing(agent_erase);
     store_open(conversations);
     // the files follow the library as a page does, written as it owes them
     quit_thread([] {

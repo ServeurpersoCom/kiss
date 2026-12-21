@@ -25,6 +25,7 @@ import { FACTORY_FILE, NEWLINE, SITE_CONFIG_URL, SPACE, storeName } from '../lib
 import factoryText from '../../client.conf?raw';
 import { commands, modules } from './registry.js';
 import { hold } from './keychain.js';
+import { act as acting } from '../lib/local.js';
 import {
 	engine,
 	type Ask,
@@ -325,6 +326,11 @@ function kept(attempt: Attempt): void {
 	}
 }
 
+// the conversations go, as the erase action lets them go
+function erase(ids: readonly string[]): void {
+	acting('erase', { ids });
+}
+
 // one batch: every attempt runs whole inside the engine, and between two of
 // them the page answers what the batch waits for, the items of a module, a
 // command of the page, the user; once nothing is left to answer, the batch
@@ -399,6 +405,9 @@ export async function run(text: string, role: Role, scope: Scope = {}): Promise<
 					return failed((e as Error).message);
 				}
 				mirror(attempt.changed);
+				// the conversations the batch erased go as those the user erases do,
+				// the turn of each stopped first
+				if (attempt.forgot.length) erase(attempt.forgot);
 			}
 			return {
 				ok: attempt.ok,

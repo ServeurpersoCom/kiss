@@ -403,7 +403,6 @@ static engine_result batch(layer &                target,
             archive_erase(name);
             out.push_back(comment("erased " + name));
         }
-        library_remove(ctx.forget);
         if (ctx.title) {
             // told as a key that changes is: the title it had, the one it takes
             std::string       before;
@@ -447,7 +446,9 @@ static engine_result batch(layer &                target,
         }
     }
     out.insert(out.end(), change.begin(), change.end());
-    return { true, out.empty() ? (ctx.compact ? "" : comment("no change")) : join(out, "\n"), {}, ctx.compact };
+    return {
+        true, out.empty() ? (ctx.compact ? "" : comment("no change")) : join(out, "\n"), {}, ctx.compact, ctx.forget
+    };
 }
 
 // the block a line that compiles belongs to, as IOS groups the lines of an
