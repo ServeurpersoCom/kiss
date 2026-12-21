@@ -421,6 +421,43 @@ describe('the conversations of a KiSS server', () => {
 		expect(ran).toBe(1);
 	});
 
+	it('run once the lines of a question the server shows again, as it does a conversation it sends whole', async () => {
+		const s = server();
+		let ran = 0;
+		serve({ run: async () => (ran++, { ok: true, text: '+ ran' }) });
+		app.conversations = [];
+		await config(true);
+		follow();
+		s.push({ set: [], value: { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] } });
+		const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const taking = globalThis.fetch;
+		vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('down')));
+		const asking = { kind: 'run', lines: 'show version', question: 2 };
+		s.push({ set: ['a', 'asking'], value: asking });
+		await vi.waitFor(() => expect(errors).toHaveBeenCalled());
+		// the conversation pinned comes whole, then its question again, in
+		// one message
+		s.say(
+			[
+				{ set: ['a'], value: conversation('a', 'A', 1) },
+				{ set: ['a', 'asking'], value: asking }
+			]
+				.map((e) => JSON.stringify(e))
+				.join('\n')
+		);
+		vi.stubGlobal('fetch', taking);
+		await vi.waitFor(() =>
+			expect(s.sent.some((r) => r.url.endsWith('/conversations/answer'))).toBe(true)
+		);
+		errors.mockRestore();
+		expect(ran).toBe(1);
+		// the question gone, the same lines of a question of that number run
+		// anew
+		s.push({ set: ['a', 'asking'], value: null });
+		s.push({ set: ['a', 'asking'], value: asking });
+		await vi.waitFor(() => expect(ran).toBe(2));
+	});
+
 	it('answer no to what the lines the server takes back ask the page', async () => {
 		const s = server();
 		await restore();

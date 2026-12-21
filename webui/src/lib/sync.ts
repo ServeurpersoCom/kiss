@@ -63,6 +63,12 @@ const NO_CONTENT = 204;
 // it: the number of the question of the server, the number of the question
 // the page shows now, and what stops the lines it asks this page to run
 const questions = new Map<string, { question: number; shown: number; stop?: AbortController }>();
+// what the lines of a question answered on this page, by conversation, kept
+// while its server shows that question: inside one message a server shows a
+// question again, with a conversation it sends whole or as a stream opens
+// anew, and its lines run once; a message that ends without the question
+// ends what is kept
+const ran = new Map<string, { server: string; question: number; lines: string; out: Outcome }>();
 // the clock of each turn of a server, by conversation, on the clock of the
 // page, read at every frame of the screen
 const turns = new Map<string, Pulse>();
@@ -129,12 +135,23 @@ function forget(): void {
 // the server with every secret of the page sealed, as the server knows none
 // of them, the first answer of a page settling the call; the run stops once
 // the turn withdraws it; an answer that does not reach the server is sent
-// again while the question stands, the lines never run twice
+// again while the question stands, the lines never run twice, even for a
+// question withdrawn and shown again
 function run(id: string, request: Run & { question: number }): void {
 	const stop = new AbortController();
 	questions.set(id, { question: request.question, shown: 0, stop });
-	void page
-		.run(id, request.lines, stop.signal)
+	const server = followed?.url ?? '';
+	const { question, lines } = request;
+	const kept = ran.get(id);
+	const same = kept?.server === server && kept.question === question && kept.lines === lines;
+	const answered = same
+		? Promise.resolve(kept.out)
+		: page.run(id, lines, stop.signal).then((out) => {
+				// lines the turn stopped on their way answered nothing to keep
+				if (!stop.signal.aborted) ran.set(id, { server, question, lines, out });
+				return out;
+			});
+	void answered
 		.then(async (out) => {
 			const body = {
 				id,
@@ -301,9 +318,16 @@ function headers(): Record<string, string> {
 	return host.reach(BACKEND)?.headers ?? {};
 }
 
-// the events a message holds, one per line, applied as they come
+// the events a message holds, one per line, applied as they come; what the
+// lines of a question answered is kept no longer than the message that
+// shows the question no more
 function read(events: string): void {
 	for (const line of events.split(NEWLINE)) if (line) apply(JSON.parse(line) as Event);
+	for (const [id, kept] of ran) {
+		const asking = app.conversations.find((c) => c.id === id)?.asking;
+		if (asking?.kind !== 'run' || asking.question !== kept.question || asking.lines !== kept.lines)
+			ran.delete(id);
+	}
 }
 
 // the stream of a server, a WebSocket: the headers a request carries go as
