@@ -328,15 +328,16 @@ start the file runs as IOS boots: a line the parser refuses stays out, then the 
 block, an item with all its lines, a block a rule refuses staying out and tried again once others
 entered, as one item may name another. The log tells each one, `startup-config skips shells z:
 shells: shells command z is not set`, and the server starts on the rest, never stopped by a bad
-line. A line that would have set a guarded register, `tools use`, and stays out for its value closes
-that item instead of leaving it on what the factory configuration gives it: the line that sets it to
-its least open value stands for it, where it stood among the lines of the file, `startup-config
-skips line 3: tools use: "off" is not one of never ask always; "set tools use bash never" stands for
-it until the line is fixed`, so a file written for another version opens no tool it meant to close,
-whatever its other lines say of that tool before. The factory configuration holds the rules of every
-module, or the binary does not start. The result is the running configuration, in memory; `copy
-running-config startup-config` writes it back to the file whole. A server that finds no folder but a
-`server.conf`, where the startup-config lived before, says where to move it and stops.
+line. A line that would have set a guarded register, `tools use`, and stays out, for its value or
+for quotes that do not close, closes that item instead of leaving it on what the factory
+configuration gives it: the line that sets it to its least open value stands for it, where it stood
+among the lines of the file, `startup-config skips line 3: tools use: "off" is not one of never ask
+always; "set tools use bash never" stands for it until the line is fixed`, so a file written for
+another version opens no tool it meant to close, whatever its other lines say of that tool before.
+The factory configuration holds the rules of every module, or the binary does not start. The result
+is the running configuration, in memory; `copy running-config startup-config` writes it back to the
+file whole. A server that finds no folder but a `server.conf`, where the startup-config lived
+before, says where to move it and stops.
 
 A value resolves through layers, the first that holds it winning:
 

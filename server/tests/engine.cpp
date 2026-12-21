@@ -183,7 +183,18 @@ int main() {
         std::ofstream(conf, std::ios::binary) << saved << "set tools use bash closed\nset tools use bash ask\n";
         engine_start(configs.u8string(), "test");
         const std::string before = engine_get("tools use", "bash").value_or("");
+        // however the line is broken, once it names the tool it sets
+        std::string       broken;
+        for (const char * line : { "set tools use bash \"never", "set tools use bash", "set tools use bash never more",
+                                   "SET tools use bash off", "set tools use \"bash\" o\"ff" }) {
+            std::ofstream(conf, std::ios::binary) << saved << line << "\n";
+            engine_start(configs.u8string(), "test");
+            if (engine_get("tools use", "bash").value_or("") != "never") {
+                broken += std::string(broken.empty() ? "" : " / ") + line;
+            }
+        }
         std::ofstream(conf, std::ios::binary) << saved;
+        law(broken.empty(), "a line that names the tool it sets closes it however it is broken: " + broken);
         law(after == "never" && before == "ask",
             "a line that stays out closes its tool over the lines before it, a line after it setting the tool "
             "again: " +

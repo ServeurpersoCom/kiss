@@ -515,11 +515,19 @@ static std::string refusal(const std::string & text) {
 // the layer below may open it, so the register takes its most closed value
 // until the line is fixed: the line that closes it, which stands for the one
 // that stays out, where it stood among the lines of its item; none for any
-// other line
+// other line. A line whose quotes do not close is read without them, as all
+// that matters of it is the register it names
 static std::string closed(const std::string & line) {
     try {
-        const words_t words = tokenize(line);
-        if (words.size() < 2 || words[0] != "set") {
+        words_t words;
+        try {
+            words = tokenize(line);
+        } catch (const std::runtime_error &) {
+            std::string bare = line;
+            bare.erase(std::remove(bare.begin(), bare.end(), '"'), bare.end());
+            words = tokenize(bare);
+        }
+        if (words.size() < 2 || lower(words[0]) != SET) {
             return "";
         }
         const key_words kw = schema_read(words_t(words.begin() + 1, words.end()));
