@@ -1,6 +1,6 @@
 // shared.cpp: the C++ the page shares with the server, as the page calls it:
 // the engine of the CLI, the conversations and the turns of the agent that
-// answers in them, the very sources of server/, compiled to WebAssembly; a
+// answers in them, the very sources of core/, compiled to WebAssembly; a
 // call takes a text and answers a text, JSON unless said. Nothing here
 // reaches a network, a clock or a store: the page gives the moment and the
 // chance with a call, and does itself the one thing each turn awaits, a

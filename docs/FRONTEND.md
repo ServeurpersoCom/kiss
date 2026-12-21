@@ -116,7 +116,7 @@ webui/src/lib/          the page side: sync, the conversations followed as a KiS
                         with the server
 webui/shared/           shared.cpp, that C++ as the page calls it: the engine of the CLI, the
                         conversations and the turns of the agent that answers in them, the very
-                        sources of server/ compiled to WebAssembly into shared.wasm, which the
+                        sources of core/ compiled to WebAssembly into shared.wasm, which the
                         page inlines; host.cpp, what the engine reaches of a server through
                         files, given by the page instead
 webui/src/rendering/    how the page shows what it holds: App.svelte, components/, thread,
@@ -138,7 +138,7 @@ declared wrong or twice stops the page at load, never later.
 
 The page runs the engine of the server: the grammar, the batch, the layers, the rules, the commands
 of a configuration and the modules both have, `chat`, `endpoints`, `mcp`, `models` and `tools`, are
-the files of `server/`, compiled into the WebAssembly the page loads, as `BACKEND.md` describes
+the files of `core/`, compiled into the WebAssembly the page loads, as `BACKEND.md` describes
 them. Nothing of it is written twice.
 
 `engine/host.ts` hosts it. As the page loads, it declares to the engine what the page alone has, as
@@ -536,7 +536,7 @@ set mcp key sandbox
 
 The page runs the agent of the server: a turn, the protocols its endpoint speaks, the MCP servers
 it calls, the compaction of its history, the conversations it writes in and the actions of the user
-on them are the files of `server/`, compiled into the WebAssembly the page loads, as `BACKEND.md`
+on them are the files of `core/`, compiled into the WebAssembly the page loads, as `BACKEND.md`
 describes them. A detached page is its own KiSS server: `lib/sync.ts` follows the conversations by
 the very events a server sends and changes them by the very actions, answered by that core, and
 `lib/local.ts` does for each turn the one thing it awaits: it sends the request the core wrote,
@@ -971,6 +971,6 @@ Then the page:
 ./buildwebui.sh
 ```
 
-It compiles `webui/shared/shared.wasm` with the WASI SDK, in `/opt/wasi-sdk` unless `WASI_SDK_PATH`
-names it, installs, formats, type checks, runs the laws, then builds `webui/dist/index.html` and
-its gzip `tools/public/index.html.gz`, which the server embeds.
+It compiles `core/` into `webui/shared/shared.wasm` with the WASI SDK, in `/opt/wasi-sdk` unless
+`WASI_SDK_PATH` names it, installs, formats, type checks, runs the laws, then builds
+`webui/dist/index.html` and its gzip `tools/public/index.html.gz`, which the server embeds.

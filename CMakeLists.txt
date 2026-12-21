@@ -60,23 +60,37 @@ foreach(input tools/public/index.html.gz server/client.conf server/server.conf s
     list(APPEND EMBEDDED "${output}")
 endforeach()
 
-# kiss: every source of the server but its start, compiled once for the binary
-# and the tests built on the whole server. The commands, the modules and the
-# tools register themselves by existing, so they are objects every target
-# links whole, never a library the linker could leave a file out of.
-file(GLOB SERVER_SOURCES CONFIGURE_DEPENDS server/*.cpp server/*/*.cpp)
-list(FILTER SERVER_SOURCES EXCLUDE REGEX "/server/(tests/|main.cpp$)")
+# the warnings every source of KiSS builds under
 if(MSVC)
-    set(SERVER_WARNINGS /W4 /wd4100 /wd4505)
+    set(WARNINGS /W4 /wd4100 /wd4505)
 else()
-    set(SERVER_WARNINGS -Wall -Wextra -Wshadow -Wconversion
+    set(WARNINGS -Wall -Wextra -Wshadow -Wconversion
         -Wno-unused-parameter -Wno-unused-function -Wno-sign-conversion)
 endif()
+
+# core: every source the server and the page share, compiled here for the
+# server and by buildwebui.sh to WebAssembly for the page. It builds on its
+# own directory alone, so a file of it that includes one of a host fails the
+# build. The commands and the modules register themselves by existing, so
+# they are objects every target links whole, never a library the linker could
+# leave a file out of.
+file(GLOB CORE_SOURCES CONFIGURE_DEPENDS core/*/*.cpp)
+list(FILTER CORE_SOURCES EXCLUDE REGEX "/core/tests/")
+add_library(core OBJECT ${CORE_SOURCES})
+target_include_directories(core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/core)
+target_compile_options(core PRIVATE ${WARNINGS})
+target_link_libraries(core PUBLIC yyjson)
+
+# kiss: every source of the server but its start, the host of the core,
+# compiled once for the binary and the tests built on the whole server; its
+# modules and its tools register themselves as those of the core do
+file(GLOB SERVER_SOURCES CONFIGURE_DEPENDS server/*.cpp server/*/*.cpp)
+list(FILTER SERVER_SOURCES EXCLUDE REGEX "/server/(tests/|main.cpp$)")
 add_library(kiss OBJECT ${SERVER_SOURCES} ${EMBEDDED})
 target_include_directories(kiss PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/server ${CMAKE_CURRENT_BINARY_DIR}
                            ${CMAKE_CURRENT_BINARY_DIR}/embedded)
-target_compile_options(kiss PRIVATE ${SERVER_WARNINGS})
-target_link_libraries(kiss PUBLIC httplib yyjson stb Threads::Threads)
+target_compile_options(kiss PRIVATE ${WARNINGS})
+target_link_libraries(kiss PUBLIC core httplib stb Threads::Threads)
 if(WIN32)
     target_link_libraries(kiss PUBLIC ws2_32)
 endif()
@@ -84,56 +98,66 @@ add_dependencies(kiss version)
 
 # server: the binary
 add_executable(server server/main.cpp)
-target_compile_options(server PRIVATE ${SERVER_WARNINGS})
-target_link_libraries(server PRIVATE kiss)
+target_compile_options(server PRIVATE ${WARNINGS})
+target_link_libraries(server PRIVATE kiss core)
 
 # seal_test: the laws of the seal of the keychain, run once built, a broken law
 # failing the build
-add_executable(seal_test server/tests/seal.cpp server/engine/seal.cpp server/engine/text.cpp)
-target_include_directories(seal_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/server)
+add_executable(seal_test core/tests/seal.cpp core/engine/seal.cpp core/engine/text.cpp)
+target_include_directories(seal_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/core)
 target_link_libraries(seal_test PRIVATE yyjson)
 add_custom_command(TARGET seal_test POST_BUILD COMMAND seal_test)
-
-# files_test: the laws of the files the tools on files reach, run once built,
-# a broken law failing the build
-add_executable(files_test server/tests/files.cpp server/lib/file.cpp)
-target_include_directories(files_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/server)
-add_custom_command(TARGET files_test POST_BUILD COMMAND files_test)
-
-# conversation_test: the laws of the conversations as files and of the library
-# that holds them and tells its followers, run once built, a broken law failing the build
-add_executable(conversation_test server/tests/conversation.cpp server/lib/conversation.cpp server/lib/library.cpp
-               server/lib/store.cpp server/lib/file.cpp server/lib/logging.cpp server/engine/parse.cpp server/engine/seal.cpp
-               server/engine/text.cpp)
-target_include_directories(conversation_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/server)
-target_link_libraries(conversation_test PRIVATE yyjson)
-add_custom_command(TARGET conversation_test POST_BUILD COMMAND conversation_test)
 
 # protocol_test: the laws of the protocols, a request as it goes and an event
 # as it reads, and of a reply as it is asked, run once built, a broken law
 # failing the build
-add_executable(protocol_test server/tests/protocol.cpp server/protocols/chat.cpp server/protocols/messages.cpp
-               server/protocols/responses.cpp server/lib/protocol.cpp server/lib/reply.cpp
-               server/lib/conversation.cpp server/engine/parse.cpp server/engine/seal.cpp server/engine/text.cpp)
-target_include_directories(protocol_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/server)
-target_compile_definitions(protocol_test PRIVATE BODIES="${CMAKE_CURRENT_SOURCE_DIR}/server/tests/bodies.jsonl")
+add_executable(protocol_test core/tests/protocol.cpp core/protocols/chat.cpp core/protocols/messages.cpp
+               core/protocols/responses.cpp core/lib/protocol.cpp core/lib/reply.cpp core/lib/conversation.cpp
+               core/engine/parse.cpp core/engine/seal.cpp core/engine/text.cpp)
+target_include_directories(protocol_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/core)
+target_compile_definitions(protocol_test PRIVATE BODIES="${CMAKE_CURRENT_SOURCE_DIR}/core/tests/bodies.jsonl")
 target_link_libraries(protocol_test PRIVATE yyjson)
 add_custom_command(TARGET protocol_test POST_BUILD COMMAND protocol_test)
 
-# the laws built on the whole server, each run once built, a broken law
-# failing the build: mcp_test, the client of the MCP servers against a server
-# of the test; turn_test, a turn of the agent handed by the test what its host
-# would hand it; agent_test, a turn of the agent against an endpoint and MCP
-# servers of the test; actions_test, the actions of the user of a page and
-# the turns they start, with no thread and no endpoint named; place_test, the
-# place the tools on files act on, the
-# machine of the server and a POSIX shell answering alike; engine_test, the
-# engine, twins of the laws of the page; http_test, the admission of a
-# request, against the server listening on loopback; compaction_test, the
-# compaction of a history
-foreach(test mcp turn agent actions place engine http compaction)
+# conversation_test: the laws of the conversations as files and of the library
+# that holds them and tells its followers, on the files of the server, run
+# once built, a broken law failing the build
+add_executable(conversation_test core/tests/conversation.cpp core/lib/conversation.cpp core/lib/library.cpp
+               core/engine/parse.cpp core/engine/seal.cpp core/engine/text.cpp server/lib/store.cpp
+               server/lib/file.cpp server/lib/logging.cpp)
+target_include_directories(conversation_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/core
+                           ${CMAKE_CURRENT_SOURCE_DIR}/server)
+target_link_libraries(conversation_test PRIVATE yyjson)
+add_custom_command(TARGET conversation_test POST_BUILD COMMAND conversation_test)
+
+# files_test: the laws of the files the tools on files reach, run once built,
+# a broken law failing the build
+add_executable(files_test server/tests/files.cpp server/lib/file.cpp)
+target_include_directories(files_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/core ${CMAKE_CURRENT_SOURCE_DIR}/server)
+add_custom_command(TARGET files_test POST_BUILD COMMAND files_test)
+
+# the laws of the core, which run on the host the build has, the whole
+# server, each run once built, a broken law failing the build: turn_test, a
+# turn of the agent handed by the test what its host would hand it;
+# actions_test, the actions of the user of a page and the turns they start,
+# with no thread and no endpoint named; engine_test, the engine, twins of the
+# laws of the page; compaction_test, the compaction of a history
+foreach(test turn actions engine compaction)
+    add_executable(${test}_test core/tests/${test}.cpp)
+    target_link_libraries(${test}_test PRIVATE kiss core)
+    add_custom_command(TARGET ${test}_test POST_BUILD COMMAND ${test}_test)
+endforeach()
+
+# the laws of the server, built on the whole of it, each run once built, a
+# broken law failing the build: mcp_test, the client of the MCP servers
+# against a server of the test; agent_test, a turn of the agent against an
+# endpoint and MCP servers of the test; place_test, the place the tools on
+# files act on, the machine of the server and a POSIX shell answering alike;
+# http_test, the admission of a request, against the server listening on
+# loopback
+foreach(test mcp agent place http)
     add_executable(${test}_test server/tests/${test}.cpp)
-    target_link_libraries(${test}_test PRIVATE kiss)
+    target_link_libraries(${test}_test PRIVATE kiss core)
     add_custom_command(TARGET ${test}_test POST_BUILD COMMAND ${test}_test)
 endforeach()
 target_compile_definitions(agent_test PRIVATE COMPACTION="${CMAKE_CURRENT_SOURCE_DIR}/server/tests/compaction.jsonl"

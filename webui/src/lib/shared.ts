@@ -1,7 +1,7 @@
 import type { Outcome } from './types.js';
 import wasm from '../../shared/shared.wasm?inline';
 
-// the C++ the page shares with the server, the very sources of server/
+// the C++ the page shares with the server, the very sources of core/
 // compiled to WebAssembly: the engine of the CLI, the conversations and the
 // turns of the agent that answers in them; a call hands a text over and reads
 // the text it answers, JSON unless said; none of them waits, reaches a

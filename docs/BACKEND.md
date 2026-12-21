@@ -118,22 +118,75 @@ The binary also serves the KiSS page, so one download gives a working harness: s
 
 ## The repository
 
-Front and back are one project and peers, `webui/src/` and `server/`, laid out alike: the same
-`prompts.json`, `engine/`, `commands/`, `modules/`, `tools/` and `lib/` on both sides, a file per
-concept. The engine, the commands of a configuration and the modules both have are written once,
-here, and the page runs them compiled to WebAssembly. A feature adds a file; no file grows with the
-features.
+The page, the core and the server are one project: `webui/`, `core/` and `server/`. The core is
+what KiSS does, written once: the engine, the commands of a configuration, the modules both sides
+have, the protocols, the conversations and the turn of the agent. It starts no thread and reaches
+no socket, clock or file: whoever hosts it hands it what happened and does the one thing it awaits.
+The server links it as it is and the page runs it compiled to WebAssembly: each is its host, laid
+out the same way, the same `prompts.json`, `engine/`, `commands/`, `modules/`, `tools/` and `lib/`,
+a file per concept. `core/` builds on its own directory alone, so a file of it that includes one of
+a host fails the build. A feature adds a file; no file grows with the features.
 
 ```
 webui/                     the page, as FRONTEND.md describes it
+core/engine/               the CLI: text, parse, filter, near, schema, values, registry, archive,
+                           run, complete, and the keychain with its seal; folder.h, the folder
+                           of its configurations, as its host keeps it
+core/commands/             one file per command, registered by existing
+core/modules/              one file per module both hosts have: its keys, rules, how it applies
+core/protocols/            one file per protocol an endpoint speaks: chat, messages, responses
+core/lib/conversation.cpp|h
+                           the conversations as a file, which the page reads its files with
+core/lib/library.cpp|h     the conversations of a host, held in memory: what each follower is
+                           to apply, and the files it owes
+core/lib/actions.cpp|h     the actions of the user of a page on the conversations, reaching no
+                           socket
+core/lib/turns.cpp|h       the turns of the conversations, one at most in each, held for the
+                           host that runs them, the server or a page
+core/lib/turn.cpp|h        one turn of the agent as it goes, a machine that starts no thread,
+                           reaches no socket and reads no clock
+core/lib/pulse.cpp|h       the clock of a turn, its moments those its host gives it
+core/lib/compaction.cpp|h  the compaction of a history
+core/lib/protocol.cpp|h    how an endpoint speaks: a request as a protocol writes it, an event
+                           of a stream as it reads it
+core/lib/reply.cpp|h       a reply of an endpoint as it is asked: its stream read, its attempts
+core/lib/models.cpp|h      the models of the endpoints: the list of one as it is asked, the
+                           endpoint and the model chat model names
+core/lib/mcp.cpp|h         an MCP server as it is asked for its tools or for a call, a machine
+                           whose state names the exchange it awaits, and the session of each
+core/lib/remote.cpp|h      a server an item names: its url, key and headers, their rules, and
+                           a request as a host sends it
+core/lib/doors.cpp|h       how the MCP servers stand to their keys once each was asked its
+                           tools, and what a page that unlocks them does next
+core/lib/tools.cpp|h       the tools a host serves, each source registered by its file
+core/lib/output.cpp|h      UTF-8 repair and head plus tail truncation
+core/lib/prompts-page.cpp|h
+                           the texts of the prompts.json of the page, which both hosts embed
+core/lib/json.h            the JSON KiSS reads and writes, over yyjson
+core/lib/log.h             what the core tells its host, one line per event
+core/tests/laws.h          the laws a test holds: each counted, the first broken ones told
+core/tests/engine.cpp      the laws of the engine, built and run with the server; the page holds
+                           its own on the same engine
+core/tests/seal.cpp        the laws of the seal, built and run with the server, a broken law
+                           failing the build
+core/tests/conversation.cpp
+                           the laws of lib/conversation.cpp and lib/library.cpp, on the files
+                           lib/store.cpp of the server keeps, built and run the same way
+core/tests/protocol.cpp    the laws of the protocols, built and run the same way, each body the
+                           very bytes core/tests/bodies.jsonl holds
+core/tests/turn.cpp        the laws of lib/turn.cpp, the turn handed by the law what a host would
+                           hand it, with no thread, no socket and a clock the law sets
+core/tests/actions.cpp     the laws of lib/actions.cpp and lib/turns.cpp, with no thread and no
+                           endpoint named, built and run the same way
+core/tests/compaction.cpp  the laws of lib/compaction.cpp, built and run the same way
 server/main.cpp            the start: options, prompts, defaults, startup-config, console, listener
 server/prompts.json        what a model reads of the server: its tools, its modules
-server/engine/             the CLI: text, parse, filter, near, schema, values, registry, archive,
-                           run, complete, and the keychain with its seal; ask and folder, how the
-                           server hosts it: its sources asked in threads, outside the lock, and
-                           the folder of its configurations as a directory
-server/commands/           one file per command, registered by existing
-server/modules/            one file per module: its keys, rules, how it applies to the server
+server/engine/             ask and folder, how the server hosts the engine: its sources asked in
+                           threads, outside the lock, and the folder of its configurations as a
+                           directory
+server/commands/           one file per command of the server alone: show logging, show version
+server/modules/            one file per module of the server alone: server, files, shells,
+                           proxies
 server/sources/            one file per module whose items come over the network, registered by
                            existing, apart from the module, which never reaches the network
 server/tools/              one file per tool source, registered by existing
@@ -144,82 +197,36 @@ server/lib/proxy.cpp|h     the proxy of the servers the proxies module names
 server/lib/console.cpp|h   the console of the interactive mode, opened on a terminal in the
                            foreground
 server/lib/term.h          the terminal of the console, per OS: raw mode, a key, the width
-server/lib/log.cpp|h       the log: [Module] Line
+server/lib/logging.cpp|h   the log of the server: [Module] Line
 server/lib/job.cpp|h       spawn, pipes, tree kill, per OS
-server/lib/output.cpp|h    UTF-8 repair and head plus tail truncation, which the page runs too
-server/lib/json.h          the JSON the server reads and writes, over yyjson
 server/lib/base64.cpp|h    bytes as base64 text and back
 server/lib/file.cpp|h      the files the tools on files reach: a path, a text loaded whole, a write
                            in place, a string found; a file the server keeps, replaced whole
 server/lib/place.cpp|h     the place the tools on files act on: this machine, or the one a shell
                            reaches
-server/lib/conversation.cpp|h
-                           the conversations as a file, which the page reads its files with
-server/lib/library.cpp|h   the conversations of the server, held in memory: what each follower is
-                           to apply, and the files it owes
 server/lib/store.cpp|h     the files of the conversations, one each in conversations/, read
                            once, then written and removed as the library owes them
 server/lib/sync.cpp|h      the Conversations API: the stream of events of a page, and its actions
                            as they come over HTTP
-server/lib/actions.cpp|h   the actions of the user of a page on the conversations, reaching no
-                           socket, which the page runs too
 server/lib/agent.cpp|h     the agent: the host of the turns, each on its own thread, doing the
                            one thing its turn awaits: a request sent, a pause, the file of the
                            conversation written, a tool of the server run, the user awaited
-server/lib/turns.cpp|h     the turns of the conversations, one at most in each, held for the
-                           host that runs them, the server or a page
-server/lib/turn.cpp|h      one turn of the agent as it goes, a machine that starts no thread,
-                           reaches no socket and reads no clock, which the page runs too
-server/lib/pulse.cpp|h     the clock of a turn, its moments those its host gives it
 server/lib/clock.cpp|h     the one clock of the server: the time of the machine, never going back
 server/lib/random.cpp|h    the chance of the server: the seed a turn derives its ids from, the id
                            of what enters outside a turn
-server/lib/compaction.cpp|h
-                           the compaction of a history, which the page runs too
-server/lib/protocol.cpp|h  how an endpoint speaks: a request as a protocol writes it, an event
-                           of a stream as it reads it, which the page runs too
-server/lib/reply.cpp|h     a reply of an endpoint as it is asked: its stream read, its attempts,
-                           which the page runs too, as the two below
-server/lib/models.cpp|h    the models of the endpoints: the list of one as it is asked, the
-                           endpoint and the model chat model names
 server/lib/api.cpp|h       the client of every remote server: the one request a turn or a
                            source has sent, whatever asks it, and what stops it
-server/lib/mcp.cpp|h       an MCP server as it is asked for its tools or for a call, a machine
-                           whose state names the exchange it awaits, and the session of each
-server/lib/remote.cpp|h    a server an item names: its url, key and headers, their rules, and
-                           a request as a host sends it
-server/protocols/          one file per protocol an endpoint speaks: chat, messages, responses,
-                           which the page runs too
 server/lib/image.cpp|h     an image as a model is sent it: sized, turned, resized, made a JPEG
-server/lib/tools.cpp|h     the tools the server serves, each source registered by its file
 server/lib/prompts.cpp|h   the texts of prompts.json, read once
-server/lib/prompts-page.cpp
-                           the texts of the prompts.json of the page, which the page runs too
 server/lib/utf8.h          the UTF-8 boundary of Windows: argv, fopen
 server/lib/quit.cpp|h      the end of the process: the work in flight stopped, its threads joined
-server/tests/laws.h        the laws a test holds: each counted, the first broken ones told
 server/tests/factory.h     the factory configuration a law runs on, on a port free on the machine
-server/tests/engine.cpp    the laws of the engine, built and run with the server; the page holds
-                           its own on the same engine
-server/tests/seal.cpp      the laws of the seal, built and run with the server, a broken law failing
-                           the build
-server/tests/files.cpp     the laws of lib/file.cpp, built and run the same way
-server/tests/conversation.cpp
-                           the laws of lib/conversation.cpp, lib/library.cpp and lib/store.cpp,
-                           built and run the same way
-server/tests/protocol.cpp  the laws of the protocols, built and run the same way, each body the very
-                           bytes server/tests/bodies.jsonl holds
+server/tests/files.cpp     the laws of lib/file.cpp, built and run with the server, a broken law
+                           failing the build
 server/tests/mcp.cpp       the laws of lib/mcp.cpp, its exchanges sent to a server of the test,
                            built and run the same way
-server/tests/turn.cpp      the laws of lib/turn.cpp, the turn handed by the law what a host would
-                           hand it, with no thread, no socket and a clock the law sets
-server/tests/actions.cpp   the laws of lib/actions.cpp and lib/turns.cpp, with no thread and no
-                           endpoint named, built and run the same way
 server/tests/agent.cpp     the laws of lib/agent.cpp, a turn against an endpoint and MCP servers of
                            the test, built and run the same way
-server/tests/compaction.cpp
-                           the laws of lib/compaction.cpp, built and run
-                           the same way
 server/tests/place.cpp     the laws of lib/place.cpp, this machine and a POSIX shell answering the
                            same, built and run the same way
 server/tests/http.cpp      the laws of the admission of a request, against the server listening on
@@ -230,9 +237,9 @@ vendor/                    cpp-httplib, LibreSSL for the TLS of Windows, yyjson,
 tools/public/              index.html.gz, the page the binary embeds
 tools/xxd.cmake            embeds a file as a C array
 tools/version.cmake        the git commit of the build
-CMakeLists.txt             the server, built without npm, into build/server
-buildwebui.sh              builds the page in webui/ and gzips it into tools/public/, optional,
-                           first
+CMakeLists.txt             the core and the server, built without npm, into build/server
+buildwebui.sh              builds the core as WebAssembly and the page in webui/, gzipped into
+                           tools/public/, optional, first
 build.sh                   builds the server with CMake alone
 build.cmd                  the same on Windows, with Visual Studio Build Tools and Ninja
 format.sh                  clang-format over the C++, vendors excluded
@@ -254,8 +261,8 @@ child only and grandchildren outlive a timeout. `job.cpp` owns that layer.
 
 ### The engine
 
-The configuration runs on one engine, written in C++ here, which the page runs too, compiled to
-WebAssembly: the same words, the same batches, the same laws, from the same files. A key is two
+The configuration runs on one engine, written in C++ in `core/`, which the page runs too, compiled
+to WebAssembly: the same words, the same batches, the same laws, from the same files. A key is two
 fixed words, a module then a key; a key of a collection takes the item name next, and the value
 comes last. A word that names something already there may be any prefix that names it alone, the way
 Cisco IOS reads a line: a command, a module, a key, a filter, the value of an enum (`set server
