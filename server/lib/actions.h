@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 // what keeps an action from being applied, by the HTTP status that tells it:
 // a body that does not hold, a conversation or an entry unknown, a turn that
@@ -39,3 +40,8 @@ std::string actions_names();
 // entry}; erase {ids}; now is the moment what it writes enters, seed what
 // the ids it writes come of
 action_done actions_run(const std::string & name, const std::string & body, double now, uint64_t seed);
+
+// the conversations a batch erased go, the turn of each stopped first; one
+// another hand erased since is gone as the batch said, and holds none of the
+// others back, where the erase action of the user refuses them all
+void actions_erased(const std::vector<std::string> & ids, double now);

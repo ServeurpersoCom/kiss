@@ -231,11 +231,10 @@ void agent_quit() {
 }
 
 void agent_erase(const std::vector<std::string> & ids) {
-    // each alone: one another hand erased since is gone as the batch said,
-    // and holds none of the others back
-    for (const std::string & id : ids) {
-        agent_act("erase", "{\"ids\":[" + json_quote(id) + "]}");
-    }
+    core([&](double now) {
+        actions_erased(ids, now);
+        return true;
+    });
 }
 
 action_done agent_act(const std::string & name, const std::string & body) {

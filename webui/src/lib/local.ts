@@ -219,24 +219,17 @@ export function tend(): void {
 // running, those it stops stopping; the conversation a line opened or went
 // in, throwing what keeps the action from being applied
 export function act(name: string, body: object): { id?: string } {
-	const done = applied(name, body);
+	const done = host.act(name, body, now(), seed());
+	if (done.changed.length) page.changed(done.changed);
 	tend();
 	if (done.status) throw new Error(done.why);
 	return done.created ? { id: done.created } : {};
 }
 
-// an action applied by the core, the page told what it changed
-function applied(name: string, body: object): ReturnType<typeof host.act> {
-	const done = host.act(name, body, now(), seed());
-	if (done.changed.length) page.changed(done.changed);
-	return done;
-}
-
-// the conversations a batch erased go, each alone: one another hand erased
-// since is gone as the batch said, and holds none of the others back; the
-// turns are tended once they all went, the browser asked once
+// the conversations a batch erased go, as the core lets them go, the turns
+// tended once they all went, the browser asked once
 export function erase(ids: readonly string[]): void {
-	for (const id of ids) applied('erase', { ids: [id] });
+	host.erased(ids, now());
 	tend();
 }
 

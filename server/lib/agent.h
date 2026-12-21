@@ -20,8 +20,7 @@ void agent_detach();
 // every turn stops, as the process ends
 void agent_quit();
 
-// the conversations a batch erased go, the turn of each stopped first, as the
-// erase action lets them go
+// the conversations a batch erased go, as lib/actions lets them go
 void agent_erase(const std::vector<std::string> & ids);
 
 // an action of the user of a page, as lib/actions runs it, at the moment and

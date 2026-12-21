@@ -752,6 +752,21 @@ __attribute__((export_name("turns"))) int turns_call(const char * text, size_t s
     });
 }
 
+// the conversations a batch erased, ["id"], go as lib/actions lets them go
+__attribute__((export_name("erased"))) int erased(double now, const char * text, size_t size) {
+    return answering(text, size, [=](const std::string & input) {
+        const json_doc doc = json_read(input);
+        words_t        ids;
+        size_t         i, n;
+        yyjson_val *   id;
+        yyjson_arr_foreach(yyjson_doc_get_root(doc.get()), i, n, id) {
+            ids.push_back(json_text(id));
+        }
+        actions_erased(ids, now);
+        return std::string();
+    });
+}
+
 // the page does nothing more for the turn of a conversation, which is done
 __attribute__((export_name("leave"))) int leave(const char * text, size_t size) {
     return answering(text, size, [](const std::string & id) {

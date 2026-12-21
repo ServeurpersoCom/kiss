@@ -153,6 +153,17 @@ static refusal command(acting & a) {
     return enter(a, "input", "the body holds no input", false);
 }
 
+void actions_erased(const words_t & ids, double now) {
+    words_t gone;
+    for (const std::string & id : ids) {
+        if (known(id)) {
+            turns_stop(id, now);
+            gone.push_back(id);
+        }
+    }
+    library_remove(gone);
+}
+
 static refusal erase(acting & a) {
     yyjson_val * ids = yyjson_obj_get(a.body, "ids");
     if (!yyjson_is_arr(ids)) {
@@ -168,10 +179,7 @@ static refusal erase(acting & a) {
         }
         gone.push_back(one);
     }
-    for (const std::string & one : gone) {
-        turns_stop(one, a.now);
-    }
-    library_remove(gone);
+    actions_erased(gone, a.now);
     return {};
 }
 

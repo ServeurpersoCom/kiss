@@ -34,6 +34,7 @@ interface Core extends WebAssembly.Exports {
 	follow(over: number, now: number): number;
 	act(now: number, seed: bigint, at: number, size: number): number;
 	turns: Call;
+	erased(now: number, at: number, size: number): number;
 	leave: Call;
 	ask: Call;
 	head(doing: number, at: number, size: number): number;
@@ -439,6 +440,10 @@ export const host = {
 	},
 	turns(): Awaited[] {
 		return JSON.parse(call(core.turns));
+	},
+	// the conversations a batch erased go, as the core lets them go
+	erased(ids: readonly string[], now: number): void {
+		call((at, size) => core.erased(now, at, size), JSON.stringify(ids));
 	},
 	// the page does nothing more for the turn of a conversation, which is done
 	leave(id: string): void {
