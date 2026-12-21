@@ -260,6 +260,31 @@ describe('the conversations of a KiSS server', () => {
 		expect(app.asks).toEqual([]);
 	});
 
+	it('keep no clock of a turn for a conversation the server sends whole without one', async () => {
+		const s = server();
+		app.conversations = [];
+		await config(true);
+		follow();
+		s.push({ set: [], value: { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] } });
+		const turn = {
+			round: 1,
+			phase: 'writing',
+			name: '',
+			status: '',
+			attempt: 0,
+			attempts: 0,
+			since: 0,
+			first: null,
+			last: null,
+			tokens: 0,
+			generation: 0
+		};
+		s.push({ set: ['a', 'turn'], value: turn });
+		await vi.waitFor(() => expect(turnOf('a')).toBeDefined());
+		s.push({ set: ['a'], value: conversation('a', 'A', 1) });
+		expect(turnOf('a')).toBeUndefined();
+	});
+
 	it('let go what it kept of a conversation erased while the stream was cut', async () => {
 		const { draftOf, keep } = await import('../src/lib/drafts.js');
 		const s = server();

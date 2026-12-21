@@ -213,6 +213,8 @@ function settle(id: string): void {
 		questions.delete(id);
 	}
 	if (request && !questions.has(id)) ask(id, request);
+	// no clock outlives its turn, one the server ended or sent no more
+	if (!c?.turn) turns.delete(id);
 	if (location.hash.slice(1) === id) app.current = c ?? null;
 	const leaf = c?.entries.find((e) => e.id === c.leaf);
 	if (c?.turn && leaf?.role === 'assistant') app.replies[id] = leaf as Assistant;
@@ -222,7 +224,7 @@ function settle(id: string): void {
 // the clock of a turn as the server sets its pulse, one object for the whole
 // turn, gone with it
 function turned(id: string, t: Turn | null): void {
-	if (!t) return void turns.delete(id);
+	if (!t) return;
 	const at = (moment: number | null): number => (moment === null ? NaN : moment + shift);
 	const p = turns.get(id) ?? pulse(0);
 	p.round = t.round;
@@ -272,7 +274,6 @@ function apply(e: Event): void {
 		const at = app.conversations.findIndex((c) => c.id === id);
 		if (e.value === null) {
 			if (at >= 0) app.conversations.splice(at, 1);
-			turns.delete(id);
 			written.add(id);
 			return;
 		}
