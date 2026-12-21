@@ -81,7 +81,7 @@ void tools_form(yyjson_mut_doc * doc, yyjson_mut_val * input, const tool_outcome
     yyjson_mut_val * required   = yyjson_mut_obj_add_arr(doc, schema, "required");
     for (const engine_ask & a : asked.asks) {
         yyjson_mut_val * field = yyjson_mut_obj_add_obj(doc, properties, a.key.c_str());
-        yyjson_mut_obj_add_str(doc, field, "type", a.yes ? MCP_YES_FIELD : MCP_TEXT_FIELD);
+        yyjson_mut_obj_add_str(doc, field, "type", a.kind == ENGINE_ASK_SECRET ? MCP_TEXT_FIELD : MCP_YES_FIELD);
         yyjson_mut_arr_add_strcpy(doc, required, a.key.c_str());
     }
 }

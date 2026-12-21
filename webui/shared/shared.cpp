@@ -367,7 +367,7 @@ __attribute__((export_name("engine_attempt"))) int engine_attempt_call(const cha
             yyjson_mut_val * ask = yyjson_mut_arr_add_obj(d, asks);
             json_put(d, ask, "key", a.key);
             json_put(d, ask, "to", a.to);
-            yyjson_mut_obj_add_bool(d, ask, "yes", a.yes);
+            yyjson_mut_obj_add_str(d, ask, "kind", ENGINE_ASK_KINDS[a.kind]);
             words_put(d, ask, "along", a.along);
             json_put(d, ask, "question", a.question);
             json_put(d, ask, "absent", a.absent);

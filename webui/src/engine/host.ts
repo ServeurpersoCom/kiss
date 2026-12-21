@@ -257,8 +257,7 @@ async function asked(
 	typed: Record<string, string>,
 	scope: Scope
 ): Promise<Outcome | null> {
-	const confirmed = (a: Ask) => !!a.refused;
-	const change = asks.filter((a) => a.yes && !confirmed(a));
+	const change = asks.filter((a) => a.kind === 'change');
 	if (change.length) {
 		if (!scope.grant) return failed('nobody is here to agree to the change');
 		// each register as it changes, as the engine shows it
@@ -267,13 +266,13 @@ async function asked(
 			return failed('the user refused the change');
 		for (const a of change) typed[a.key] = 'true';
 	}
-	for (const a of asks.filter((x) => x.yes && confirmed(x))) {
+	for (const a of asks.filter((x) => x.kind === 'command')) {
 		if (!scope.confirm) return failed(a.absent);
 		const question = a.question[0].toUpperCase() + a.question.slice(1) + '?';
 		if (!(await scope.confirm(question))) return failed(a.refused);
 		typed[a.key] = 'true';
 	}
-	for (const a of asks.filter((x) => !x.yes)) {
+	for (const a of asks.filter((x) => x.kind === 'secret')) {
 		if (!scope.secret) return failed(`nobody is here to give ${a.key}`);
 		// told where it goes, when it goes to a server, as the whole address
 		// a url relative to the page names

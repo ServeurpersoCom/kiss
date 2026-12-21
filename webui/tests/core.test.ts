@@ -47,7 +47,7 @@ describe('the engine of the server, hosted by the page', () => {
 			{
 				key: 'erase running-config',
 				to: '',
-				yes: true,
+				kind: 'command',
 				along: [],
 				question: 'erase running-config',
 				absent: 'nobody is here to confirm the erase',
@@ -203,7 +203,7 @@ describe('the engine of the server, hosted by the page', () => {
 			{
 				key: 'tools use echo',
 				to: '',
-				yes: true,
+				kind: 'change',
 				along: [],
 				question: 'set tools use echo on',
 				absent: '',
@@ -226,6 +226,7 @@ describe('the engine of the server, hosted by the page', () => {
 		expect(engine.attempt('copy running-config kept', 'admin', nothing).saved).toBe(true);
 		// a command a model sends asks its own yes, a write as a copy
 		const [write] = engine.attempt('write chat system-prompt', 'mcp', nothing).asks;
+		expect(write.kind).toBe('command');
 		expect(write.absent).toBe('nobody is here to confirm the write');
 		expect(write.refused).toBe('the user wrote nothing');
 		expect(write.shows).toEqual([]);

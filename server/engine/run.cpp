@@ -112,7 +112,7 @@ static std::vector<engine_ask> unlet(const layer & before, const layer & draft, 
         }
         const auto        parts  = unstore(u.first);
         const std::string module = module_of(parts.first);
-        engine_ask        ask{ u.first, u.second, true, {}, "" };
+        engine_ask        ask{ u.first, u.second, ENGINE_ASK_CHANGE, {}, "" };
         for (const engine_key & k : find_module(module)->keys) {
             const std::string s    = stored(module + " " + k.name, parts.second);
             const auto        held = draft.find(s);
@@ -169,7 +169,7 @@ static std::vector<engine_ask> unguarded(const layer & before, const layer & dra
         }
         const auto value = to.reveal(key, item);
         if (opens(*def, from.reveal(key, item), value)) {
-            out.push_back({ s, "", true, {}, show_line(s, *value) });
+            out.push_back({ s, "", ENGINE_ASK_CHANGE, {}, show_line(s, *value) });
         }
     }
     return out;
@@ -178,7 +178,7 @@ static std::vector<engine_ask> unguarded(const layer & before, const layer & dra
 static std::vector<engine_ask> asked(const layer & draft, const words_t & keys) {
     std::vector<engine_ask> out;
     for (const std::string & s : keys) {
-        out.push_back({ s, url_of(draft, s), false, {}, "" });
+        out.push_back({ s, url_of(draft, s), ENGINE_ASK_SECRET, {}, "" });
     }
     return out;
 }
@@ -194,7 +194,7 @@ bool engine_confirmed(context &           ctx,
     }
     ctx.questions.push_back({ key,
                               "",
-                              true,
+                              ENGINE_ASK_COMMAND,
                               {},
                               question,
                               "nobody is here to confirm the " + key.substr(0, key.find(' ')),
@@ -375,7 +375,7 @@ static engine_result batch(layer &                target,
     wanted.insert(wanted.end(), ctx.questions.begin(), ctx.questions.end());
     // the card of a change: what goes, what comes, what goes with it
     for (engine_ask & a : wanted) {
-        if (!a.yes || !a.refused.empty()) {
+        if (a.kind != ENGINE_ASK_CHANGE) {
             continue;
         }
         const auto before = target.find(a.key);

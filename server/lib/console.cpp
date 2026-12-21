@@ -290,7 +290,7 @@ static std::string ran(const std::string & line) {
         }
         for (const engine_ask & a : r.asks) {
             // a secret is typed with its line, the console masking nothing
-            if (!a.yes) {
+            if (a.kind == ENGINE_ASK_SECRET) {
                 return std::string(ERROR_PREFIX) + a.key + " misses its value";
             }
             log_console(capital(a.question) + "? [confirm]\n");

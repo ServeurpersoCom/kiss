@@ -26,7 +26,7 @@ tool_outcome tools_config(yyjson_val *         args,
             keys.push_back(a.key);
             if (!a.question.empty()) {
                 told.push_back(a.question);
-            } else if (a.yes) {
+            } else if (a.kind != ENGINE_ASK_SECRET) {
                 const std::string module = module_of(parts.first);
                 const std::string with   = a.along.empty() ? "" : ", " + join(a.along, ", ") + " with it";
                 told.push_back(module == "proxies" ? "let proxy/" + parts.second + " proxy " + a.to + with :

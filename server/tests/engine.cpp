@@ -108,6 +108,10 @@ int main() {
                 back == wrote && read(conf) == before,
             "write keeps one key in the startup-config, every other line of it as it was: " + wrote + " / " + kept);
         const engine_result asked = engine_run("write tools max-rounds", ENGINE_MCP);
+        law(asked.asks.size() == 1 && asked.asks[0].kind == ENGINE_ASK_COMMAND &&
+                asked.asks[0].absent == "nobody is here to confirm the write" &&
+                asked.asks[0].refused == "the user wrote nothing" && asked.asks[0].shows.empty(),
+            "a command that asks its yes tells its kind, and why the batch stops with no yes");
         law(asked.asks.size() == 1 && asked.asks[0].question == "write tools max-rounds to startup-config" &&
                 read(conf) == before &&
                 admin("write server hostname extra") == "% nothing goes after write server hostname: extra",
@@ -180,7 +184,7 @@ int main() {
     const auto asks = [](const engine_result & r) {
         words_t out;
         for (const engine_ask & a : r.asks) {
-            out.push_back(a.key + (a.yes ? " yes: " : ": ") + a.question);
+            out.push_back(a.key + (a.kind == ENGINE_ASK_SECRET ? ": " : " yes: ") + a.question);
         }
         return join(out, "\n");
     };
@@ -344,7 +348,7 @@ int main() {
     // a secret written without its value is asked of whoever sends it, the
     // administrator too
     const engine_result typing = engine_run("set server key", ENGINE_ADMIN);
-    law(typing.asks.size() == 1 && typing.asks[0].key == "server key" && !typing.asks[0].yes,
+    law(typing.asks.size() == 1 && typing.asks[0].key == "server key" && typing.asks[0].kind == ENGINE_ASK_SECRET,
         "a secret left out is asked of the administrator too");
     law(engine_run("set server key", ENGINE_ADMIN,
                    engine_typed{

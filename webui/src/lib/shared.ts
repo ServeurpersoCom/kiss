@@ -138,14 +138,15 @@ export interface Given {
 export interface Ask {
 	key: string;
 	to: string;
-	yes: boolean;
+	// a secret to type, a change to let, or what a command does to confirm
+	kind: 'secret' | 'change' | 'command';
 	along: string[];
 	question: string;
-	// of a yes to what a command does: why the batch stops when nobody is here
-	// to say it, and when the user says no; empty for any other ask
+	// of a command: why the batch stops when nobody is here to say yes, and
+	// when the user says no
 	absent: string;
 	refused: string;
-	// of a yes to a change: the lines its card shows
+	// of a change: the lines its card shows
 	shows: string[];
 }
 

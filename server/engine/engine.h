@@ -136,24 +136,29 @@ bool engine_source(const char * module, std::vector<engine_group> (*items)(const
 
 #define ENGINE_SOURCE(module, items) static const bool engine_sourced_##items = engine_source(module, items)
 
-// what the user is to answer: a secret to type, by its stored key, and the
-// url of its item, where it goes, when its module has one; or, yes set, a url
-// to let an item take, by its stored key, that url, and the secrets of the
-// item that go with it; or, question set too, a yes to what a command does,
-// under the key that names it, or to the line that opens a guarded register,
-// under its stored key
+// what the user is to answer, of one kind: a secret to type, by its stored
+// key, and the url of its item, where it goes, when its module has one; a
+// change to let, a url an item takes, by its stored key, that url, and the
+// secrets of the item that go with it, or the line that opens a guarded
+// register, its question, under its stored key; or what a command does, its
+// question, under the key that names it
+enum engine_ask_kind { ENGINE_ASK_SECRET, ENGINE_ASK_CHANGE, ENGINE_ASK_COMMAND };
+
+// their names, as a host reads them
+constexpr const char * ENGINE_ASK_KINDS[] = { "secret", "change", "command" };
+
 struct engine_ask {
     std::string              key;
     std::string              to;
-    bool                     yes = false;
+    engine_ask_kind          kind = ENGINE_ASK_SECRET;
     std::vector<std::string> along;
     std::string              question;
-    // of a yes to what a command does: why the batch stops when nobody is
-    // there to say it, and when the user says no; empty for any other ask
+    // of a command: why the batch stops when nobody is there to say yes, and
+    // when the user says no
     std::string              absent  = {};
     std::string              refused = {};
-    // of a yes to a change: what its card shows, the line that goes when the
-    // key was set, the one that comes, then each secret that goes with it
+    // of a change: what its card shows, the line that goes when the key was
+    // set, the one that comes, then each secret that goes with it
     std::vector<std::string> shows   = {};
 };
 
