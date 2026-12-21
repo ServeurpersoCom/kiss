@@ -183,7 +183,7 @@ async function page(input: string, why?: string): Promise<boolean> {
 // does it; while its server does not come for a key it refuses, the page asks
 // that key again instead, so a question the user left is one click away
 export async function toggle(): Promise<boolean> {
-	if (app.link?.problem && (await doors(settings)).locked.length) {
+	if (app.link?.problem && (await doors(settings)).locked) {
 		await unlock();
 		return true;
 	}
@@ -219,32 +219,25 @@ async function sending(id: string | undefined, text: string): Promise<boolean> {
 	}
 }
 
-// every MCP server that takes no request without the right key asks the user
-// for it, as the line set mcp key <name> does, telling why it asks, again
-// while the key is wrong, until the user gives none; the line runs on the
-// page, in no conversation. The browser keeps a server that serves its tools
-// with the key typed, the item written whole and alone to the startup-config,
-// its url and its key in one write, whatever else the running configuration
-// leaves unsaved, so a key is typed once; a server that fails otherwise took
-// no key, and none is kept for it, and one named anew while it answered is
-// asked again as it is named now
+// the MCP servers of the page unlocked, as the core tells each step: the key
+// of a server that takes no request without it is asked, as the line set mcp
+// key <name> does, on the page, in no conversation, the card telling why,
+// again while the key is wrong, until the user gives none; then the browser
+// keeps each server that serves its tools with the key typed, the item
+// written whole to the startup-config, whatever else the running
+// configuration leaves unsaved, so a key is typed once
 export async function unlock(): Promise<void> {
-	const given = new Set<string>();
-	const typed = new Set<string>();
+	const given: string[] = [];
+	const typed: string[] = [];
 	for (;;) {
-		const { locked, open, moved } = await doors(settings);
-		if (moved) continue;
-		const name = locked.find((n) => !given.has(n));
-		if (name === undefined) {
-			for (const taken of [...typed].filter((n) => open.includes(n)))
-				await page(`write mcp ${taken}`);
+		const step = await doors(settings, given, typed);
+		if (step.again) continue;
+		if (!step.ask) {
+			for (const taken of step.keep) await page(`write mcp ${taken}`);
 			return;
 		}
-		const why = typed.has(name)
-			? `The server ${name} refused that key`
-			: `The server ${name} takes no request without its key`;
-		if (await page(`set mcp key ${name}`, why)) typed.add(name);
-		else given.add(name);
+		const taken = await page(`set mcp key ${step.ask}`, step.why);
+		(taken ? typed : given).push(step.ask);
 	}
 }
 

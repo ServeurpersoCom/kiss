@@ -9,7 +9,7 @@
     webui/shared/*.cpp server/protocols/*.cpp server/lib/protocol.cpp server/lib/compaction.cpp \
     server/lib/conversation.cpp server/lib/remote.cpp server/lib/output.cpp server/lib/prompts-page.cpp \
     server/lib/library.cpp server/lib/actions.cpp server/lib/turns.cpp server/lib/turn.cpp server/lib/reply.cpp \
-    server/lib/models.cpp server/lib/mcp.cpp server/lib/pulse.cpp server/lib/tools.cpp \
+    server/lib/models.cpp server/lib/mcp.cpp server/lib/doors.cpp server/lib/pulse.cpp server/lib/tools.cpp \
     $(ls server/engine/*.cpp | grep -v -e /folder.cpp -e /ask.cpp) \
     $(ls server/commands/*.cpp | grep -v -e /show-logging.cpp -e /show-version.cpp) \
     server/modules/chat.cpp server/modules/endpoints.cpp server/modules/mcp.cpp server/modules/models.cpp \

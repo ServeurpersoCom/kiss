@@ -20,17 +20,21 @@
 #include "engine/engine.h"
 #include "engine/keychain.h"
 #include "engine/parse.h"
+#include "engine/run.h"
+#include "engine/values.h"
 #include "factory.h"
 #include "httplib.h"
 #include "laws.h"
 #include "lib/api.h"
 #include "lib/clock.h"
 #include "lib/conversation.h"
+#include "lib/doors.h"
 #include "lib/job.h"
 #include "lib/library.h"
 #include "lib/output.h"
 #include "lib/quit.h"
 #include "lib/random.h"
+#include "lib/remote.h"
 #include "lib/store.h"
 #include "lib/sync.h"
 #include "lib/tools.h"
@@ -332,6 +336,47 @@ int main() {
     engine_start((root / "configs").u8string(), "test");
     engine_erasing(agent_erase);
     store_open((root / "conversations").u8string());
+    {
+        // the keys of the servers of a page, as the core tells what comes next
+        engine_run("set mcp url locked http://127.0.0.1:9/a\nset mcp url free http://127.0.0.1:9/b", ENGINE_ADMIN);
+        const layer  running = engine_running();
+        const reader config(running);
+        const auto   under = [&](const char * name) {
+            return remote_signature(remote_of(config, "mcp", name, BEARER));
+        };
+        // every server of the configuration answered, one of them locked
+        std::vector<door> shut;
+        size_t            locked = 0;
+        for (const std::string & name : config.names("mcp")) {
+            if (name == "locked") {
+                locked = shut.size();
+            }
+            shut.push_back({ name, under(name.c_str()), name == "locked" ? 401 : 200, name == "locked" });
+        }
+        const doors_step  first  = doors_next(config, shut, {}, {});
+        const doors_step  again  = doors_next(config, shut, {}, { "locked" });
+        const doors_step  left   = doors_next(config, shut, { "locked" }, { "free" });
+        std::vector<door> down   = shut;
+        down[locked].status      = 500;
+        const doors_step  failed = doors_next(config, down, {}, { "locked" });
+        std::vector<door> open   = shut;
+        open[locked]             = { "locked", under("locked"), 200, false };
+        const doors_step  took   = doors_next(config, open, {}, { "locked" });
+        std::vector<door> moved  = open;
+        moved[locked].signature  = "another";
+        law(first.ask == "locked" && first.locked &&
+                first.why == "The server locked takes no request without its key" && again.ask == "locked" &&
+                again.why == "The server locked refused that key" && left.ask.empty() && left.locked &&
+                left.keep == words_t{ "free" },
+            "a server that takes no request without its key has it asked, again while it refuses the one typed, "
+            "until the user gives none");
+        law(failed.ask.empty() && !failed.locked && failed.keep.empty() && took.keep == words_t{ "locked" } &&
+                !took.again,
+            "a server is kept once it serves its tools with the key typed, one that fails otherwise is not");
+        law(doors_next(config, moved, {}, { "locked" }).again && doors_next(config, { open[0] }, {}, {}).again,
+            "a server named anew while it answered, or not asked, has every server asked again");
+        engine_run("no mcp url locked\nno mcp url free", ENGINE_ADMIN);
+    }
 
     conversation c;
     c.id = random_uuid();

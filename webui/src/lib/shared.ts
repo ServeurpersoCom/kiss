@@ -37,6 +37,7 @@ interface Core extends WebAssembly.Exports {
 	erased(now: number, at: number, size: number): number;
 	leave: Call;
 	ask: Call;
+	doors: Call;
 	head(doing: number, at: number, size: number): number;
 	piece(doing: number, now: number, at: number, size: number): number;
 	ended(doing: number, now: number, at: number, size: number): number;
@@ -374,6 +375,18 @@ export interface Server {
 	result?: unknown;
 	error?: string;
 	status?: number;
+	// what an MCP server was asked under
+	signature?: string;
+}
+
+// what a page that unlocks its MCP servers does next: ask them all again, ask
+// the key of one, with why, or keep those named; and whether one is locked
+export interface Doors {
+	again: boolean;
+	locked: boolean;
+	ask: string;
+	why: string;
+	keep: string[];
 }
 
 // what the page asks a server outside any turn: the models of an endpoint,
@@ -451,6 +464,14 @@ export const host = {
 	},
 	ask(asked: Asked): Server {
 		return JSON.parse(call(core.ask, JSON.stringify(asked)));
+	},
+	doors(stand: {
+		of?: number;
+		given: string[];
+		typed: string[];
+		answered: { server: string; signature: string; status: number; failed: boolean }[];
+	}): Doors {
+		return JSON.parse(call(core.doors, JSON.stringify(stand)));
 	},
 	// the head of the answer to what the page sent; whether its body is worth
 	// reading

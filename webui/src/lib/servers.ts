@@ -1,16 +1,13 @@
 import type { ConfigReader } from '../engine/engine.js';
 import { MODEL_SEPARATOR, SERVED_SEPARATOR, SLASH } from './config.js';
 import { ask } from './local.js';
-import { host, type Server } from './shared.js';
+import { host, type Doors, type Server } from './shared.js';
 
 // the servers the configuration names as the modules of the page ask them
 // outside any turn: the endpoints for their models, the MCP servers for their
 // tools; the core writes each request and reads its answer, as it does for a
 // turn, the page sending it; a server is asked of the configuration a batch
 // drafts when the batch asks, else of the one that runs
-
-// the HTTP status of a server that takes no request without the right key
-const UNAUTHORIZED = 401;
 
 // a route a KiSS server publishes as a resource: kiss:proxy/<name>, its _meta
 // telling whether the route holds a key
@@ -66,24 +63,21 @@ export function served(
 	);
 }
 
-// how the servers stand to their keys, by name: those that take no request
-// without the right one, and those that serve their tools, which alone took
-// the key they were sent; one that fails otherwise, down or refusing for
-// another reason, is neither; and whether a server was named anew while it
-// answered, its url, its key or a header of it changed: what it answered then
-// tells nothing of the server named now
+// how the MCP servers stand to their keys now, each asked its tools, and what
+// a page that unlocks them does next, as the core tells it: given names the
+// servers the user gave no key for, typed those a key was typed for
 export async function doors(
-	config: ConfigReader
-): Promise<{ locked: string[]; open: string[]; moved: boolean }> {
-	const named = (): string =>
-		JSON.stringify(config.names('mcp').map((name) => [name, host.reach(name)]));
-	const asked = named();
-	const all = await served(config);
-	return {
-		locked: all.filter((s) => s.status === UNAUTHORIZED).map((s) => s.server),
-		open: all.filter((s) => !s.error).map((s) => s.server),
-		moved: named() !== asked
-	};
+	config: ConfigReader,
+	given: string[] = [],
+	typed: string[] = []
+): Promise<Doors> {
+	const answered = (await served(config)).map((s) => ({
+		server: s.server,
+		signature: s.signature ?? '',
+		status: s.status ?? 0,
+		failed: !!s.error
+	}));
+	return host.doors({ of: config.asked, given, typed, answered });
 }
 
 // the tools a model of the page sees, as the servers of a configuration last
