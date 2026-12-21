@@ -693,7 +693,7 @@ __attribute__((export_name("taken"))) int taken(double now, const char * text, s
         yyjson_arr_foreach(yyjson_obj_get(yyjson_doc_get_root(doc.get()), "gone"), i, n, v) {
             gone.push_back(json_text(v));
         }
-        const words_t    going = actions_taken(std::move(found), gone, now);
+        const words_t    going = actions_taken(std::move(found), gone, keychain_known(), now);
         const json_mut   out   = json_new();
         yyjson_mut_val * o     = yyjson_mut_obj(out.get());
         yyjson_mut_doc_set_root(out.get(), o);

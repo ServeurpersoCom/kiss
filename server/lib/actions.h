@@ -53,7 +53,9 @@ void actions_erased(const std::vector<std::string> & ids, double now);
 // stands in what was stored, a pin or a title taking nothing from it, and
 // that reply stays as it grew here; a turn whose reply is gone, or whose
 // conversation was erased, is stopped first, having no place left to write.
-// Returns the conversations whose turn goes on
+// Returns the conversations whose turn goes on. The secrets are those a file
+// holds none of
 std::vector<std::string> actions_taken(std::vector<conversation>        found,
                                        const std::vector<std::string> & gone,
+                                       const std::vector<std::string> & secrets,
                                        double                           now);

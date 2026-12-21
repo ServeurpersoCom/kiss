@@ -194,7 +194,8 @@ void library_remove(const words_t & ids) {
 
 void library_taken(std::vector<conversation>                  found,
                    const words_t &                            gone,
-                   const std::map<std::string, std::string> & growing) {
+                   const std::map<std::string, std::string> & growing,
+                   const words_t &                            secrets) {
     std::lock_guard<std::mutex> lock(g_mutex);
     for (const std::string & id : gone) {
         g_held.erase(std::remove_if(g_held.begin(), g_held.end(), [&](const held & h) { return h.c.id == id; }),
@@ -211,17 +212,26 @@ void library_taken(std::vector<conversation>                  found,
         log_info("Library", "Took %s, stored elsewhere", h.c.id.c_str());
         const auto turn = growing.find(h.c.id);
         if (it != g_held.end() && turn != growing.end()) {
-            h.turn   = it->turn;
-            h.asking = it->asking;
-            h.live   = it->live;
+            h.turn           = it->turn;
+            h.asking         = it->asking;
+            h.live           = it->live;
+            // owed only for what the turn wrote that the other writer did not
+            // store, as its file would hold it: two writers that owed each
+            // other what both hold would store it forever
+            const auto filed = [&] {
+                return conversation_file({ conversation_stored(h.c) }, secrets);
+            };
+            const std::string stored = filed();
             for (conversation_entry & theirs : h.c.entries) {
                 for (conversation_entry & mine : it->c.entries) {
                     if (theirs.id == turn->second && mine.id == turn->second) {
                         theirs = std::move(mine);
-                        h.owed = true;
                     }
                 }
             }
+            h.owed      = filed() != stored;
+            // what is owed is not written yet, as its host said before
+            h.unwritten = h.owed ? it->unwritten : "";
         }
         if (it == g_held.end()) {
             g_held.push_back(std::move(h));

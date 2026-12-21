@@ -159,7 +159,7 @@ int main() {
         const std::string lined  = run("command", "{\"input\":\"show version\"}").created;
         conversation      theirs = *held(lined);
         theirs.title             = "theirs";
-        const words_t on         = actions_taken({ theirs }, {}, NOW);
+        const words_t on         = actions_taken({ theirs }, {}, {}, NOW);
         settled(lined);
         const auto after = held(lined);
         law(on == words_t{ lined } && after && after->title == "theirs" && after->entries.size() == 1 &&
@@ -178,29 +178,56 @@ int main() {
             return std::shared_ptr<turn>();
         };
         const std::string reply = running()->entry;
-        library_grow(id, reply, [](conversation_entry & e) { e.text = "grown here"; });
+        library_grow(id, reply, [](conversation_entry & e) {
+            e.rounds.emplace_back();
+            e.rounds.back().text = "grown here";
+        });
         library_asking(id, "{\"kind\":\"call\"}");
         conversation titled = *held(id);
         titled.title        = "titled";
         for (conversation_entry & e : titled.entries) {
-            e.text = e.id == reply ? "" : e.text;
+            if (e.id == reply) {
+                e.rounds.clear();
+            }
         }
-        const words_t     kept  = actions_taken({ titled }, {}, NOW);
+        const words_t     kept  = actions_taken({ titled }, {}, {}, NOW);
         const auto        grown = held(id);
         library_follower  came;
         const std::string told  = library_follow(came, 0, {}, NOW);
         const bool        still = told.find("\"asking\"],\"value\":{\"kind\":\"call\"}") != std::string::npos &&
                            told.find(quoted(id) + ",\"turn\"],\"value\":{") != std::string::npos;
         const bool goes = kept == words_t{ id } && running()->state != TURN_DONE && grown->title == "titled" &&
-                          grown->entries.back().id == reply && grown->entries.back().text == "grown here";
-        conversation without = *grown;
+                          grown->entries.back().id == reply && grown->entries.back().rounds.size() == 1 &&
+                          grown->entries.back().rounds[0].text == "grown here";
+        // what the turn wrote is owed once, and no more once the other
+        // writer stores it back as it is: two tabs would store it forever
+        const auto owes = [&] {
+            bool owed = false;
+            for (const library_file & f : library_owed({})) {
+                owed = owed || f.id == id;
+                library_written(f.id, "");
+            }
+            return owed;
+        };
+        const bool once = owes();
+        // a call the turn has not sent yet is in no file: it is nothing the
+        // other writer misses
+        library_grow(id, reply, [](conversation_entry & e) {
+            e.rounds.back().calls.emplace_back();
+            e.rounds.back().calls.back().name = "config";
+        });
+        actions_taken({ conversation_stored(*held(id)) }, {}, {}, NOW);
+        law(once && !owes() && running()->state != TURN_DONE,
+            "a conversation taken under a turn owes its file for what the turn wrote that was not stored, and "
+            "nothing when all of it was");
+        conversation without = *held(id);
         without.entries.pop_back();
-        const words_t none = actions_taken({ without }, {}, NOW);
+        const words_t none = actions_taken({ without }, {}, {}, NOW);
         law(goes && still && none.empty() && running()->state == TURN_DONE,
             "the turn of a conversation stored elsewhere goes on, its reply as it grew here, its pulse and its "
             "question told as before, while that reply stands in what was stored, and stops once it is gone");
         turns_leave(id);
-        actions_taken({}, { lined }, NOW);
+        actions_taken({}, { lined }, {}, NOW);
         law(!held(lined), "a conversation erased elsewhere goes");
     }
 

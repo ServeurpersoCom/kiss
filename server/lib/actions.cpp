@@ -164,7 +164,7 @@ void actions_erased(const words_t & ids, double now) {
     library_remove(gone);
 }
 
-words_t actions_taken(std::vector<conversation> found, const words_t & gone, double now) {
+words_t actions_taken(std::vector<conversation> found, const words_t & gone, const words_t & secrets, double now) {
     std::map<std::string, std::string> growing;
     for (const std::shared_ptr<turn> & t : turns_all()) {
         if (t->state == TURN_DONE) {
@@ -190,7 +190,7 @@ words_t actions_taken(std::vector<conversation> found, const words_t & gone, dou
     for (const auto & g : growing) {
         going.push_back(g.first);
     }
-    library_taken(std::move(found), gone, growing);
+    library_taken(std::move(found), gone, growing, secrets);
     return going;
 }
 

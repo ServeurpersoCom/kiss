@@ -68,11 +68,13 @@ void library_remove(const words_t & ids);
 // leave, no file owed for any, every follower woken and told each whole. A
 // conversation a turn goes on in, named with the reply that turn writes,
 // none for a line that runs alone, keeps what the turn holds of it, its
-// pulse, its question and its reply as it grew here, and owes its file again,
-// the other writer having stored none of that
+// pulse, its question and its reply as it grew here, and owes its file again
+// when that reply holds more than the other writer stored of it, the secrets
+// aside as a file holds none
 void library_taken(std::vector<conversation>                  found,
                    const words_t &                            gone,
-                   const std::map<std::string, std::string> & growing);
+                   const std::map<std::string, std::string> & growing,
+                   const words_t &                            secrets);
 
 // a file the library owes: the conversation it holds, and the text it is to
 // hold, none once the conversation is gone
