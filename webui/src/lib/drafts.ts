@@ -12,8 +12,14 @@ function read(): Drafts {
 	return kept ? JSON.parse(kept) : {};
 }
 
+// a draft the browser refuses to keep is told and lost, nothing else: what
+// writes one, a conversation that leaves among them, goes on
 function write(drafts: Drafts): void {
-	localStorage.setItem(storeName(DRAFTS_STORAGE_KEY), JSON.stringify(drafts));
+	try {
+		localStorage.setItem(storeName(DRAFTS_STORAGE_KEY), JSON.stringify(drafts));
+	} catch (e) {
+		console.error(`the drafts are not kept: ${(e as Error).message}`);
+	}
 }
 
 export const draftOf = (id: string): string => read()[id] ?? '';

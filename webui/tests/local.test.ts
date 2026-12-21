@@ -602,6 +602,26 @@ describe('a detached page', () => {
 		expect(browser.kept.size).toBe(0);
 	});
 
+	it('lets a conversation go from the browser though the browser refuses to write the drafts', async () => {
+		const k = await page();
+		const id = await k.say('one');
+		await k.over(id);
+		await vi.waitFor(() => expect(browser.kept.has(id)).toBe(true));
+		const real = localStorage;
+		const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+		vi.stubGlobal('localStorage', {
+			getItem: (key: string) => real.getItem(key),
+			setItem: (key: string, value: string) => {
+				if (key === storeName('drafts')) throw new Error('quota');
+				real.setItem(key, value);
+			}
+		});
+		await k.remove([id]);
+		await vi.waitFor(() => expect(browser.kept.has(id)).toBe(false));
+		vi.stubGlobal('localStorage', real);
+		errors.mockRestore();
+	});
+
 	it('lets a conversation go from the page, the browser and the URL, its draft with it', async () => {
 		const k = await page();
 		const { draftOf, keep } = await import('../src/lib/drafts.js');
