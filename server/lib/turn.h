@@ -49,8 +49,8 @@ enum turn_state {
     TURN_DONE,
 };
 
-// the verdicts a user gives a call in consent: once, always, which turns the
-// tool on, or refuse
+// the verdicts a user gives a call of a tool set to ask: once, always, which
+// sets the tool to always, or refuse
 constexpr const char * VERDICT_ONCE     = "once";
 constexpr const char * VERDICT_ALWAYS   = "always";
 constexpr const char * VERDICT_REFUSE   = "refuse";

@@ -204,37 +204,37 @@ int main() {
     const auto use = [](const std::string & tool) {
         return engine_get("tools use", tool).value_or("");
     };
-    law(asks(engine_run("set tools use client_config on", ENGINE_MCP)) ==
-            "tools use client_config yes: set tools use client_config on",
+    law(asks(engine_run("set tools use client_config always", ENGINE_MCP)) ==
+            "tools use client_config yes: set tools use client_config always",
         "an MCP client that opens a tool asks the user");
-    law(use("client_config") == "consent", "a tool the user has not let stays closed");
-    law(engine_run("set tools use client_config on", ENGINE_MCP,
+    law(use("client_config") == "ask", "a tool the user has not let stays closed");
+    law(engine_run("set tools use client_config always", ENGINE_MCP,
                    engine_typed{
                        { "tools use client_config", "true" }
     })
-                .text == "+ set tools use client_config on",
+                .text == "+ set tools use client_config always",
         "a tool the user lets opens");
-    law(engine_run("set tools use client_config off", ENGINE_MCP).text ==
-            "- set tools use client_config on\n+ set tools use client_config off",
+    law(engine_run("set tools use client_config never", ENGINE_MCP).text ==
+            "- set tools use client_config always\n+ set tools use client_config never",
         "an MCP client closes a tool without asking");
-    law(admin("set tools use client_config on") ==
-            "- set tools use client_config off\n+ set tools use client_config on",
+    law(admin("set tools use client_config always") ==
+            "- set tools use client_config never\n+ set tools use client_config always",
         "the administrator opens a tool at once");
     admin("write");
-    admin("set tools use client_config off");
+    admin("set tools use client_config never");
     law(asks(engine_run("copy startup-config running-config", ENGINE_MCP)) ==
-            "tools use client_config yes: set tools use client_config on",
+            "tools use client_config yes: set tools use client_config always",
         "a copy that opens a tool asks the user");
     law(asks(engine_run("no tools use client_config", ENGINE_MCP)) ==
-            "tools use client_config yes: set tools use client_config consent",
+            "tools use client_config yes: set tools use client_config ask",
         "a no that opens a tool asks the user");
-    law(use("client_config") == "off", "nothing applies while the user has not let it");
-    admin("set tools use bash consent");
+    law(use("client_config") == "never", "nothing applies while the user has not let it");
+    admin("set tools use bash ask");
     law(asks(engine_run("erase running-config", ENGINE_MCP, erase_yes)) ==
-            "tools use bash yes: set tools use bash on\ntools use client_config yes: set tools use client_config "
-            "consent",
-        "an erase the user says yes to asks the user for each tool it opens, the factory turning them on");
-    law(use("bash") == "consent", "the erase applies nothing while the user has not let the tool");
+            "tools use bash yes: set tools use bash always\ntools use client_config yes: set tools use client_config "
+            "ask",
+        "an erase the user says yes to asks the user for each tool it opens, the factory setting them to always");
+    law(use("bash") == "ask", "the erase applies nothing while the user has not let the tool");
 
     // the keys of the administrator: where a shell runs, the directory of the
     // server
@@ -306,9 +306,9 @@ int main() {
     // the words a line may be written with
     law(admin("set chat.model x") == "% unknown key \"chat.model\", did you mean chat model",
         "a key written with dots names the key with blanks");
-    law(admin("set tools use nowhere on") == "% unknown tools \"nowhere\"",
+    law(admin("set tools use nowhere always") == "% unknown tools \"nowhere\"",
         "a set names no item its sources do not serve");
-    law(admin("set tools use client_confi on") == "% unknown tools \"client_confi\", did you mean client_config",
+    law(admin("set tools use client_confi always") == "% unknown tools \"client_confi\", did you mean client_config",
         "a set near an item served names it");
     law(extend_line("show ru", { "running-config" }) == "show running-config " &&
             extend_line("copy st", { "startup-config", "start-b" }) == "copy start" &&

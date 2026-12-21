@@ -51,7 +51,7 @@ describe('the engine of the server, hosting the page', () => {
 	it('asks the user on one card what the model opens, once or refuse', async () => {
 		const k = await page();
 		const lines =
-			'set endpoints url f http://f/v1\nset tools use config off\nset mcp url a http://a/mcp';
+			'set endpoints url f http://f/v1\nset tools use config never\nset mcp url a http://a/mcp';
 		const refuse = user(REFUSE);
 		expect((await k.run(lines, 'llm', refuse)).text).toBe('% the user refused the change');
 		expect(refuse.asked).toEqual([
@@ -66,7 +66,7 @@ describe('the engine of the server, hosting the page', () => {
 		expect((await k.run(lines, 'llm', once)).ok).toBe(true);
 		expect(once.asked).toHaveLength(1);
 		expect(k.settings.get('endpoints url', 'f')).toBe('http://f/v1');
-		expect(k.settings.get('tools use', 'config')).toBe('off');
+		expect(k.settings.get('tools use', 'config')).toBe('never');
 	});
 
 	it('asks the value of a secret in its field, which never shows', async () => {
@@ -219,7 +219,7 @@ describe('the engine of the server, hosting the page', () => {
 		const known = await k.known('user');
 		expect(k.suggest('set chat model hf/q', 'user', known)).toEqual(['hf/qwen']);
 		expect(k.suggest('show chat |inc', 'user')).toEqual(['include']);
-		expect(k.settings.get('tools use', 'nowhere')).toBe('consent');
+		expect(k.settings.get('tools use', 'nowhere')).toBe('ask');
 	});
 
 	it('offers a configuration as a file, its secrets in it, and runs the lines of a file it is given', async () => {

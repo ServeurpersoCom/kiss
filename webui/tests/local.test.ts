@@ -170,7 +170,7 @@ describe('a detached page', () => {
 		const sent = network(
 			endpoint([calling('config', lines)], [{ content: 'done' }], [calling('config', lines)])
 		);
-		await k.run(`${WITH_E}\nset tools use config consent`, 'user');
+		await k.run(`${WITH_E}\nset tools use config ask`, 'user');
 		const id = await k.say('go');
 		await vi.waitFor(() => expect(k.askOf(id)?.kind).toBe('grant'));
 		expect(k.settings.get('chat system-prompt')).toBe('');
@@ -200,7 +200,7 @@ describe('a detached page', () => {
 		const held = vi.spyOn(host, 'held');
 		const lines = { description: 'a key', lines: 'set endpoints key e' };
 		network(endpoint([calling('config', lines)]));
-		await k.run(`${WITH_E}\nset tools use config on`, 'user');
+		await k.run(`${WITH_E}\nset tools use config always`, 'user');
 		const id = await k.say('go');
 		await vi.waitFor(() => expect(k.askOf(id)?.kind).toBe('secret'));
 		const ask = k.askOf(id)!;
@@ -291,7 +291,7 @@ describe('a detached page', () => {
 		expect(JSON.stringify(sent)).not.toContain('sk-own');
 	});
 
-	it('reaches an MCP server at a url relative to the page, calls its tool once the user lets it, always turning it on for good, and shows the call by the item of that tool', async () => {
+	it('reaches an MCP server at a url relative to the page, calls its tool once the user lets it, always opening it for good, and shows the call by the item of that tool', async () => {
 		const k = await page('set mcp url near mcp');
 		const near = mcp({
 			tools: [{ name: 'echo' }],
@@ -302,13 +302,13 @@ describe('a detached page', () => {
 			...endpoint([calling('echo', { say: 'hi' })]),
 			[new URL('mcp', location.href).href]: (req) => near.answer(req)
 		});
-		await k.run(`${WITH_E}\nset tools use near/echo consent`, 'user');
+		await k.run(`${WITH_E}\nset tools use near/echo ask`, 'user');
 		const id = await k.say('go');
 		await vi.waitFor(() => expect(k.askOf(id)?.kind).toBe('grant'));
 		const ask = k.askOf(id)!;
 		if (ask.kind === 'grant') ask.settle(ALWAYS);
 		await k.over(id);
-		expect(k.settings.get('tools use', 'near/echo')).toBe('on');
+		expect(k.settings.get('tools use', 'near/echo')).toBe('always');
 		expect(k.last(id).rounds[0].calls[0]).toMatchObject({
 			name: 'echo',
 			ok: true,
@@ -487,7 +487,7 @@ describe('a detached page', () => {
 		const local = await import('../src/lib/local.js');
 		const lines = { description: 'blue', lines: 'set chat system-prompt blue' };
 		network(endpoint([calling('config', lines)]));
-		await k.run(`${WITH_E}\nset tools use config consent`, 'user');
+		await k.run(`${WITH_E}\nset tools use config ask`, 'user');
 		const id = await k.say('go');
 		await vi.waitFor(() => expect(k.askOf(id)?.kind).toBe('grant'));
 		const erased = await k.run(`erase ${id}`, 'user', { confirm: async () => true });

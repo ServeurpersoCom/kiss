@@ -299,11 +299,11 @@ static void configure(turn & t) {
         }
         for (tool & own : tools_list(config)) {
             set.taken.insert(own.suffix);
-            if (config.get("tools use", own.suffix).value_or(USE_OFF) != USE_OFF) {
+            if (config.get("tools use", own.suffix).value_or(USE_NEVER) != USE_NEVER) {
                 set.tools.push_back(std::move(own));
             }
         }
-        set.pages = turn_attached() > 0 && config.get("tools use", AGENT_CLIENT_TOOL).value_or(USE_OFF) != USE_OFF;
+        set.pages = turn_attached() > 0 && config.get("tools use", AGENT_CLIENT_TOOL).value_or(USE_NEVER) != USE_NEVER;
     });
     mcp_forget(named);
 }
@@ -396,7 +396,7 @@ static void name(turn & t) {
                     log_info("Agent", "%s", told.c_str());
                 }
             }
-            if (!served.served.empty() && config.get("tools use", served.item).value_or(USE_OFF) != USE_OFF) {
+            if (!served.served.empty() && config.get("tools use", served.item).value_or(USE_NEVER) != USE_NEVER) {
                 t.set.served.push_back(served);
             }
         }
@@ -901,7 +901,7 @@ static std::string redacted(yyjson_val * args) {
 
 // a call of the round: it reaches a tool not off as the configuration stands
 // when it goes, with arguments it reads as an object, kept as the
-// conversation keeps them; a tool in consent asks the user first
+// conversation keeps them; a tool set to ask asks the user first
 static void call(turn & t, double now) {
     const conversation_call made = reply_of(t).rounds[t.at].calls[t.call];
     turn_tool &             x    = t.tool;
@@ -911,22 +911,22 @@ static void call(turn & t, double now) {
     x.args                        = made.args;
     engine_with([&](const engine_reader & config) {
         for (tool & own : tools_list(config)) {
-            const std::string u = config.get("tools use", own.suffix).value_or(USE_OFF);
-            if (own.suffix == made.name && u != USE_OFF) {
+            const std::string u = config.get("tools use", own.suffix).value_or(USE_NEVER);
+            if (own.suffix == made.name && u != USE_NEVER) {
                 x.item = own.suffix;
                 x.own  = std::move(own);
                 use    = u;
             }
         }
-        const std::string paging = config.get("tools use", AGENT_CLIENT_TOOL).value_or(USE_OFF);
-        if (!x.own && pages && made.name == AGENT_CLIENT_TOOL && paging != USE_OFF) {
+        const std::string paging = config.get("tools use", AGENT_CLIENT_TOOL).value_or(USE_NEVER);
+        if (!x.own && pages && made.name == AGENT_CLIENT_TOOL && paging != USE_NEVER) {
             x.paged = true;
             x.item  = AGENT_CLIENT_TOOL;
             use     = paging;
         }
         for (const mcp_tool & served : t.set.served) {
-            const std::string u = config.get("tools use", served.item).value_or(USE_OFF);
-            if (!x.own && !x.paged && !x.server && served.served == made.name && u != USE_OFF &&
+            const std::string u = config.get("tools use", served.item).value_or(USE_NEVER);
+            if (!x.own && !x.paged && !x.server && served.served == made.name && u != USE_NEVER &&
                 config.get("mcp url", served.server)) {
                 x.server = remote_of(config, "mcp", served.server, BEARER);
                 x.item   = served.item;
@@ -944,7 +944,7 @@ static void call(turn & t, double now) {
         return;
     }
     x.kept = (x.own && x.own->suffix == TOOL_CONFIG) || x.paged ? redacted(arguments(t, doc)) : x.args;
-    if (use != USE_ON) {
+    if (use != USE_ALWAYS) {
         const json_mut   asked = json_new();
         yyjson_mut_val * q     = yyjson_mut_obj(asked.get());
         yyjson_mut_doc_set_root(asked.get(), q);
@@ -975,7 +975,7 @@ static void next_call(turn & t, double now) {
 // that says so: the batch asks what the tools serve, and the turn answers the
 // one item it holds, that of the call, which its round served
 static void always(const turn & t) {
-    const std::string line = "set tools use " + quote(t.tool.item) + " " + USE_ON;
+    const std::string line = "set tools use " + quote(t.tool.item) + " " + USE_ALWAYS;
     engine_answers    answers;
     engine_wants      wants;
     engine_attempt(line, ENGINE_ADMIN, {}, "", {}, answers, wants);
@@ -991,15 +991,16 @@ static void always(const turn & t) {
     engine_attempt(line, ENGINE_ADMIN, {}, "", {}, answers, wants);
 }
 
-// the verdict of the user on the call: once, always, which turns the tool on,
-// or refuse; a tool turned off while the question stood is refused, whatever
+// the verdict of the user on the call: once, always, which sets the tool to
+// always, or refuse; a tool set to never while the question stood is refused, whatever
 // the answer
 static void granted(turn & t, double now, const std::string & verdict) {
     const std::string name = reply_of(t).rounds[t.at].calls[t.call].name;
     log_info("Agent", "%s %s: %s", conversation_shown(t.id).c_str(), name.c_str(), verdict.c_str());
     bool off = false;
-    engine_with(
-        [&](const engine_reader & config) { off = config.get("tools use", t.tool.item).value_or(USE_OFF) == USE_OFF; });
+    engine_with([&](const engine_reader & config) {
+        off = config.get("tools use", t.tool.item).value_or(USE_NEVER) == USE_NEVER;
+    });
     if (verdict == VERDICT_REFUSE || off) {
         settle(t, "The user refused the call", false, {});
         called(t, now);

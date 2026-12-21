@@ -87,7 +87,7 @@ modules
     max-rounds <count>              1000
     max-output <bytes>              65536, the text of a call the model reads
     max-shown <bytes>               4194304, the output a call shows while it runs
-    use <tool> off|consent|on       consent, on for the tools of KiSS, guarded
+    use <tool> never|ask|always     ask, always for the tools of KiSS, guarded
     preview-argument <tool> <argument>
                                     display preview-argument, the argument of this tool over it
 
@@ -221,8 +221,8 @@ key:
 - a url, of an endpoint or an MCP server, asks when it takes a value: the page would send there
   the conversation, or the arguments of a call; one the running configuration or the startup-config
   already holds for that item does not ask, the user having let it already;
-- a guarded register asks when it opens: `tools use` moved toward its more open values, `off`,
-  `consent`, `on`, so closing never asks, and a `proxy` given a value.
+- a guarded register asks when it opens: `tools use` moved toward its more open values, `never`,
+  `ask`, `always`, so closing never asks, and a `proxy` given a value.
 
 The question shows the lines and takes once or refuse: nothing turns it off, and an answer covers
 its batch only, so none given once leaves a way out open. Since `set`, `no`, `erase` and `copy` all
@@ -396,9 +396,10 @@ Each one is held by a test in `tests/`, and each guarantee checked by mutation.
   from the page itself, checked in Chromium.
 - The images of a call go to the model with its result, every round, when the list of its endpoint
   says it sees them or says nothing, never when it says it does not.
-- A tool in `consent` asks the user before each call: once, always, which turns it on, or refuse.
-  The tools of KiSS are on. A call reaches its tool only while the tool is not off, as it stands
-  when the call goes: a tool a call turns off is reached by no later call of the round.
+- A tool set to `ask` asks the user before each call: once, always, which sets it to `always`, or
+  refuse. The tools of KiSS are on `always`. A call reaches its tool only while the tool is not on
+  `never`, as it stands when the call goes: a tool a call sets to `never` is reached by no later call
+  of the round.
 - A secret a `set` line leaves out is asked of the user, and never enters the conversation; the line
   that asks stays as written, a value written is kept as `<removed>`, which no `set` takes.
 - The model writes no value of a secret: its line is refused and names the one that asks.
@@ -470,7 +471,7 @@ Each one is held by a test in `tests/`, and each guarantee checked by mutation.
 - A conversation file reads back to every conversation as it settled, ids and branches kept, or
   imports nothing and says where it goes wrong; an import adds only the conversations whose id is
   new, and neither `export` nor `import` changes a conversation.
-- Every MCP server serves its tools under their own names, after those of KiSS; a tool turned off is
+- Every MCP server serves its tools under their own names, after those of KiSS; a tool set to `never` is
   never seen by the model; a server that does not answer serves nothing, and a name already served
   stays with the first: the model is told, a copy warns of it, nothing ever stops.
 
@@ -518,7 +519,7 @@ turn read in the font of the page.
 
 ```
 ! each call asks, until always
-set tools use sandbox/bash_tool consent
+set tools use sandbox/bash_tool ask
 ! no value: a masked field asks for it
 set mcp key sandbox
 ```
@@ -539,15 +540,15 @@ chance with each call.
 A turn picks the endpoint and the model `chat model` names, `endpoint/model`; left empty, it takes
 the one model of the one endpoint, any other choice being the user's, since a router loads whatever
 model it is asked for. The tools the model sees are those of KiSS, then those of every MCP server,
-those turned off left out; a server that fails serves the tools it listed last, and a name served
+those set to `never` left out; a server that fails serves the tools it listed last, and a name served
 twice stays with the first, both told to the user on save and in `show tools`, never to the model,
 so the tools and the system prompt stay the same from round to round. Each round streams its
 thinking, its text and its calls, the arguments of a call read as the stream writes them, their JSON
 closed where it stops; a round that calls nothing ends the turn, at most `tools max-rounds` of them,
 which the model may raise like any free key, a cost shown in its change. A line of the stream that
 does not read stops the turn naming the endpoint and the line. Every round reads the configuration
-as it stands, so a tool a call turns on is offered from the next round on, as is a model, a system
-prompt or a parameter a call changes. A tool in `consent` asks before its call, and a turn stopped
+as it stands, so a tool a call opens is offered from the next round on, as is a model, a system
+prompt or a parameter a call changes. A tool set to `ask` asks before its call, and a turn stopped
 keeps what settled.
 
 Every endpoint speaks the protocol `endpoints protocol` names: the protocol builds the request from
@@ -718,7 +719,7 @@ show tools
 ! the settings of the tools named bash
 show tools | include bash
 ! the model never sees it
-set tools use sandbox/str_replace off
+set tools use sandbox/str_replace never
 ! the argument every folded call shows, the default
 set display preview-argument description
 ! the one of a tool over it; a call without it shows its first argument

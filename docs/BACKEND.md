@@ -92,7 +92,7 @@ modules
     max-rounds <count>              1000
     max-output <bytes>              65536, the text of a call the model reads
     max-shown <bytes>               4194304, the output a call shows while it runs
-    use <tool> off|consent|on       consent, the tools of the server on
+    use <tool> never|ask|always     ask, the tools of the server always
 
 tools
   <hostname>_server_config          description lines
@@ -499,7 +499,7 @@ tokens, `null` before them, the tokens themselves `null` while an endpoint that 
 begins streams the round, since its chunks are no tokens. It changes as the turn does; a page reads
 its moments on its own clock from `now`, and runs the line itself.
 
-The question is `{"kind":"call","tool":...,"args":...}` for a call in `consent`,
+The question is `{"kind":"call","tool":...,"args":...}` for a call of a tool set to `ask`,
 `{"kind":"form","server":...,"input":...}` for a form a tool asks the user to fill, `input` the MCP
 input request of an `elicitation/create` form, or `{"kind":"run","lines":...}` for a call of
 `client_config` the pages run (see The agent), each with `question`, its number, which no other
@@ -630,7 +630,7 @@ those set that no source serves under `! unavailable`, a source that fails by wh
 `set` names an item its module holds or its sources serve, the sources asked only for an item the
 batch does not hold yet: of the draft for the administrator, so one batch gives an endpoint its url
 and sets a model it serves, of the running configuration for an MCP client, whose change the user
-has not let yet. `set tools use nowhere on` answers `unknown tools "nowhere"`, a name near one
+has not let yet. `set tools use nowhere always` answers `unknown tools "nowhere"`, a name near one
 served telling it, a source that fails telling why; at the start the engine asks no source, so the
 startup-config sets any name. The sources answer over the network, so the engine never asks them
 while it holds the configuration: a batch that reads the items of a module not asked yet stops,
@@ -667,7 +667,7 @@ A tool name is `<hostname>_server_<tool>`: `forge_server_bash`, `studio_server_p
 `nomad_server_zsh`, the machine, then its role, then the tool, so a model never takes a tool of a
 server for one of a page. The hostname is by default the one of the machine, lowercased with every
 character outside `[a-z0-9]` made `_`, which keeps the name valid for every model API. Two machines
-never collide, and KiSS filters a tool by its name with `set tools use <tool> off`.
+never collide, and KiSS filters a tool by its name with `set tools use <tool> never`.
 
 A description is short: what the tool does and the machine it acts on, `Run a bash command on
 forge`. A cut output, a timeout or a resized image, the result tells. Only the hostname changes it,
@@ -728,13 +728,13 @@ a line sends the bytes the golden `server/tests/compact.jsonl` holds.
 
 The agent calls the tools of the server directly, each by its own name, `bash`, `view`, `config`, as
 a router names its interfaces: `forge_server_bash` is how a client sees it, and the configuration of
-the machine, which no other machine reads, names it `bash`. So the factory configuration turns them
-on for every machine, `set tools use bash on`, and a tool of another server stays in `consent`.
+the machine, which no other machine reads, names it `bash`. So the factory configuration sets them
+to always for every machine, `set tools use bash always`, and a tool of another server stays on `ask`.
 
 It calls the tools of the MCP servers the `mcp` module names as well, after the tools of the server,
 each by the name its server gives it, or by `<server>_<name>` once a tool before holds that name.
 The configuration sets a tool of a server by its item, the server then the name it gives,
-`set tools use exa/web_search_exa on`, so a setting stays with its server whatever name the model
+`set tools use exa/web_search_exa always`, so a setting stays with its server whatever name the model
 calls the tool by. A server is reached over Streamable HTTP in the era it speaks: one that answers
 `server/discover` with 2026-07-28 gets the envelope and the headers of that era on every request,
 any other the `initialize` handshake of 2025-06-18 and its session. Its tools are listed once a
@@ -758,10 +758,10 @@ A turn that needs the user asks every page following the conversation and waits,
 settling it and `{"set":["<id>","asking"],"value":null}` withdrawing it from every page; Stop
 withdraws it and ends the turn. Every question carries its number, `question`, and every answer
 names it, so a page that sees one question follow another sets the first aside, and an answer to a
-question that stands no more settles nothing. A call in `consent` poses
+question that stands no more settles nothing. A call of a tool set to `ask` poses
 `{"set":["<id>","asking"],"value":{"kind":"call","tool":...,"args":...}}`, which
 `POST /conversations/answer {"id":...,"question":...,"verdict":"once"|"always"|"refuse"}` settles:
-`always` runs `set tools use <tool> on`, `refuse` answers `The user refused the call`. A tool that
+`always` runs `set tools use <tool> always`, `refuse` answers `The user refused the call`. A tool that
 asks the user to fill a form poses
 `{"set":["<id>","asking"],"value":{"kind":"form","server":...,"input":...}}`, the MCP input request
 of an `elicitation/create` form: the `config` tool of the server, a secret to type or a url to let,
@@ -774,7 +774,7 @@ Every text the user types in a form of an MCP server is sealed out of every outc
 the keychain seals its secrets.
 
 While a page is attached, the agent calls the config tool of the pages as well, `client_config`, one
-tool for all of them, in `consent` until `set tools use client_config on`: a page is a machine of
+tool for all of them, on `ask` until `set tools use client_config always`: a page is a machine of
 its own, whose configuration this server never reads, and the pages of one user share their
 configuration by running the same lines. Granted, the call poses
 `{"set":["<id>","asking"],"value":{"kind":"run","lines":...}}`, which every page following the
@@ -810,7 +810,7 @@ timeout of its own to set.
 `<hostname>_server_view` takes `description`, `path`, relative to `server working-directory` or
 absolute, and `view_range`, the lines `[start, end]` of a text file, from 1, `end` -1 for the last.
 It gives the model what a shell gives badly, an image it sees and a text it can cite by line. With
-`view` on and every other tool off in KiSS, a machine is open to the model for reading only.
+`view` on `always` and every other tool on `never` in KiSS, a machine is open to the model for reading only.
 
 - A directory lists every entry two levels deep, sorted by path, each with the size of all it holds,
   as `find` and `du -sh` would: hidden entries and the content of `node_modules` stay out. The last
@@ -867,7 +867,7 @@ lines, 0 bytes`.
 engine and answers with its output and its change, as the `config` tool of the page does. Its
 description lists every module with its keys and what it sets, from the modules themselves and
 `prompts.json`, so the model knows the server before it reads a line of it. KiSS configures every
-backend from the page through it, under the consent firewall when the model calls it, and any other
+backend from the page through it, under the firewall that asks the user when the model calls it, and any other
 MCP client gets the same CLI. A change of `server listen-address` or `server listen-port` moves the
 listener within the batch: the new address binds beside the one served, or, when the two overlap, a
 wildcard on either side, once the one served let the port go. An address that does not bind, another
@@ -888,7 +888,7 @@ the route go with it once the user lets it, and its line names them, `let proxy/
 https://b.example/mcp, proxies key b with it`, so a key is never typed again for a url that changes.
 A `copy`, a `write` or an `erase` asks its line the same way, `copy running-config to
 startup-config`, and a batch that opens a tool, its `tools use` moved toward `on` by whatever line,
-a `set`, a `no`, a `copy` or an `erase`, asks one for each, `set tools use exa/web_search_exa on`,
+a `set`, a `no`, a `copy` or an `erase`, asks one for each, `set tools use exa/web_search_exa always`,
 before the model opens a way out; the page confirms them all by one answer, the batch running again
 once the user says yes, and the administrator opens one at once. A line that writes the value of a
 secret is refused, and a client that takes no form, every client of the 2025 era, is told the secret

@@ -31,12 +31,12 @@ static engine_module make_tools() {
     shown.integer = true;
     shown.reset   = "4194304";
 
-    // off, the model never sees the tool; consent, each call asks the user;
-    // on, it runs
+    // never, the model does not see the tool; ask, each call asks the user;
+    // always, it runs
     engine_key use("use", ENGINE_ENUM);
     use.named  = true;
     use.values = words_t(std::begin(TOOL_USES), std::end(TOOL_USES));
-    use.reset  = USE_CONSENT;
+    use.reset  = USE_ASK;
     use.guard  = true;
 
     engine_module m;

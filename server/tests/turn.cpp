@@ -3,7 +3,7 @@
 // socket and a clock the law sets: a round asks its endpoint for its models
 // once, then sends the request of its model; a round chat model names no
 // model for takes the one its endpoint lists, and fails when it lists
-// several; a list that fails or is cut short ends the turn on why; a call in consent asks the
+// several; a list that fails or is cut short ends the turn on why; a call of a tool set to ask asks the
 // user, an answer that names another question or another kind settling
 // nothing; a call granted is written as sent, then run once the file of its
 // conversation holds it, one refused or not written never reaches its tool; what comes under a number the turn awaits no more changes
@@ -207,7 +207,7 @@ int main() {
             "an endpoint named anew, a header of it changed, lists its models again");
     }
     {
-        engine_run("set tools use config consent", ENGINE_ADMIN);
+        engine_run("set tools use config ask", ENGINE_ADMIN);
         turn              t;
         uint64_t          seed = SEED;
         const std::string one  = conversation_next(seed);
@@ -230,7 +230,7 @@ int main() {
             "bore: " +
                 std::to_string(question));
         law(t.state == TURN_GRANTING && told().find("\"kind\":\"call\",\"tool\":\"config\"") != std::string::npos,
-            "a call of a tool in consent asks the user");
+            "a call of a tool set to ask asks the user");
         law(turn_answered(t, ASK_CALL, question + 1, VERDICT_ONCE, START + 3 * TICK) ==
                     "question " + std::to_string(question + 1) + " is not the one asked" &&
                 turn_answered(t, ASK_FORM, question, "{}", START + 3 * TICK) == "the question awaits a verdict" &&
@@ -354,7 +354,7 @@ int main() {
             "a call of the config tool reaches it as written, the question and the conversation keeping its lines "
             "without the value of a secret they write");
         turn_stopped(t, START);
-        engine_run("set tools use config on", ENGINE_ADMIN);
+        engine_run("set tools use config always", ENGINE_ADMIN);
     }
 
     {
@@ -386,7 +386,7 @@ int main() {
     }
 
     {
-        engine_run("set tools use config consent", ENGINE_ADMIN);
+        engine_run("set tools use config ask", ENGINE_ADMIN);
         turn t;
         open(t, START);
         stream(t, START + TICK, CALL + DONE);
@@ -399,7 +399,7 @@ int main() {
     }
 
     {
-        engine_run("set tools use config consent", ENGINE_ADMIN);
+        engine_run("set tools use config ask", ENGINE_ADMIN);
         turn t;
         open(t, START);
         stream(t, START + TICK, CALL + DONE);
@@ -410,7 +410,7 @@ int main() {
                 turn_answered(t, ASK_CALL, question, VERDICT_ONCE, START + 3 * TICK) ==
                     "nothing is asked in this conversation",
             "a turn stopped while it asks withdraws its question and keeps no call");
-        engine_run("set tools use config on", ENGINE_ADMIN);
+        engine_run("set tools use config always", ENGINE_ADMIN);
     }
 
     {
@@ -497,7 +497,7 @@ int main() {
         law(asks && read.state == MCP_DONE && read.result == "{\"resources\":[{\"uri\":\"kiss:proxy/r\"}]}",
             "a server whose session stands holds what it said of itself, and answers a request read as it is");
 
-        engine_run("set tools use old/echo on", ENGINE_ADMIN);
+        engine_run("set tools use old/echo always", ENGINE_ADMIN);
         stream(t, START + TICK, calling("echo") + DONE);
         turn_kept(t, t.awaited, START + TICK);
         law(t.state == TURN_CALLING && sends(t, "\"method\":\"tools/call\"") && sends(t, "\"name\":\"echo\"") &&
@@ -555,7 +555,7 @@ int main() {
                 api_header(turn_sent(t).headers, MCP_VERSION_HEADER) == "2026-07-28",
             "a server of the 2026-07-28 era lists its tools with no handshake, under the envelope of its era");
         handed(t, START, HTTP_OK, json, result("{\"tools\":[{\"name\":\"ask\",\"inputSchema\":{}}]}"));
-        engine_run("set tools use young/ask on", ENGINE_ADMIN);
+        engine_run("set tools use young/ask always", ENGINE_ADMIN);
         told();
         stream(t, START + TICK, calling("ask") + DONE);
         turn_kept(t, t.awaited, START + TICK);

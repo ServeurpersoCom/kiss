@@ -166,30 +166,30 @@ describe('the engine of the server, hosted by the page', () => {
 
 	it('waits for the sources of the page, and runs again with what they answered', () => {
 		engine.boot('', '', 'test', nothing);
-		const waiting = engine.attempt('set tools use echo on', 'admin', nothing);
+		const waiting = engine.attempt('set tools use echo always', 'admin', nothing);
 		expect(waiting.wants.map((w) => w.module)).toEqual(['tools']);
 		const groups = [{ group: 'page', names: ['echo'], error: '' }];
 		const tools = (asked: { wants: { id: number }[] }) => [{ id: asked.wants[0].id, groups }];
-		expect(engine.attempt('set tools use echo on', 'admin', nothing, {}, tools(waiting)).text).toBe(
-			'+ set tools use echo on'
-		);
+		expect(
+			engine.attempt('set tools use echo always', 'admin', nothing, {}, tools(waiting)).text
+		).toBe('+ set tools use echo always');
 		// the configuration changed: what the sources answered of the one before
 		// is asked again
-		const again = engine.attempt('set tools use nowhere on', 'admin', nothing);
+		const again = engine.attempt('set tools use nowhere always', 'admin', nothing);
 		expect(again.wants).toHaveLength(1);
 		expect(
-			engine.attempt('set tools use nowhere on', 'admin', nothing, {}, tools(again)).text
+			engine.attempt('set tools use nowhere always', 'admin', nothing, {}, tools(again)).text
 		).toBe('% unknown tools "nowhere"');
 	});
 
 	it('asks the user what the server asks, and applies once they answered', () => {
 		engine.boot('', '', 'test', nothing);
 		const groups = [{ group: 'page', names: ['echo'], error: '' }];
-		const waiting = engine.attempt('set tools use echo on', 'mcp', nothing);
+		const waiting = engine.attempt('set tools use echo always', 'mcp', nothing);
 		expect(waiting.wants).toHaveLength(1);
 		const tools = [{ id: waiting.wants[0].id, groups }];
 		const asked = engine.attempt(
-			'set tools use echo on',
+			'set tools use echo always',
 			'mcp',
 			nothing,
 			{},
@@ -205,16 +205,16 @@ describe('the engine of the server, hosted by the page', () => {
 				to: '',
 				kind: 'change',
 				along: [],
-				question: 'set tools use echo on',
+				question: 'set tools use echo always',
 				absent: '',
 				refused: '',
-				shows: ['+ set tools use echo on']
+				shows: ['+ set tools use echo always']
 			}
 		]);
 		const typed = { 'tools use echo': 'true' };
 		expect(
-			engine.attempt('set tools use echo on', 'mcp', nothing, typed, [], '', [], [], false).text
-		).toBe('+ set tools use echo on');
+			engine.attempt('set tools use echo always', 'mcp', nothing, typed, [], '', [], [], false).text
+		).toBe('+ set tools use echo always');
 	});
 
 	it('tells the page what it would else read in the words of a batch', () => {

@@ -679,21 +679,21 @@ describe('a collection', () => {
 describe('a tool', () => {
 	it('holds every setting of its own under its name, a dotted one too', async () => {
 		const k = await page();
-		expect(k.settings.get('tools use', 'repo.search')).toBe('consent');
-		expect((await k.run('set tools use repo.search off', 'user')).text).toBe(
+		expect(k.settings.get('tools use', 'repo.search')).toBe('ask');
+		expect((await k.run('set tools use repo.search never', 'user')).text).toBe(
 			'% unknown tools "repo.search"'
 		);
 		const r = await k.run(
-			'set tools preview-argument config query\nset tools use config off',
+			'set tools preview-argument config query\nset tools use config never',
 			'user'
 		);
 		expect(r.ok).toBe(true);
 		expect((await k.run('show tools config', 'user')).text).toBe(
-			'set tools use config off\nset tools preview-argument config query'
+			'set tools use config never\nset tools preview-argument config query'
 		);
 		expect((await k.run('no tools config', 'user')).ok).toBe(true);
 		expect(k.settings.get('tools preview-argument', 'repo.search')).toBeUndefined();
-		expect(k.settings.get('tools use', 'repo.search')).toBe('consent');
+		expect(k.settings.get('tools use', 'repo.search')).toBe('ask');
 	});
 });
 
@@ -757,7 +757,7 @@ function user(verdict: Verdict) {
 describe('the firewall', () => {
 	it('asks the user whenever the model opens a way out, whatever spells it', async () => {
 		const k = await page();
-		await k.run('set tools use config off\nset chat system-prompt mine', 'user');
+		await k.run('set tools use config never\nset chat system-prompt mine', 'user');
 		const once = user(ONCE);
 		expect((await k.run('set chat system-prompt theirs', 'llm', once)).ok).toBe(true);
 		expect((await k.run('set endpoints url b http://b/v1', 'llm', once)).ok).toBe(true);
@@ -776,10 +776,10 @@ describe('the firewall', () => {
 		expect(refuse.asked).toEqual([
 			{
 				kind: 'change',
-				lines: ['- set tools use config off', '+ set tools use config on']
+				lines: ['- set tools use config never', '+ set tools use config always']
 			}
 		]);
-		expect(k.settings.get('tools use', 'config')).toBe('off');
+		expect(k.settings.get('tools use', 'config')).toBe('never');
 	});
 
 	it('lets the model give back a url the startup-config holds for that item, and asks for any other', async () => {
@@ -838,10 +838,10 @@ describe('the firewall', () => {
 		const k = await page();
 		await k.run('set endpoints url a http://a/v1', 'user');
 		const refuse = user(REFUSE);
-		expect((await k.run('set tools use config off', 'llm', refuse)).ok).toBe(true);
+		expect((await k.run('set tools use config never', 'llm', refuse)).ok).toBe(true);
 		expect((await k.run('no endpoints a', 'llm', refuse)).ok).toBe(true);
 		expect(refuse.asked).toEqual([]);
-		expect((await k.run('set tools use config consent', 'llm', refuse)).ok).toBe(false);
+		expect((await k.run('set tools use config ask', 'llm', refuse)).ok).toBe(false);
 	});
 
 	it('offers always for a call alone, a change asking every time', () => {
@@ -1199,8 +1199,8 @@ describe('IOS words', () => {
 		expect((await k.run('show running-config', 'user')).text).toContain(
 			'set display tool-calls open'
 		);
-		expect((await k.run('set tools use config o', 'user')).text).toContain(
-			'ambiguous value "o": off on'
+		expect((await k.run('set tools use config a', 'user')).text).toContain(
+			'ambiguous value "a": ask always'
 		);
 	});
 
@@ -1443,7 +1443,7 @@ describe('a listing by group', () => {
 	it('pastes back as it is, its headers skipped as notes', async () => {
 		const k = await page();
 		const shown = (await k.run('show tools', 'user')).text;
-		expect(shown).toContain('! KiSS\nset tools use config on');
+		expect(shown).toContain('! KiSS\nset tools use config always');
 		expect((await k.run(shown, 'user')).ok).toBe(true);
 	});
 });
@@ -1536,7 +1536,7 @@ describe('no over the layers below', () => {
 		expect((await k.run('no chat system-prompt', 'user')).text).toBe(
 			'- set chat system-prompt red\n+ set chat system-prompt ""'
 		);
-		expect((await k.run('no tools use config', 'user')).text).toBe('- set tools use config on');
+		expect((await k.run('no tools use config', 'user')).text).toBe('- set tools use config always');
 		expect((await k.run('no tools use config', 'user')).text).toBe('% unknown tools "config"');
 		expect((await k.run('show running-config', 'user')).text).toBe(
 			'no chat system-prompt\nno tools use config'
@@ -1544,17 +1544,17 @@ describe('no over the layers below', () => {
 		expect((await k.run('copy running-config startup-config', 'user')).ok).toBe(true);
 		const later = await page('set chat system-prompt red');
 		expect(later.settings.get('chat system-prompt')).toBe('');
-		expect(later.settings.get('tools use', 'config')).toBe('consent');
+		expect(later.settings.get('tools use', 'config')).toBe('ask');
 		expect((await later.run('show diff running-config startup-config', 'user')).text).toBe(
 			'! no difference'
 		);
-		await later.run('set tools use config on', 'user');
+		await later.run('set tools use config always', 'user');
 		expect((await later.run('show running-config', 'user')).text).toBe(
-			'no chat system-prompt\nset tools use config on'
+			'no chat system-prompt\nset tools use config always'
 		);
 		await later.run('erase running-config', 'user', shelf([]));
 		expect(later.settings.get('chat system-prompt')).toBe('red');
-		expect(later.settings.get('tools use', 'config')).toBe('on');
+		expect(later.settings.get('tools use', 'config')).toBe('always');
 		expect((await later.run('show running-config', 'user')).text).toBe(
 			'set chat system-prompt red'
 		);
@@ -1578,7 +1578,7 @@ describe('no over the layers below', () => {
 		const k = await import('../src/engine/host.js');
 		expect(k.defaults('no tools use config\nno chat model')).toEqual([]);
 		k.start();
-		expect(k.settings.get('tools use', 'config')).toBe('consent');
+		expect(k.settings.get('tools use', 'config')).toBe('ask');
 		expect((await k.run('show running-config', 'user')).text).toBe('no tools use config');
 	});
 
@@ -1592,7 +1592,7 @@ describe('no over the layers below', () => {
 		const k = await import('../src/engine/host.js');
 		k.defaults('');
 		expect(k.start()).toEqual(['line 3: unknown key "nothing"']);
-		expect(k.settings.get('tools use', 'config')).toBe('consent');
+		expect(k.settings.get('tools use', 'config')).toBe('ask');
 	});
 });
 
@@ -1725,7 +1725,7 @@ describe('every key', () => {
 		for (const line of [
 			'set models max_tokens m/nope 5',
 			'set models max_tokens nowhere/x 5',
-			'set tools use nope on',
+			'set tools use nope always',
 			'set display rendering nope plain'
 		]) {
 			expect((await k.run(line, 'user')).text).toMatch(/^% unknown [a-z ]+"[a-z/]+"/);

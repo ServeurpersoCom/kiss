@@ -51,10 +51,10 @@ using tool_partial = std::function<void(const std::string & text)>;
 
 // how a tool is used, from the most closed to the most open: never, once the
 // user lets each call, always
-constexpr const char * TOOL_USES[] = { "off", "consent", "on" };
-constexpr const char * USE_OFF     = TOOL_USES[0];
-constexpr const char * USE_CONSENT = TOOL_USES[1];
-constexpr const char * USE_ON      = TOOL_USES[2];
+constexpr const char * TOOL_USES[] = { "never", "ask", "always" };
+constexpr const char * USE_NEVER   = TOOL_USES[0];
+constexpr const char * USE_ASK     = TOOL_USES[1];
+constexpr const char * USE_ALWAYS  = TOOL_USES[2];
 
 // the tool the CLI of this server is reached by
 constexpr const char * TOOL_CONFIG = "config";

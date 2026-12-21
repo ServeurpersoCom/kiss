@@ -89,7 +89,7 @@ style all go through it, for the model as for you.
   question off, and a key follows a URL the model wrote only once the user said yes to the question
   that names it.
 - **The firewall reads the effect**, not the command: whatever spells a change, the diff decides.
-- **Every MCP tool starts in consent**, each call shown with its real arguments.
+- **Every MCP tool starts on `ask`**, each call shown with its real arguments.
 
 What the model reaches on your computer is yours to watch: a command runs with the rights of the
 user who starts the server.

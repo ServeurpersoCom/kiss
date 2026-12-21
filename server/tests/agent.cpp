@@ -600,7 +600,8 @@ int main() {
     law(message("twin"), "a turn calling a tool to always let starts");
     when([&] { return agent_grant(c.id, number(), "always").empty(); });
     when([&] { return settled(); });
-    law(engine_get("tools use", "twin/config").value_or("") == "on", "always sets a tool of an MCP server by its item");
+    law(engine_get("tools use", "twin/config").value_or("") == "always",
+        "always sets a tool of an MCP server by its item");
     law(message("twin"), "a turn calling a tool let always starts");
     law(settled() && called().ok == true && called().result == "config",
         "a tool on by its item runs unasked: " + called().result);
@@ -619,17 +620,17 @@ int main() {
         const uint64_t asked = number();
         law(message("twin"), "a turn calling a tool turned off while it asks starts");
         when([&] { return number() > asked; });
-        engine_run("set tools use twin/config off", ENGINE_ADMIN);
+        engine_run("set tools use twin/config never", ENGINE_ADMIN);
         when([&] { return agent_grant(c.id, number(), "always").empty(); });
         when([&] { return settled(); });
         law(called().ok == false && called().result == "The user refused the call" &&
-                engine_get("tools use", "twin/config").value_or("") == "off",
-            "a tool turned off while its question stands is refused: " + called().result);
+                engine_get("tools use", "twin/config").value_or("") == "never",
+            "a tool set to never while its question stands is refused: " + called().result);
         engine_run("no tools use twin/config", ENGINE_ADMIN);
     }
     // the server turning its own tool off keeps the name of the tool of the
     // MCP server as it was, so no line of tools use changes what it names
-    engine_run("set tools use config off", ENGINE_ADMIN);
+    engine_run("set tools use config never", ENGINE_ADMIN);
     law(message("still"), "a turn with the own tool off starts");
     when([&] { return settled(); });
     {
@@ -639,9 +640,9 @@ int main() {
                 std::count(sent.begin(), sent.end(), "config") == 0,
             "a tool turned off keeps its name, the one after it its prefix: " + g_tools.back());
     }
-    engine_run("set tools use config on", ENGINE_ADMIN);
+    engine_run("set tools use config always", ENGINE_ADMIN);
     // a tool of an MCP server turned off by its item is never seen
-    engine_run("set tools use twin/config off", ENGINE_ADMIN);
+    engine_run("set tools use twin/config never", ENGINE_ADMIN);
     law(message("still"), "a turn with a tool of an MCP server off starts");
     when([&] { return settled(); });
     {
@@ -658,7 +659,7 @@ int main() {
     when([&] { return agent_grant(c.id, number(), "once").empty(); });
     when([&] { return settled(); });
     {
-        const std::string set = engine_run("set tools use twin/config consent", ENGINE_ADMIN).text;
+        const std::string set = engine_run("set tools use twin/config ask", ENGINE_ADMIN).text;
         law(set.find("unknown") == std::string::npos,
             "a server that fails keeps the tools it listed last as served: " + set);
     }
@@ -1248,9 +1249,9 @@ int main() {
         "show models lists the models every endpoint serves, by endpoint");
     const std::string tools = engine_run("show tools", ENGINE_ADMIN).text;
     const size_t      kiss  = tools.find("! KiSS\n");
-    law(kiss != std::string::npos && tools.find("set tools use config on", kiss) < tools.find("! pages", kiss) &&
-            tools.find("! pages\nset tools use client_config consent") != std::string::npos &&
-            tools.find("! mcp twin\nset tools use twin/config consent") != std::string::npos &&
+    law(kiss != std::string::npos && tools.find("set tools use config always", kiss) < tools.find("! pages", kiss) &&
+            tools.find("! pages\nset tools use client_config ask") != std::string::npos &&
+            tools.find("! mcp twin\nset tools use twin/config ask") != std::string::npos &&
             tools.find("! mcp down http://") != std::string::npos,
         "show tools lists the tools of this server, of the pages and of each MCP server, one that fails telling why");
     law(engine_run("show models e/", ENGINE_ADMIN).text ==
