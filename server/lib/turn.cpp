@@ -1212,6 +1212,32 @@ bool turn_waits(turn & t, const std::string & id, const std::string & text) {
     return true;
 }
 
+// the message that waits under an id, the end of those that wait when none
+// does
+static std::vector<turn_waiting>::iterator waiting_under(turn & t, const std::string & id) {
+    return std::find_if(t.waiting.begin(), t.waiting.end(), [&](const turn_waiting & w) { return w.id == id; });
+}
+
+bool turn_rewords(turn & t, const std::string & id, const std::string & text) {
+    const auto w = waiting_under(t, id);
+    if (w == t.waiting.end()) {
+        return false;
+    }
+    w->text = text;
+    queue(t);
+    return true;
+}
+
+bool turn_unwaits(turn & t, const std::string & id) {
+    const auto w = waiting_under(t, id);
+    if (w == t.waiting.end()) {
+        return false;
+    }
+    t.waiting.erase(w);
+    queue(t);
+    return true;
+}
+
 void turn_left(turn & t, double now) {
     if (t.state != TURN_PAGING) {
         return;

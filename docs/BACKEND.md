@@ -535,13 +535,13 @@ outcome through its stream. An action answers no state.
 | `send` | `{text, id?}` | a message after the thread, a turn answering it; one sent while a turn runs waits for that turn |
 | `command` | `{input, id?}` | a line this server runs as its config tool does, its forms asked as the turn of the conversation, its output after the thread |
 | `complete` | `{line, id?}` | answered `{words}`: the words that complete a line being typed, in the conversation named when it is typed in one, as Tab and `?` of the console |
-| `edit` | `{id, entry, text}` | a version beside a message of the user, a turn answering it |
+| `edit` | `{id, entry, text}` | a version beside a message of the user, a turn answering it; other words for a message that waits for the turn |
 | `retry` | `{id, entry}` | a new answer to a message, or beside an answer |
 | `browse` | `{id, entry}` | the thread goes to the last entry written under that one |
 | `stop` | `{id}` | the turn stops |
 | `answer` | `{id, question, verdict}`, `{id, question, response}` or `{id, question, output, ok}` | the question of that number settled, the first answer winning |
 | `pin` | `{id, pinned}` | the conversation pinned or not |
-| `drop` | `{id, entry}` | a command entry leaves, its conversation going when it was the last one |
+| `drop` | `{id, entry}` | a command entry leaves, its conversation going when it was the last one; a message that waits for the turn leaves it |
 | `erase` | `{ids}` | the conversations go, files and all |
 
 `send` and `command` without `id` open a conversation. The verdict is `once`, `always` or `refuse`;
@@ -554,7 +554,7 @@ the response is `{"action":"accept","content":{...}}` or `{"action":"cancel"}`.
 | 200 `{words}` | `complete` |
 | 400 | a body that does not hold: not JSON, a field missing or of the wrong kind, an entry of the wrong role |
 | 404 | a conversation or an entry the server does not hold |
-| 409 | a turn runs, for every action on its conversation but `send`, `stop`, `answer`, `pin` and `erase`; or `answer` while no such question stands |
+| 409 | a turn runs, for every action on its conversation but `send`, `stop`, `answer`, `pin` and `erase`, and `edit` and `drop` of a message that waits; or `answer` while no such question stands |
 | 500 | a turn that does not start |
 
 Every refusal tells why in its body, one line of text. The log names each action and its
@@ -725,8 +725,10 @@ and the same turn answers it in a new reply, so the conversation holds a message
 message, an answer, as if each had been sent once the answer before it was over. One message enters
 at a time, in the order they came. Nothing is cut short for it: a stream and a call go to their end,
 and a question to the user stands until it is answered; Stop is what stops them. A turn that ends on
-what went wrong, a stop among it, drops the messages that waited: none enters. A line of the CLI is
-refused while a turn runs, and stays in the field of its page.
+what went wrong, a stop among it, drops the messages that waited: none enters. While it waits, a
+message is named by the id it will enter under, which `waiting` tells: `edit` gives it other words
+and `drop` takes it back, from any page, and neither reaches one that entered since. A line of the
+CLI is refused while a turn runs, and stays in the field of its page.
 
 It speaks three protocols, which the page speaks from the same sources, compiled to WebAssembly:
 `chat`, OpenAI chat completions, the open standard of llama.cpp, vLLM and Hugging Face;

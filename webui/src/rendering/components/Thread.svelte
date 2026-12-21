@@ -19,9 +19,12 @@
 	const versions = $derived(app.current ? forks(app.current) : new Map<string | null, Entry[]>());
 	// the turn the model writes now in the open conversation, if any
 	const reply = $derived(app.current ? app.replies[app.current.id] : undefined);
-	// the messages that wait for that turn, but one that entered the thread
+	// the messages that wait for that turn, but one that entered the thread,
+	// each as the message of the user it becomes
 	const waiting = $derived(
-		(app.current?.waiting ?? []).filter((w) => !thread.some((e) => e.id === w.id))
+		(app.current?.waiting ?? [])
+			.filter((w) => !thread.some((e) => e.id === w.id))
+			.map((w): Entry => ({ role: 'user', text: w.text, id: w.id, parent: null, time: 0 }))
 	);
 
 	function onscroll() {
@@ -55,8 +58,8 @@
 				<p>Point it at an LLM and just talk. A line starting with {SLASH} runs the CLI.</p>
 			</div>
 		{/if}
-		{#each waiting as message (message.id)}
-			<div class="waiting">{message.text}</div>
+		{#each waiting as entry (entry.id)}
+			<Message {entry} versions={[entry]} last waiting />
 		{/each}
 		{#if app.current?.unwritten}
 			<div class="error">{UNWRITTEN}{app.current.unwritten}</div>
@@ -93,18 +96,6 @@
 		margin-top: calc(-1 * var(--fade));
 		background: linear-gradient(transparent, var(--bg));
 		pointer-events: none;
-	}
-	/* a message that waits for the turn reads as one the user wrote, dim until
-	   it enters */
-	.waiting {
-		align-self: flex-end;
-		max-width: var(--bubble-width);
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
-		background: var(--user-bg);
-		padding: 0.6rem 1rem;
-		border-radius: var(--radius);
-		opacity: 0.5;
 	}
 	/* why the conversation is not written, read as what stopped a turn */
 	.error {

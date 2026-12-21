@@ -40,6 +40,12 @@ std::string turns_command(const std::string & id, const std::string & input, dou
 // done and not let go yet, empty once it waits
 std::string turns_wait(const std::string & id, const std::string & entry, const std::string & text);
 
+// a message that waits for the turn of a conversation, under the id entry
+// names, says something else, or leaves that turn; false when none waits
+// there under that id
+bool turns_reword(const std::string & id, const std::string & entry, const std::string & text);
+bool turns_unwait(const std::string & id, const std::string & entry);
+
 // the answer to the question the turn of a conversation asks, of that kind
 // and number: a verdict, the response to a form as JSON, or what a page
 // answers; the message of what keeps it from reaching the turn, no such

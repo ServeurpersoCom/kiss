@@ -360,8 +360,9 @@ Each one is held by a test in `tests/`, and each guarantee checked by mutation.
   its own, and deleting it stops its turn alone. Questions wait their turn, each answered to the
   turn that asked it.
 - A message sent while a turn runs waits for it, dim under the thread, and enters once the calls of
-  the round ran, or the reply ends, one at a time, the turn answering it in a new reply. A turn that
-  ends on what went wrong drops it. A line of the CLI waits in the field until the turn ends.
+  the round ran, or the reply ends, one at a time, the turn answering it in a new reply. While it
+  waits, its pencil edits it in place and its cross takes it back. A turn that ends on what went
+  wrong drops it. A line of the CLI waits in the field until the turn ends.
 - A value resolves from what the session sets, over `client.conf`, over the factory configuration,
   over the reset value of its key; `no` takes back what the session sets, then what a layer below
   holds, as a `no` line of its own that a save keeps and the start reads back, a `no` that nothing

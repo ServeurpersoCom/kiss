@@ -254,11 +254,16 @@ export async function unlock(): Promise<void> {
 
 // an entry of the user edited: the line enters as a new version beside it, so
 // the model starts over from the very prefix it had, the branch edited kept; a
-// text left as it was enters nothing
+// text left as it was enters nothing; a message that waits for the turn
+// takes the text as it waits
 export async function edit(id: string, text: string): Promise<void> {
-	const entry = app.current?.entries.find((e) => e.id === id);
-	if (!app.current || entry?.role !== 'user' || entry.text === text || answering()) return;
-	await act('edit', { id: app.current.id, entry: id, text }).catch(failed);
+	const c = app.current;
+	if (!c) return;
+	const waits = c.waiting?.find((w) => w.id === id);
+	const entry = c.entries.find((e) => e.id === id);
+	if (waits ? waits.text === text : entry?.role !== 'user' || entry.text === text || answering())
+		return;
+	await act('edit', { id: c.id, entry: id, text }).catch(failed);
 }
 
 // the model answers a message of the user again, the answer entering as a
@@ -270,7 +275,8 @@ export async function retry(id: string): Promise<void> {
 }
 
 // a slash command leaves the open conversation: the model never reads one, so
-// its history stays as it was; a conversation left with no entry goes with it
+// its history stays as it was; a conversation left with no entry goes with
+// it; a message that waits for the turn leaves it the same way
 export async function dismiss(id: string): Promise<void> {
 	if (app.current) await act('drop', { id: app.current.id, entry: id }).catch(failed);
 }

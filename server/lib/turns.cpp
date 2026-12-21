@@ -39,6 +39,16 @@ std::string turns_wait(const std::string & id, const std::string & entry, const 
     return it != g_turns.end() && turn_waits(*it->second, entry, text) ? "" : AGENT_BUSY;
 }
 
+bool turns_reword(const std::string & id, const std::string & entry, const std::string & text) {
+    const auto it = g_turns.find(id);
+    return it != g_turns.end() && turn_rewords(*it->second, entry, text);
+}
+
+bool turns_unwait(const std::string & id, const std::string & entry) {
+    const auto it = g_turns.find(id);
+    return it != g_turns.end() && turn_unwaits(*it->second, entry);
+}
+
 std::string turns_answered(const std::string & id,
                            const std::string & kind,
                            uint64_t            question,

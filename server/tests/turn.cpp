@@ -14,7 +14,8 @@
 // cannot do ends the turn on why; a stop that comes once the turn ended
 // changes nothing; a message sent while a turn goes waits for it and enters
 // once the calls of a round ran or the reply ends, one at a time, the turn
-// answering each in a new reply, a turn that ends on what went wrong
+// answering each in a new reply, and says something else or leaves while it
+// waits, a turn that ends on what went wrong
 // dropping them; an MCP server is asked its era, its handshake and its
 // tools exchange by exchange, once while its session stands, the servers one
 // after the other; a call of its tool is an exchange too, its answer entering
@@ -465,12 +466,21 @@ int main() {
             return t.reply.sent.body.find(text) != std::string::npos;
         };
         told();
-        law(turn_waits(t, one, "left sk-wait") && turn_waits(t, two, "right") && t.state == TURN_STREAMING &&
+        law(turn_waits(t, one, "left sk-wait") && turn_waits(t, two, "wrong") && t.state == TURN_STREAMING &&
                 t.entry == first && held().entries.size() == 2 &&
                 waiting("[{\"id\":\"" + one + "\",\"text\":\"left <removed>\"},{\"id\":\"" + two +
-                        "\",\"text\":\"right\"}]"),
+                        "\",\"text\":\"wrong\"}]"),
             "a message sent while a turn goes waits for it, the turn going as it went, every page told what waits, "
             "its secrets sealed");
+        const std::string none = random_uuid();
+        const std::string still =
+            "[{\"id\":\"" + one + "\",\"text\":\"left <removed>\"},{\"id\":\"" + two + "\",\"text\":\"right\"}";
+        const bool other = turn_waits(t, none, "never") && turn_rewords(t, two, "right") &&
+                           waiting(still + ",{\"id\":\"" + none + "\",\"text\":\"never\"}]");
+        law(other && turn_unwaits(t, none) && waiting(still + "]") && !turn_unwaits(t, none) &&
+                !turn_rewords(t, none, "late"),
+            "a message that waits says something else, or leaves, by its id, every page told; one that waits no "
+            "more is reached by neither");
 
         stream(t, START + TICK, CALL + DONE);
         turn_kept(t, t.awaited, START + TICK);

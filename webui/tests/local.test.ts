@@ -217,7 +217,7 @@ describe('a detached page', () => {
 		expect(k.last(id).rounds).toEqual([]);
 	});
 
-	it('takes a message while a turn runs: it waits under the thread, enters once the calls of the round ran, the turn answering it in a new reply, and is dropped when the turn stops first', async () => {
+	it('takes a message while a turn runs: it waits under the thread, edited or taken back as it waits, enters once the calls of the round ran, the turn answering it in a new reply, and is dropped when the turn stops first', async () => {
 		const k = await page();
 		const lines = { description: 'v', lines: 'show version' };
 		const sent = network(
@@ -228,7 +228,13 @@ describe('a detached page', () => {
 		const c = () => k.app.conversations.find((x) => x.id === id)!;
 		await vi.waitFor(() => expect(k.askOf(id)?.kind).toBe('grant'));
 		expect(await k.send('rather this')).toBe(true);
-		await vi.waitFor(() => expect(c().waiting?.map((w) => w.text)).toEqual(['rather this']));
+		expect(await k.send('and never')).toBe(true);
+		const waiting = () => c().waiting?.map((w) => w.text);
+		await vi.waitFor(() => expect(waiting()).toEqual(['rather this', 'and never']));
+		const [first, second] = c().waiting!;
+		await k.edit(first.id, 'rather that');
+		await k.dismiss(second.id);
+		await vi.waitFor(() => expect(waiting()).toEqual(['rather that']));
 		expect(c().entries).toHaveLength(2);
 		expect(k.askOf(id)?.kind).toBe('grant');
 		const ask = k.askOf(id)!;
@@ -236,15 +242,17 @@ describe('a detached page', () => {
 		await k.over(id);
 		expect(c().entries.map((e) => e.role)).toEqual(['user', 'assistant', 'user', 'assistant']);
 		expect(c().entries[1]).toMatchObject({ rounds: [{ calls: [{ name: 'config', ok: true }] }] });
-		expect(c().entries[2]).toMatchObject({ text: 'rather this', id: c().entries[3].parent });
+		expect(c().entries[2]).toMatchObject({ text: 'rather that', id: first.id });
+		expect(c().entries[3].parent).toBe(first.id);
 		expect(k.last(id).rounds.map((r) => r.text)).toEqual(['steered']);
 		expect(c().waiting).toBeUndefined();
 		const asked = sent.filter((r) => r.url === `${E}/chat/completions`);
 		expect(asked).toHaveLength(2);
 		expect(JSON.parse(String(asked[1].init.body)).messages.at(-1)).toEqual({
 			role: 'user',
-			content: 'rather this'
+			content: 'rather that'
 		});
+		expect(JSON.stringify(c().entries)).not.toContain('and never');
 
 		await k.send('again');
 		await vi.waitFor(() => expect(k.askOf(id)?.kind).toBe('grant'));

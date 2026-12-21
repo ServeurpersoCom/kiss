@@ -259,6 +259,11 @@ std::string turn_answered(turn & t, const std::string & kind, uint64_t number, c
 // under that id; false once the turn is done
 bool turn_waits(turn & t, const std::string & id, const std::string & text);
 
+// a message that waits for the turn says something else, or leaves it, by
+// the id it would enter under; false when none waits under that id
+bool turn_rewords(turn & t, const std::string & id, const std::string & text);
+bool turn_unwaits(turn & t, const std::string & id);
+
 // the last page left: a call the pages were to run answers that none is
 // attached
 void turn_left(turn & t, double now);

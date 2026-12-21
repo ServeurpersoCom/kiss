@@ -9,8 +9,8 @@
 // a version back; a retry answers again beside the answer; a line runs as the
 // config tool runs it, is kept without the value of a secret it writes, and
 // leaves with its conversation once dropped; a conversation takes one turn at
-// a time, a message sent while it goes waiting for it; pin, stop and erase
-// apply
+// a time, a message sent while it goes waiting for it, edited and dropped
+// as it waits; pin, stop and erase apply
 
 #include "lib/actions.h"
 
@@ -168,15 +168,28 @@ int main() {
         actions_taken({ theirs }, {}, {}, NOW);
         const bool still =
             library_follow(page, 0, {}, NOW).find("\"waiting\"],\"value\":[{\"id\":\"" + entry) != std::string::npos;
+        // the user gives it other words, and sends one more that they take
+        // back
+        const std::string of       = "{\"id\":" + quoted(lined.created) + ",\"entry\":";
+        const int         reworded = run("edit", of + quoted(entry) + ",\"text\":\"then that\"}").status;
+        const int         blank    = run("edit", of + quoted(entry) + ",\"text\":\" \"}").status;
+        uint64_t          more     = seed;
+        const std::string extra    = conversation_next(more);
+        run("send", "{\"text\":\"and gone\",\"id\":" + quoted(lined.created) + "}");
+        const int back  = run("drop", of + quoted(extra) + "}").status;
+        const int twice = run("drop", of + quoted(extra) + "}").status;
         settled(lined.created);
         const auto after = held(lined.created);
         law(waits.status == 0 && waits.created.empty() && alone && still && after->pinned &&
                 after->entries.size() == 3 && after->entries[0].role == ROLE_CLI && after->entries[1].id == entry &&
-                after->entries[1].text == "then this" && after->entries[2].role == ROLE_ASSISTANT &&
-                after->title == "then this",
+                after->entries[2].role == ROLE_ASSISTANT && after->title == "then that",
             "a message sent while a turn goes waits for it under the id its seed gives, on through what another "
             "writer stored, and enters once the turn lets it in, a conversation with no title taking its own of "
             "it");
+        law(reworded == 0 && blank == ACTION_MALFORMED && back == 0 && twice == ACTION_UNKNOWN &&
+                after->entries[1].text == "then that",
+            "a message that waits takes other words by edit and leaves by drop: it enters as it said last, one "
+            "taken back never does, and neither reaches one that waits no more");
     }
 
     {

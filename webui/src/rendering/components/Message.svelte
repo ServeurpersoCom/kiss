@@ -11,13 +11,22 @@
 	import { fit } from '../fit.js';
 
 	// versions: the entries beside this one, itself among them, oldest first;
-	// live: the turn the model writes now; last: the message the thread ends on
+	// live: the turn the model writes now; last: the message the thread ends
+	// on; waiting: a message of the user that waits for the turn, not in the
+	// thread yet
 	let {
 		entry: message,
 		versions,
 		live = false,
-		last = false
-	}: { entry: Entry; versions: Entry[]; live?: boolean; last?: boolean } = $props();
+		last = false,
+		waiting = false
+	}: {
+		entry: Entry;
+		versions: Entry[];
+		live?: boolean;
+		last?: boolean;
+		waiting?: boolean;
+	} = $props();
 
 	const at = $derived(versions.findIndex((v) => v.id === message.id));
 	// whether the model answers in the open conversation now
@@ -53,10 +62,11 @@
 		field.focus();
 	});
 
-	// the edit goes as a new version, none while it is empty or a turn runs
+	// the edit goes as a new version, none while it is empty or a turn runs;
+	// a message that waits takes it as it waits
 	function save() {
 		const text = draft?.trim();
-		if (!text || busy) return;
+		if (!text || (busy && !waiting)) return;
 		draft = null;
 		void edit(message.id, text);
 	}
@@ -113,7 +123,7 @@
 	{/if}
 {/snippet}
 
-<div class="message {message.role}" class:last class:editing={draft !== null}>
+<div class="message {message.role}" class:last class:waiting class:editing={draft !== null}>
 	{#if message.role === 'user'}
 		{#if draft === null}
 			<div class="bubble">{message.text}</div>
@@ -159,10 +169,17 @@
 		     outer edge -->
 		<div class="actions">
 			{#if draft !== null}
-				<button onclick={save} disabled={!draft.trim() || busy} aria-label="Save">
+				<button onclick={save} disabled={!draft.trim() || (busy && !waiting)} aria-label="Save">
 					<Icon name="check" />
 				</button>
 				<button onclick={cancel} aria-label="Cancel">
+					<Icon name="close" />
+				</button>
+			{:else if waiting}
+				<button onclick={begin} aria-label="Edit">
+					<Icon name="edit" />
+				</button>
+				<button onclick={() => dismiss(message.id)} aria-label="Delete">
 					<Icon name="close" />
 				</button>
 			{:else if message.role === 'user'}
@@ -211,6 +228,10 @@
 		background: var(--user-bg);
 		padding: 0.6rem 1rem;
 		border-radius: var(--radius);
+	}
+	/* a message that waits for the turn reads dim until it enters */
+	.waiting div.bubble {
+		opacity: 0.5;
 	}
 	textarea.bubble {
 		box-sizing: border-box;

@@ -264,10 +264,15 @@ static refusal held(const acting & a, conversation_entry & out) {
     return found ? refusal{} : refusal{ UNKNOWN, "unknown entry \"" + a.entry + "\"" };
 }
 
+// a message that waits for the turn says the text instead; one the
+// conversation holds takes a version beside it, which a turn answers
 static refusal edit(acting & a) {
     std::string text;
     if (!text_field(a.body, "text", text) || trim(text).empty()) {
         return { MALFORMED, "the body holds no text" };
+    }
+    if (turns_reword(a.id, a.entry, text)) {
+        return {};
     }
     conversation_entry e;
     const refusal      r = held(a, e);
@@ -318,8 +323,12 @@ static refusal browse(acting & a) {
     return r.status ? r : moved(a, [&](conversation & c) { c.leaf = conversation_latest(c, a.entry); });
 }
 
-// a command leaves its conversation, which leaves with its last entry
+// a message that waits for the turn leaves it; a command leaves its
+// conversation, which leaves with its last entry
 static refusal drop(acting & a) {
+    if (turns_unwait(a.id, a.entry)) {
+        return {};
+    }
     conversation_entry e;
     refusal            r = held(a, e);
     if (r.status) {
