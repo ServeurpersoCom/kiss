@@ -324,15 +324,23 @@ static std::string unanswerable(yyjson_val * input) {
 
 // the page of the tool list the server answered: its tools, then the next
 // page while it names one, else the session opened is kept; an answer that
-// holds no list is none, as whatever answers there is no MCP server
+// holds no list, a tool that is no object with its name, or a next page a
+// string does not name, is none, as whatever answers there is no MCP server
 static void listed(mcp_asked & m, yyjson_val * page) {
     yyjson_val * tools = yyjson_obj_get(page, "tools");
+    yyjson_val * next  = yyjson_obj_get(page, "nextCursor");
     if (!yyjson_is_arr(tools)) {
         throw api_error(m.server.url + " tools/list: answers no list of tools");
+    }
+    if (next && !yyjson_is_str(next) && !yyjson_is_null(next)) {
+        throw api_error(m.server.url + " tools/list: names its next page by no string");
     }
     size_t       i, n;
     yyjson_val * t;
     yyjson_arr_foreach(tools, i, n, t) {
+        if (json_text(yyjson_obj_get(t, "name")).empty()) {
+            throw api_error(m.server.url + " tools/list: lists a tool with no name");
+        }
         yyjson_val * schema = yyjson_obj_get(t, "inputSchema");
         m.session.tools.push_back({ m.server.name,
                                     json_text(yyjson_obj_get(t, "name")),
@@ -341,7 +349,6 @@ static void listed(mcp_asked & m, yyjson_val * page) {
                                     {},
                                     {} });
     }
-    yyjson_val * next = yyjson_obj_get(page, "nextCursor");
     if (yyjson_is_str(next)) {
         m.cursor = json_write(next);
         list(m);
