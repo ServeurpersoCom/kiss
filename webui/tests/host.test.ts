@@ -262,6 +262,20 @@ describe('the engine of the server, hosting the page', () => {
 		expect(seen).toHaveLength(2);
 	});
 
+	it('asks the servers the batch of the user drafts, and those that run for the batch of a model', async () => {
+		const k = await page();
+		const { default: endpoints } = await import('../src/modules/endpoints.js');
+		const asked: (string | undefined)[] = [];
+		vi.spyOn(endpoints, 'verify').mockImplementation(async (_draft, _running, source) => {
+			asked.push(source.get('endpoints url', 'e'));
+			return null;
+		});
+		await k.run('set endpoints url e http://one/v1', 'user');
+		const once = { grant: async () => 'once' as const };
+		expect((await k.run('set endpoints url e http://two/v1', 'llm', once)).ok).toBe(true);
+		expect(asked).toEqual(['http://one/v1', 'http://one/v1']);
+	});
+
 	it('runs the commands of the page within a batch, those of the user reserved to them', async () => {
 		const k = await page();
 		const batch = await k.run('set chat system-prompt blue\nshow version', 'user');

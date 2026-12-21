@@ -183,12 +183,23 @@ static std::vector<engine_ask> asked(const layer & draft, const words_t & keys) 
     return out;
 }
 
-bool engine_confirmed(context & ctx, const std::string & key, const std::string & question, bool whoever) {
+bool engine_confirmed(context &           ctx,
+                      const std::string & key,
+                      const std::string & question,
+                      bool                whoever,
+                      const char *        did) {
     const auto yes = ctx.typed.find(key);
     if ((ctx.role != ENGINE_MCP && !whoever) || (yes != ctx.typed.end() && yes->second == ENGINE_YES)) {
         return true;
     }
-    ctx.questions.push_back({ key, "", true, {}, question });
+    ctx.questions.push_back({ key,
+                              "",
+                              true,
+                              {},
+                              question,
+                              "nobody is here to confirm the " + key.substr(0, key.find(' ')),
+                              std::string("the user ") + did + " nothing",
+                              {} });
     return false;
 }
 
@@ -197,7 +208,7 @@ const std::vector<engine_group> * engine_sourced(context & ctx, const std::strin
     if (!ctx.wants || !m || !m->items) {
         return nullptr;
     }
-    const engine_asked asked = { module, ctx.role == ENGINE_ADMIN ? ctx.draft : *ctx.before };
+    const engine_asked asked = { module, engine_asks_draft(ctx.role) ? ctx.draft : *ctx.before };
     const auto         it    = ctx.answers->groups.find(asked);
     if (it != ctx.answers->groups.end()) {
         return &it->second;
@@ -228,7 +239,7 @@ bool engine_copy(context & ctx, const std::string & from, const std::string & to
         replaced = replaced || s.name == to;
     }
     const std::string question = "copy " + from + " to " + to + (replaced ? ", replacing it" : "");
-    if (!engine_confirmed(ctx, "copy " + from + " " + to, question, false)) {
+    if (!engine_confirmed(ctx, "copy " + from + " " + to, question, false, "copied")) {
         return false;
     }
     ctx.copies.push_back({ from, to, values });
@@ -362,6 +373,20 @@ static engine_result batch(layer &                target,
     const auto typing = asked(draft, asks);
     wanted.insert(wanted.end(), typing.begin(), typing.end());
     wanted.insert(wanted.end(), ctx.questions.begin(), ctx.questions.end());
+    // the card of a change: what goes, what comes, what goes with it
+    for (engine_ask & a : wanted) {
+        if (!a.yes || !a.refused.empty()) {
+            continue;
+        }
+        const auto before = target.find(a.key);
+        if (before != target.end() && before->second) {
+            a.shows.push_back(GONE_PREFIX + set_line(a.key, *before->second));
+        }
+        a.shows.push_back(COME_PREFIX + (a.question.empty() ? set_line(a.key, a.to) : a.question));
+        for (const std::string & s : a.along) {
+            a.shows.push_back(comment(s + " goes with it"));
+        }
+    }
     if (!wanted.empty()) {
         return { true, "", wanted };
     }
@@ -394,9 +419,11 @@ static engine_result batch(layer &                target,
     if (waits()) {
         return { true, "", {} };
     }
+    bool saved = false;
     try {
         for (const engine_copied & c : ctx.copies) {
             archive_write(c.to, c.values);
+            saved = saved || c.from == RUNNING_CONFIG;
             out.push_back(comment("copied " + c.from + " to " + c.to));
         }
         for (const std::string & name : ctx.erases) {
@@ -446,9 +473,9 @@ static engine_result batch(layer &                target,
         }
     }
     out.insert(out.end(), change.begin(), change.end());
-    return {
-        true, out.empty() ? (ctx.compact ? "" : comment("no change")) : join(out, "\n"), {}, ctx.compact, ctx.forget
-    };
+    return { true,  out.empty() ? (ctx.compact ? "" : comment("no change")) : join(out, "\n"),
+             {},    ctx.compact,
+             saved, ctx.forget };
 }
 
 // the block a line that compiles belongs to, as IOS groups the lines of an

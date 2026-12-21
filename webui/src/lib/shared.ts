@@ -38,6 +38,7 @@ interface Core extends WebAssembly.Exports {
 	leave: Call;
 	ask: Call;
 	doors: Call;
+	quote: Call;
 	head(doing: number, at: number, size: number): number;
 	piece(doing: number, now: number, at: number, size: number): number;
 	ended(doing: number, now: number, at: number, size: number): number;
@@ -138,6 +139,12 @@ export interface Ask {
 	yes: boolean;
 	along: string[];
 	question: string;
+	// of a yes to what a command does: why the batch stops when nobody is here
+	// to say it, and when the user says no; empty for any other ask
+	absent: string;
+	refused: string;
+	// of a yes to a change: the lines its card shows
+	shows: string[];
 }
 
 // one attempt of a batch: what it says, what it asks the user, what it waits
@@ -149,6 +156,9 @@ export interface Attempt {
 	ok: boolean;
 	text: string;
 	compact: boolean;
+	// the batch copied the running configuration: the page tells what the
+	// checks of its modules find in it
+	saved: boolean;
 	wants: Verify[];
 	calls: string[][];
 	verifies: Verify[];
@@ -219,6 +229,9 @@ export interface Verify extends Snapshot {
 	// the number the page answers it by
 	id: number;
 	module: string;
+	// a module to verify asks the servers this configuration names, else those
+	// the running one names
+	drafted?: boolean;
 }
 
 // a command the page runs itself: its path, whether it runs alone, and who
@@ -250,6 +263,10 @@ export interface Group {
 // takes a batch one attempt at a time, the page asking its sources between
 // two of them
 export const engine = {
+	// a value as a line writes it, bare when it reads back so
+	quote(value: string): string {
+		return call(core.quote, value);
+	},
 	boot(
 		factory: string,
 		site: string,

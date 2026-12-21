@@ -11,16 +11,7 @@ import type {
 	Value
 } from './engine.js';
 import { REFUSE } from './engine.js';
-import {
-	COME_PREFIX,
-	ERROR_PREFIX,
-	GONE_PREFIX,
-	REMOVED,
-	RUNNING_CONFIG,
-	STARTUP_CONFIG,
-	beyond,
-	comment
-} from './text.js';
+import { ERROR_PREFIX, REMOVED, RUNNING_CONFIG, STARTUP_CONFIG, beyond, comment } from './text.js';
 import { FACTORY_FILE, NEWLINE, SITE_CONFIG_URL, SPACE, storeName } from '../lib/config.js';
 import factoryText from '../../client.conf?raw';
 import { commands, modules } from './registry.js';
@@ -54,16 +45,9 @@ const FOLDER_STORAGE_KEY = 'configs';
 // names the file it came from
 const LINE = 'line ';
 const FILE = 'file ';
-// the questions a command asks before it writes or erases, by how their key
-// opens, the others being a change the model asks the user to let
-const CONFIRMED = ['copy ', 'erase '];
-
-// a value that reads back as one word without quotes, a pipe opening a filter
-const BARE_VALUE = /^[^\s"'|][^\s|]*$/;
-
-// how a value writes on a line that reads back
+// how a value writes on a line that reads back, as the engine writes it
 const schema: Schema = {
-	quote: (value) => (BARE_VALUE.test(value) ? value : JSON.stringify(value))
+	quote: (value) => engine.quote(String(value))
 };
 
 // the keys that hold a secret, as the engine reads them once it starts
@@ -254,10 +238,10 @@ async function checks(): Promise<string[]> {
 // asked the servers that configuration names: those of the draft for the
 // user, who chose every url in it, those of the running configuration for the
 // model; empty when it takes it
-async function verified(asked: Verify, role: Role): Promise<{ id: number; text: string }> {
+async function verified(asked: Verify): Promise<{ id: number; text: string }> {
 	const draft = reading(() => asked, asked.id);
 	const module = modules.find((m) => m.name === asked.module)!;
-	const source = role === 'user' ? draft : settings;
+	const source = asked.drafted ? draft : settings;
 	const why = await module.verify!(draft, settings, source).catch((e: Error) => e.message);
 	return { id: asked.id, text: why ?? '' };
 }
@@ -273,30 +257,20 @@ async function asked(
 	typed: Record<string, string>,
 	scope: Scope
 ): Promise<Outcome | null> {
-	const confirmed = (a: Ask) => CONFIRMED.some((head) => a.key.startsWith(head));
+	const confirmed = (a: Ask) => !!a.refused;
 	const change = asks.filter((a) => a.yes && !confirmed(a));
 	if (change.length) {
 		if (!scope.grant) return failed('nobody is here to agree to the change');
-		// each register as it changes, what goes then what comes, then the
-		// secrets that go with a url
-		const lines = [
-			...change.flatMap((a) => {
-				const before = now.values[a.key];
-				const gone =
-					before === undefined ? [] : [`${GONE_PREFIX}set ${a.key} ${schema.quote(before)}`];
-				return [...gone, COME_PREFIX + (a.question || `set ${a.key} ${schema.quote(a.to)}`)];
-			}),
-			...change.flatMap((a) => a.along.map((k) => comment(`${k} goes with it`)))
-		];
+		// each register as it changes, as the engine shows it
+		const lines = change.flatMap((a) => a.shows);
 		if ((await scope.grant({ kind: 'change', lines })) === REFUSE)
 			return failed('the user refused the change');
 		for (const a of change) typed[a.key] = 'true';
 	}
 	for (const a of asks.filter((x) => x.yes && confirmed(x))) {
-		if (!scope.confirm) return failed(`nobody is here to confirm the ${a.key.split(SPACE)[0]}`);
+		if (!scope.confirm) return failed(a.absent);
 		const question = a.question[0].toUpperCase() + a.question.slice(1) + '?';
-		if (!(await scope.confirm(question)))
-			return failed(`the user ${a.key.startsWith('copy') ? 'copied' : 'erased'} nothing`);
+		if (!(await scope.confirm(question))) return failed(a.refused);
 		typed[a.key] = 'true';
 	}
 	for (const a of asks.filter((x) => !x.yes)) {
@@ -359,7 +333,7 @@ export async function run(text: string, role: Role, scope: Scope = {}): Promise<
 			found = [];
 			owed = [...attempt.verifies, ...attempt.wants].map((a) => a.id);
 			if (attempt.verifies.length) {
-				found = await Promise.all(attempt.verifies.map((asked) => verified(asked, role)));
+				found = await Promise.all(attempt.verifies.map((asked) => verified(asked)));
 				continue;
 			}
 			if (attempt.wants.length || attempt.calls.length) {
@@ -390,7 +364,7 @@ export async function run(text: string, role: Role, scope: Scope = {}): Promise<
 				// a copy of the running configuration tells what the checks of the
 				// modules find in it, as a copy of a save keeps what was checked when
 				// it was made; a batch stopped meanwhile keeps nothing
-				if (attempt.text.startsWith(comment(`copied ${RUNNING_CONFIG} `))) {
+				if (attempt.saved) {
 					lines.push(...(await checks()).map(comment));
 					scope.signal?.throwIfAborted();
 				}

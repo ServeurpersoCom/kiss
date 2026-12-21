@@ -32,7 +32,7 @@ static step_t compile_erase(const words_t & args) {
         });
         const std::string name = choose(word, names, "configuration or conversation");
         if (std::find(configs.begin(), configs.end(), name) != configs.end()) {
-            if (!engine_confirmed(ctx, "erase " + name, "erase " + name, true)) {
+            if (!engine_confirmed(ctx, "erase " + name, "erase " + name, true, "erased")) {
                 return std::string();
             }
             if (name == RUNNING_CONFIG) {
@@ -61,7 +61,7 @@ static step_t compile_erase(const words_t & args) {
         for (const conversation & c : gone) {
             ids.push_back(c.id);
         }
-        if (!engine_confirmed(ctx, "erase " + join(ids, " "), question, true)) {
+        if (!engine_confirmed(ctx, "erase " + join(ids, " "), question, true, "erased")) {
             return std::string();
         }
         words_t out;

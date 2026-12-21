@@ -338,6 +338,7 @@ __attribute__((export_name("engine_attempt"))) int engine_attempt_call(const cha
         yyjson_mut_obj_add_bool(d, o, "ok", r.ok);
         json_put(d, o, "text", r.text);
         yyjson_mut_obj_add_bool(d, o, "compact", r.compact);
+        yyjson_mut_obj_add_bool(d, o, "saved", r.saved);
         words_put(d, o, "forgot", r.forgot);
         yyjson_mut_val * wanted = yyjson_mut_obj_add_arr(d, o, "wants");
         for (const engine_asked & asked : wants.sources) {
@@ -353,6 +354,7 @@ __attribute__((export_name("engine_attempt"))) int engine_attempt_call(const cha
         yyjson_mut_val * tried = yyjson_mut_obj_add_arr(d, o, "verifies");
         for (const auto & asked : wants.verifies) {
             asking(d, tried, asked);
+            yyjson_mut_obj_add_bool(d, yyjson_mut_arr_get_last(tried), "drafted", engine_asks_draft(role));
         }
         std::set<std::string> modules;
         for (const std::string & s : changed(before, engine_running())) {
@@ -367,6 +369,9 @@ __attribute__((export_name("engine_attempt"))) int engine_attempt_call(const cha
             yyjson_mut_obj_add_bool(d, ask, "yes", a.yes);
             words_put(d, ask, "along", a.along);
             json_put(d, ask, "question", a.question);
+            json_put(d, ask, "absent", a.absent);
+            json_put(d, ask, "refused", a.refused);
+            words_put(d, ask, "shows", a.shows);
         }
         yyjson_mut_val * written = yyjson_mut_obj_add_obj(d, o, "written");
         for (const auto & w : taken.written) {
@@ -878,6 +883,11 @@ __attribute__((export_name("ask"))) int ask(const char * text, size_t size) {
         g_servers[++g_served] = a;
         return served_json(g_served, nullptr);
     });
+}
+
+// a value as a line writes it, bare when it reads back so
+__attribute__((export_name("quote"))) int quoted(const char * text, size_t size) {
+    return answering(text, size, [](const std::string & value) { return quote(value); });
 }
 
 // what a page that unlocks its MCP servers does next, as lib/doors tells it:

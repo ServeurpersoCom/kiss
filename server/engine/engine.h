@@ -148,7 +148,20 @@ struct engine_ask {
     bool                     yes = false;
     std::vector<std::string> along;
     std::string              question;
+    // of a yes to what a command does: why the batch stops when nobody is
+    // there to say it, and when the user says no; empty for any other ask
+    std::string              absent  = {};
+    std::string              refused = {};
+    // of a yes to a change: what its card shows, the line that goes when the
+    // key was set, the one that comes, then each secret that goes with it
+    std::vector<std::string> shows   = {};
 };
+
+// whether a batch asks the servers its own draft names, the administrator
+// having chosen every url in it, or those the running configuration names
+inline bool engine_asks_draft(engine_role role) {
+    return role == ENGINE_ADMIN;
+}
 
 // what a batch answers: whether it holds and what it printed; a batch an MCP
 // client sends with a set line of a secret and no value, or giving an item a
@@ -160,6 +173,9 @@ struct engine_result {
     std::vector<engine_ask>  asks;
     // the batch asks the conversation it ran in to compact its history
     bool                     compact = false;
+    // the batch copied the running configuration: its host tells what the
+    // checks of its modules find in it
+    bool                     saved   = false;
     // the conversations the batch erases, which whoever hosts their turns
     // lets go, stopping the turn of each first
     std::vector<std::string> forgot  = {};

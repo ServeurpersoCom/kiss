@@ -28,7 +28,7 @@ static void take(layer & kept, const layer & draft, const std::string & s) {
 
 // the layer kept once the batch holds, once whoever sends it may write it
 static void keep(context & ctx, const std::string & what, const layer & kept) {
-    if (engine_confirmed(ctx, "write " + what, "write " + what + " to " + STARTUP_CONFIG, false)) {
+    if (engine_confirmed(ctx, "write " + what, "write " + what + " to " + STARTUP_CONFIG, false, "wrote")) {
         ctx.copies.push_back({ what, STARTUP_CONFIG, kept });
     }
 }

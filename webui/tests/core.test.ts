@@ -49,7 +49,10 @@ describe('the engine of the server, hosted by the page', () => {
 				to: '',
 				yes: true,
 				along: [],
-				question: 'erase running-config'
+				question: 'erase running-config',
+				absent: 'nobody is here to confirm the erase',
+				refused: 'the user erased nothing',
+				shows: []
 			}
 		]);
 		const yes = { 'erase running-config': 'true' };
@@ -197,12 +200,35 @@ describe('the engine of the server, hosted by the page', () => {
 			false
 		);
 		expect(asked.asks).toEqual([
-			{ key: 'tools use echo', to: '', yes: true, along: [], question: 'set tools use echo on' }
+			{
+				key: 'tools use echo',
+				to: '',
+				yes: true,
+				along: [],
+				question: 'set tools use echo on',
+				absent: '',
+				refused: '',
+				shows: ['+ set tools use echo on']
+			}
 		]);
 		const typed = { 'tools use echo': 'true' };
 		expect(
 			engine.attempt('set tools use echo on', 'mcp', nothing, typed, [], '', [], [], false).text
 		).toBe('+ set tools use echo on');
+	});
+
+	it('tells the page what it would else read in the words of a batch', () => {
+		// a value as a line writes it
+		expect(engine.quote('bare')).toBe('bare');
+		expect(engine.quote('two words')).toBe('"two words"');
+		// a copy of the running configuration, which the page checks
+		expect(engine.attempt('show version', 'admin', nothing).saved).toBe(false);
+		expect(engine.attempt('copy running-config kept', 'admin', nothing).saved).toBe(true);
+		// a command a model sends asks its own yes, a write as a copy
+		const [write] = engine.attempt('write chat system-prompt', 'mcp', nothing).asks;
+		expect(write.absent).toBe('nobody is here to confirm the write');
+		expect(write.refused).toBe('the user wrote nothing');
+		expect(write.shows).toEqual([]);
 	});
 
 	it('hands the page what a batch keeps, and reads it back from what the page gives', () => {

@@ -88,8 +88,13 @@ struct context {
 // whether the user lets a step do what question says, answered yes under
 // key, the question asked as the batch ends until then: an MCP client always
 // asks; the administrator asks too when whoever sends the step must, an erase,
-// as IOS takes its [confirm], and else goes at once
-bool engine_confirmed(context & ctx, const std::string & key, const std::string & question, bool whoever);
+// as IOS takes its [confirm], and else goes at once; did tells what the
+// command did, in the past, for the user who says no: the user erased nothing
+bool engine_confirmed(context &           ctx,
+                      const std::string & key,
+                      const std::string & question,
+                      bool                whoever,
+                      const char *        did);
 
 // the groups the sources of a module serve, none for a module without sources
 // or one not asked yet, which the batch then waits for: asked of the draft as
