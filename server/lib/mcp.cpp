@@ -32,12 +32,12 @@ static const int HTTP_REFUSED = 300;
 
 // the number of every request, one at a time on its own exchange: the answer
 // to it bears that number
-static const int REQUEST_ID = 1;
+static const uint64_t REQUEST_ID = 1;
 
 // whether a message a server sent answers the request of the exchange
 static bool answers(yyjson_val * root) {
     yyjson_val * id = yyjson_obj_get(root, "id");
-    return yyjson_is_int(id) && yyjson_get_int(id) == REQUEST_ID;
+    return yyjson_is_uint(id) && yyjson_get_uint(id) == REQUEST_ID;
 }
 
 // the token of the partial results of the last call
@@ -46,9 +46,11 @@ static std::atomic<uint64_t> g_partials{ 0 };
 // the session of each server, by its name
 static std::mutex                         g_mutex;
 static std::map<std::string, mcp_session> g_sessions;
-// how each server was named when it was last asked, by its name: what one
-// named otherwise before answers late neither replaces nor closes a session
-static std::map<std::string, std::string> g_named;
+// the last time each server was asked, by its name, every ask numbered: what
+// one asked before answers late, named otherwise or the same, neither
+// replaces nor closes the session of the one asked last
+static std::map<std::string, uint64_t>    g_last;
+static uint64_t                           g_asks = 0;
 
 // a server that does not answer at all, as a request that reached it would
 struct unreached : api_error {
@@ -107,7 +109,7 @@ static void request(mcp_asked &         m,
     yyjson_mut_val * root = yyjson_mut_obj(doc.get());
     yyjson_mut_doc_set_root(doc.get(), root);
     yyjson_mut_obj_add_str(doc.get(), root, "jsonrpc", "2.0");
-    yyjson_mut_obj_add_int(doc.get(), root, "id", REQUEST_ID);
+    yyjson_mut_obj_add_uint(doc.get(), root, "id", REQUEST_ID);
     json_put(doc.get(), root, "method", method);
     yyjson_mut_val * p = json_value(doc.get(), params);
     yyjson_mut_obj_add_val(doc.get(), root, "params", p);
@@ -256,8 +258,8 @@ static void start(mcp_asked & m) {
     const std::string signature = remote_signature(m.server);
     {
         std::lock_guard<std::mutex> lock(g_mutex);
-        g_named[m.server.name] = signature;
-        const auto it          = g_sessions.find(m.server.name);
+        g_last[m.server.name] = m.asked = ++g_asks;
+        const auto it                   = g_sessions.find(m.server.name);
         if (it != g_sessions.end() && it->second.open && it->second.signature == signature) {
             m.session = it->second;
             opened(m);
@@ -272,7 +274,7 @@ static void start(mcp_asked & m) {
 static void drop(const mcp_asked & m) {
     std::lock_guard<std::mutex> lock(g_mutex);
     const auto                  it = g_sessions.find(m.server.name);
-    if (it != g_sessions.end() && it->second.signature == m.session.signature) {
+    if (it != g_sessions.end() && g_last[m.server.name] == m.asked) {
         it->second.open = false;
     }
 }
@@ -305,8 +307,8 @@ void mcp_forget(const words_t & named) {
     for (auto it = g_sessions.begin(); it != g_sessions.end();) {
         it = std::find(named.begin(), named.end(), it->first) == named.end() ? g_sessions.erase(it) : std::next(it);
     }
-    for (auto it = g_named.begin(); it != g_named.end();) {
-        it = std::find(named.begin(), named.end(), it->first) == named.end() ? g_named.erase(it) : std::next(it);
+    for (auto it = g_last.begin(); it != g_last.end();) {
+        it = std::find(named.begin(), named.end(), it->first) == named.end() ? g_last.erase(it) : std::next(it);
     }
 }
 
@@ -383,7 +385,7 @@ static void listed(mcp_asked & m, yyjson_val * page) {
              m.session.modern ? MODERN_VERSION : PROTOCOL_VERSION);
     {
         std::lock_guard<std::mutex> lock(g_mutex);
-        if (g_named[m.server.name] == m.session.signature) {
+        if (g_last[m.server.name] == m.asked) {
             g_sessions[m.server.name] = m.session;
         }
     }
@@ -416,10 +418,15 @@ static void called(mcp_asked & m, yyjson_val * answered) {
         m.state            = MCP_ASKING;
         return;
     }
+    // a result tells what the call gave in its content, a list, empty or not
+    yyjson_val * content = yyjson_obj_get(answered, "content");
+    if (!yyjson_is_arr(content)) {
+        throw api_error(m.server.url + " tools/call: answers no content");
+    }
     m.outcome.ok = !yyjson_is_true(yyjson_obj_get(answered, "isError"));
     size_t       i, n;
     yyjson_val * part;
-    yyjson_arr_foreach(yyjson_obj_get(answered, "content"), i, n, part) {
+    yyjson_arr_foreach(content, i, n, part) {
         const std::string type = json_text(yyjson_obj_get(part, "type"));
         if (type == "text") {
             m.outcome.text += (m.outcome.text.empty() ? "" : "\n") + json_text(yyjson_obj_get(part, "text"));

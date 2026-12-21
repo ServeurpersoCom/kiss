@@ -29,6 +29,9 @@ static std::string       g_args;
 // the gated server reached its list, and the law lets it answer
 static std::atomic<bool> g_gated{ false };
 static std::atomic<bool> g_gate{ false };
+// the server listed twice was asked its first list, and the law lets it answer
+static std::atomic<bool> g_twice{ false };
+static std::atomic<bool> g_again{ false };
 // whether every request of the 2026-07-28 era carried its envelope and headers
 static bool              g_modern = true;
 
@@ -217,6 +220,16 @@ int main() {
             res.set_content("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":null}", "application/json");
         } else if (how == "other") {
             res.set_content("{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[]}}", "application/json");
+        } else if (how == "wide") {
+            res.set_content("{\"jsonrpc\":\"2.0\",\"id\":4294967297,\"result\":{\"content\":[]}}", "application/json");
+        } else if (how == "wideafter") {
+            res.set_content(
+                event("{\"jsonrpc\":\"2.0\",\"id\":4294967297,\"result\":{\"isError\":true}}") + event(done),
+                "text/event-stream");
+        } else if (how == "empty") {
+            res.set_content("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}", "application/json");
+        } else if (how == "text") {
+            res.set_content("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":\"bad\"}}", "application/json");
         } else if (how == "refused") {
             res.status = 503;
             res.set_content(event(done), "text/event-stream");
@@ -227,6 +240,26 @@ int main() {
         } else {
             res.set_content(done, "application/json");
         }
+    });
+    // a server of the 2026-07-28 era whose first listing waits for the law and
+    // answers the tool it had then, the listings after it the one it has now
+    server.Post("/twice", [](const httplib::Request & req, httplib::Response & res) {
+        const std::shared_ptr<yyjson_doc> doc(yyjson_read(req.body.data(), req.body.size(), 0), yyjson_doc_free);
+        const std::string method = yyjson_get_str(yyjson_obj_get(yyjson_doc_get_root(doc.get()), "method"));
+        if (method == "server/discover") {
+            res.set_content(
+                "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"resultType\":\"complete\","
+                "\"supportedVersions\":[\"2026-07-28\"]}}",
+                "application/json");
+            return;
+        }
+        const bool first = !g_twice.exchange(true);
+        for (int i = 0; first && i < 1000 && !g_again; i++) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        res.set_content(std::string("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"tools\":[{\"name\":\"") +
+                            (first ? "then" : "now") + "\"}]}}",
+                        "application/json");
     });
     // a server of the 2026-07-28 era that lists its tool once the law lets it
     server.Post("/gated", [](const httplib::Request & req, httplib::Response & res) {
@@ -316,7 +349,8 @@ int main() {
         resultless.name   = "resultless";
         resultless.url    = "http://127.0.0.1:" + std::to_string(port) + "/resultless";
         std::string held;
-        for (const char * how : { "whole", "after", "absent", "null", "other", "refused" }) {
+        for (const char * how :
+             { "whole", "after", "wideafter", "absent", "null", "other", "wide", "empty", "text", "refused" }) {
             resultless.headers = std::string("X-Answer: ") + how;
             try {
                 held += mcp_call(resultless, "s", "{}", stop, none, nullptr).ok ? "+" : "-";
@@ -324,7 +358,7 @@ int main() {
                 held += "!";
             }
         }
-        law(held == "++!!!!", "a call that answers no result of its own fails: " + held);
+        law(held == "+++!!!!!!!", "a call that answers no result of its own, with its content, fails: " + held);
     }
     {
         // a server named anew while it lists: what the old one answers, late,
@@ -353,6 +387,23 @@ int main() {
         }
         law(fresh == 1 && stands == 1 && mcp_ask(now).state == MCP_DONE,
             "a server named anew keeps its session whatever the one it was answers late");
+        // named the same, the listing begun last is the one kept
+        remote twice = r;
+        twice.name   = "twice";
+        twice.url    = "http://127.0.0.1:" + std::to_string(port) + "/twice";
+        std::thread stale([&] {
+            api_stop quiet;
+            mcp_tools(twice, quiet);
+        });
+        for (int i = 0; i < 1000 && !g_twice; i++) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        mcp_tools(twice, stop);
+        g_again = true;
+        stale.join();
+        const std::vector<mcp_tool> last = mcp_kept(twice);
+        law(last.size() == 1 && last[0].name == "now",
+            "a server listed twice at once keeps the tools of the listing begun last");
         // the header its key goes by names it as its url does
         remote other = now;
         other.keyed  = true;

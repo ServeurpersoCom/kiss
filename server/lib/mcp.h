@@ -153,6 +153,8 @@ struct mcp_asked {
     std::string           cursor;
     // the pages of the tool list asked so far, by their cursor
     std::set<std::string> pages;
+    // the number of this ask among those of every server
+    uint64_t              asked = 0;
     bool                  calls = false;
     std::string           name;
     std::string           args;
