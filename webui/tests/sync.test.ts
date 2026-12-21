@@ -224,6 +224,42 @@ describe('the conversations of a KiSS server', () => {
 		expect(draftOf('of-the-page')).toBe('half typed');
 	});
 
+	it('leave as it stands the question of a conversation the server sends whole, or sends again with all of them', async () => {
+		const s = server();
+		app.conversations = [];
+		app.asks = [];
+		await config(true);
+		follow();
+		const whole = { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] };
+		s.push({ set: [], value: whole });
+		const request = { kind: 'call', tool: 'bash', args: '{}', question: 1 };
+		s.push({ set: ['a', 'asking'], value: request });
+		await vi.waitFor(() => expect(app.asks).toHaveLength(1));
+		const [shown] = app.asks;
+		const said = (events: object[]) => s.say(events.map((e) => JSON.stringify(e)).join('\n'));
+		// pinned, it comes whole, then its question, in one message
+		said([
+			{ set: ['a'], value: conversation('a', 'A', 1) },
+			{ set: ['a', 'asking'], value: request }
+		]);
+		expect(app.asks).toEqual([shown]);
+		expect(app.asks[0]).toBe(shown);
+		// the stream opened anew sends every conversation, then the question
+		said([
+			{ set: [], value: whole },
+			{ set: ['a', 'asking'], value: request }
+		]);
+		expect(app.asks[0]).toBe(shown);
+		// gone with all of them, it leaves
+		said([{ set: [], value: whole }]);
+		expect(app.asks).toEqual([]);
+		// as does the one of a conversation that comes no more
+		s.push({ set: ['a', 'asking'], value: { ...request, question: 2 } });
+		expect(app.asks).toHaveLength(1);
+		said([{ set: [], value: { ...whole, conversations: [] } }]);
+		expect(app.asks).toEqual([]);
+	});
+
 	it('ask again a question whose answer did not reach the server, which still asks it', async () => {
 		const s = server();
 		app.conversations = [];
@@ -440,38 +476,40 @@ describe('the conversations of a KiSS server', () => {
 	it('run once the lines of a question the server shows again, as it does a conversation it sends whole', async () => {
 		const s = server();
 		let ran = 0;
-		serve({ run: async () => (ran++, { ok: true, text: '+ ran' }) });
+		let done: (out: { ok: boolean; text: string }) => void = () => {};
+		serve({
+			run: () => (ran++, new Promise<{ ok: boolean; text: string }>((resolve) => (done = resolve)))
+		});
 		app.conversations = [];
 		await config(true);
 		follow();
-		s.push({ set: [], value: { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] } });
-		const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-		const taking = globalThis.fetch;
-		vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('down')));
+		const whole = { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] };
+		s.push({ set: [], value: whole });
 		const asking = { kind: 'run', lines: 'show version', question: 2 };
 		s.push({ set: ['a', 'asking'], value: asking });
-		await vi.waitFor(() => expect(errors).toHaveBeenCalled());
-		// the conversation pinned comes whole, then its question again, in
-		// one message
-		s.say(
-			[
-				{ set: ['a'], value: conversation('a', 'A', 1) },
-				{ set: ['a', 'asking'], value: asking }
-			]
-				.map((e) => JSON.stringify(e))
-				.join('\n')
-		);
-		vi.stubGlobal('fetch', taking);
-		await vi.waitFor(() =>
-			expect(s.sent.some((r) => r.url.endsWith('/conversations/answer'))).toBe(true)
-		);
-		errors.mockRestore();
+		await vi.waitFor(() => expect(ran).toBe(1));
+		const said = (events: object[]) => s.say(events.map((e) => JSON.stringify(e)).join('\n'));
+		// while they run, the conversation pinned comes whole, then its
+		// question again, in one message; then the stream opens anew
+		said([
+			{ set: ['a'], value: conversation('a', 'A', 1) },
+			{ set: ['a', 'asking'], value: asking }
+		]);
+		said([
+			{ set: [], value: whole },
+			{ set: ['a', 'asking'], value: asking }
+		]);
+		done({ ok: true, text: '+ ran' });
+		const answers = () => s.sent.filter((r) => r.url.endsWith('/conversations/answer'));
+		await vi.waitFor(() => expect(answers()).toHaveLength(1));
 		expect(ran).toBe(1);
 		// the question gone, the same lines of a question of that number run
 		// anew
 		s.push({ set: ['a', 'asking'], value: null });
 		s.push({ set: ['a', 'asking'], value: asking });
 		await vi.waitFor(() => expect(ran).toBe(2));
+		done({ ok: true, text: '+ ran' });
+		await vi.waitFor(() => expect(answers()).toHaveLength(2));
 	});
 
 	it('answer no to what the lines the server takes back ask the page', async () => {

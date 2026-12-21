@@ -63,12 +63,10 @@ const NO_CONTENT = 204;
 // it: the number of the question of the server, the number of the question
 // the page shows now, and what stops the lines it asks this page to run
 const questions = new Map<string, { question: number; shown: number; stop?: AbortController }>();
-// what the lines of a question answered on this page, by conversation, kept
-// while its server shows that question: inside one message a server shows a
-// question again, with a conversation it sends whole or as a stream opens
-// anew, and its lines run once; a message that ends without the question
-// ends what is kept
-const ran = new Map<string, { server: string; question: number; lines: string; out: Outcome }>();
+// the conversations the events of the message being read wrote, settled once
+// it is read whole: a server sends a conversation whole, then its turn and
+// its question, and a question that stands through the message is the same
+const written = new Set<string>();
 // the clock of each turn of a server, by conversation, on the clock of the
 // page, read at every frame of the screen
 const turns = new Map<string, Pulse>();
@@ -115,6 +113,7 @@ type Event =
 // of the conversations of the page, which a server does not show, stay; and
 // the URL names none that left
 function left(id: string): void {
+	if (app.conversations.some((c) => c.id === id)) return;
 	keep(id, '');
 	const named = location.hash.slice(1);
 	if (named && !app.conversations.some((c) => c.id === named))
@@ -136,23 +135,12 @@ function forget(): void {
 // the server with every secret of the page sealed, as the server knows none
 // of them, the first answer of a page settling the call; the run stops once
 // the turn withdraws it; an answer that does not reach the server is sent
-// again while the question stands, the lines never run twice, even for a
-// question withdrawn and shown again
+// again while the question stands, the lines never run twice
 function run(id: string, request: Run & { question: number }): void {
 	const stop = new AbortController();
 	questions.set(id, { question: request.question, shown: 0, stop });
-	const server = followed?.url ?? '';
-	const { question, lines } = request;
-	const kept = ran.get(id);
-	const same = kept?.server === server && kept.question === question && kept.lines === lines;
-	const answered = same
-		? Promise.resolve(kept.out)
-		: page.run(id, lines, stop.signal).then((out) => {
-				// lines the turn stopped on their way answered nothing to keep
-				if (!stop.signal.aborted) ran.set(id, { server, question, lines, out });
-				return out;
-			});
-	void answered
+	void page
+		.run(id, request.lines, stop.signal)
 		.then(async (out) => {
 			const body = {
 				id,
@@ -264,11 +252,17 @@ function apply(e: Event): void {
 			throw new ProtocolError(`speaks protocol ${first.protocol}, this page ${SYNC_PROTOCOL}`);
 		shift = performance.now() - first.now;
 		if (followed) stand(true);
-		forget();
+		// every conversation comes anew; the questions stand until the message
+		// is read, those the server asks no more leaving then
+		for (const id of questions.keys()) written.add(id);
+		app.conversations = [];
+		app.current = null;
+		app.replies = {};
+		turns.clear();
 		const all = first.conversations;
 		app.conversations.push(...all);
 		sorted();
-		for (const c of all) settle(c.id);
+		for (const c of all) written.add(c.id);
 		return;
 	}
 	const path = 'set' in e ? e.set : e.add;
@@ -278,13 +272,13 @@ function apply(e: Event): void {
 		if (e.value === null) {
 			if (at >= 0) app.conversations.splice(at, 1);
 			turns.delete(id);
-			settle(id);
-			return left(id);
+			written.add(id);
+			return;
 		}
 		if (at >= 0) app.conversations[at] = e.value as Conversation;
 		else app.conversations.push(e.value as Conversation);
 		sorted();
-		settle(id);
+		written.add(id);
 		return;
 	}
 	let node: Record<string | number, unknown> | undefined = app.conversations.find(
@@ -300,7 +294,7 @@ function apply(e: Event): void {
 		if (path.length === 2 && last === 'turn') turned(id, e.value as Turn | null);
 	} else if (e.text !== undefined) node[last] = String(node[last] ?? '') + e.text;
 	else (node[last] as unknown[]).push(e.value);
-	settle(id);
+	written.add(id);
 }
 
 // a server that answers the stream with a refusal, a key wrong or missing,
@@ -319,16 +313,13 @@ function headers(): Record<string, string> {
 	return host.reach(BACKEND)?.headers ?? {};
 }
 
-// the events a message holds, one per line, applied as they come; what the
-// lines of a question answered is kept no longer than the message that
-// shows the question no more
+// the events a message holds, one per line, applied as they come, then each
+// conversation they wrote settled once, as the message leaves it, the one
+// that left taking what the page kept of it
 function read(events: string): void {
+	written.clear();
 	for (const line of events.split(NEWLINE)) if (line) apply(JSON.parse(line) as Event);
-	for (const [id, kept] of ran) {
-		const asking = app.conversations.find((c) => c.id === id)?.asking;
-		if (asking?.kind !== 'run' || asking.question !== kept.question || asking.lines !== kept.lines)
-			ran.delete(id);
-	}
+	for (const id of written) (settle(id), left(id));
 }
 
 // the stream of a server, a WebSocket: the headers a request carries go as
