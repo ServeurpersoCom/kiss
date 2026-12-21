@@ -1462,7 +1462,7 @@ describe('style', () => {
 		expect(last()).toBe('');
 	});
 
-	it('keys the tokens of the page of a value of their own, the model free on them and on sheets', async () => {
+	it('keys the variables of the page of a value of their own, the model free on them and on sheets', async () => {
 		const k = await page();
 		const shown = (await k.run('show style', 'user')).text;
 		expect(shown).toContain('set style bg "oklch(0.17 0.005 260)"');
@@ -1471,8 +1471,8 @@ describe('style', () => {
 		const refuse = user(REFUSE);
 		expect((await k.run('set style accent red', 'llm', refuse)).ok).toBe(true);
 		expect(refuse.asked).toEqual([]);
-		const tokens = document.head.querySelector('style:nth-last-of-type(2)')!;
-		expect((tokens as HTMLStyleElement).sheet!.cssRules[0].cssText).toContain('--accent: red');
+		const variables = document.head.querySelector('style:nth-last-of-type(2)')!;
+		expect((variables as HTMLStyleElement).sheet!.cssRules[0].cssText).toContain('--accent: red');
 		expect((await k.run(`set style sheet x '.tool { display: none }'`, 'llm', refuse)).ok).toBe(
 			true
 		);

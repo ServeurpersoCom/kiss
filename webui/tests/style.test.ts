@@ -34,7 +34,7 @@ describe('style', () => {
 		expect(new Set(names).size).toBe(names.length);
 	});
 
-	it('holds every token and style sheet off while a question stands, whatever it sets meanwhile', async () => {
+	it('holds every style sheet off while a question stands, whatever it sets meanwhile, the variables of the page staying', async () => {
 		const media = () => [...document.head.querySelectorAll('style')].slice(-2).map((s) => s.media);
 		const config = { names: () => ['cover'], get: () => '.svelte-ask { display: none }' };
 		style.apply(config as unknown as Config);
@@ -42,22 +42,22 @@ describe('style', () => {
 		await restore();
 		const sent = send('/import');
 		await vi.waitFor(() => expect(app.asks[0]?.kind).toBe('pick'));
-		expect(media()).toEqual(['not all', 'not all']);
+		expect(media()).toEqual(['', 'not all']);
 		style.apply(config as unknown as Config);
-		expect(media()).toEqual(['not all', 'not all']);
+		expect(media()).toEqual(['', 'not all']);
 		stop(app.current!.id);
 		await sent;
 		expect(app.asks).toEqual([]);
 		expect(media()).toEqual(['', '']);
 	});
 
-	it('writes the tokens set as the text of their sheet', () => {
+	it('writes the variables set as the text of their sheet', () => {
 		const defaults = style.keys as Record<string, { default?: string }>;
 		const set: Record<string, string> = { 'style bg': '#faf9f5', 'style fg': '#141413' };
 		const get = (key: string) => set[key] ?? defaults[key.slice('style '.length)]?.default;
 		style.apply({ names: () => [], get } as unknown as Config);
-		const tokens = [...document.head.querySelectorAll('style')].at(-2)!.textContent;
-		expect(tokens).toBe(':root { --bg: #faf9f5; --fg: #141413; }');
+		const variables = [...document.head.querySelectorAll('style')].at(-2)!.textContent;
+		expect(variables).toBe(':root { --bg: #faf9f5; --fg: #141413; }');
 	});
 
 	it('reads every size of text floored, so no size hides what the thread shows', () => {

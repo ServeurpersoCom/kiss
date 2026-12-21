@@ -39,8 +39,8 @@ export const app = $state({
 let posed = 0;
 
 // a question to the user from a conversation, shown in it once those it asked
-// before are answered; the style tokens and sheets hold off while any question
-// stands; spent takes the time it stood once it is answered
+// before are answered; the style sheets hold off while any question stands;
+// spent takes the time it stood once it is answered
 export function pose<T>(
 	from: string,
 	ask: (settle: (answer: T) => void) => Asking,

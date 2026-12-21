@@ -1,5 +1,5 @@
 import { mount } from 'svelte';
-import './rendering/tokens.css';
+import './rendering/variables.css';
 import App from './rendering/App.svelte';
 import { defaults, run, start } from './engine/host.js';
 import { restore, unlock } from './lib/state.svelte.js';

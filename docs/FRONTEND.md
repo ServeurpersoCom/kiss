@@ -81,7 +81,7 @@ modules
     compaction-trigger-tokens <model> <integer>   none, never compacts
     compaction-preserve-steps <model> <integer>   none, keeps no step
   style
-    <token> <value>                 show style lists them; bg, fg, accent set a theme
+    <variable> <value>              show style lists them; bg, fg, accent set a theme
     sheet <name> <css>
   tools                             show tools lists them, by who serves them
     max-rounds <count>              1000
@@ -122,7 +122,7 @@ webui/shared/           shared.cpp, that C++ as the page calls it: the engine of
 webui/src/rendering/    how the page shows what it holds: App.svelte, components/, thread,
                         message, round, ask, dialog, composer, sidebar, fit.ts, a field as tall
                         as its lines, markdown/, the remark and rehype stack and its incremental
-                        renderer, tokens.css, the tokens of the page, read as the keys of style,
+                        renderer, variables.css, the variables of the page, read as the keys of style,
                         and modules/ and commands/ of the configuration that drive it: display,
                         style, show css
 webui/tests/            the laws, under vitest and happy-dom
@@ -319,7 +319,7 @@ opens on a URL, written as it is; what a server answers goes as it came.
 | `endpoints` | `url <name>` guarded, `protocol <name>`, `key <name>` secret, `auth-header <name>`, `headers <name>`, `timeout <name>`, `max-retries <name>`, `retry-pause <name>`, `proxy <name>` guarded |
 | `mcp`       | `url <name>` guarded, `key <name>` secret, `auth-header <name>`, `headers <name>`, `timeout <name>`, `proxy <name>` guarded                                                                |
 | `models`    | `temperature` to `reasoning_effort <endpoint/model>`, `compaction-trigger-tokens <endpoint/model>`, `compaction-preserve-steps <endpoint/model>`                                           |
-| `style`     | `bg` to `sidebar-max`, the tokens of the page, `sheet <name>`                                                                                                                              |
+| `style`     | `bg` to `sidebar-max`, the variables of the page, `sheet <name>`                                                                                                                           |
 | `tools`     | `max-rounds`, `max-output`, `max-shown`, `use <tool>` guarded when opening, `preview-argument <tool>`                                                                                      |
 
 ### Laws
@@ -408,9 +408,9 @@ Each one is held by a test in `tests/`, and each guarantee checked by mutation.
 - A secret a `set` line leaves out is asked of the user, and never enters the conversation; the line
   that asks stays as written, a value written is kept as `<removed>`, which no `set` takes.
 - The model writes no value of a secret: its line is refused and names the one that asks.
-- No style token or sheet applies while a question stands, whatever it sets meanwhile: the card the
-  user answers reads in the style of the page alone. The lines a server takes back from an attached
-  page answer no to what they asked it.
+- No style sheet applies while a question stands, whatever it sets meanwhile: no sheet rewrites
+  the card the user answers. The variables of the page stay, the page and the card keeping their
+  look. The lines a server takes back from an attached page answer no to what they asked it.
 - `title` renames the conversation the batch was sent in, with the batch, as it does on a server: a
   line of the engine, told as a key that changes is, `- title old` then `+ title new`, and read by
   `show title` and `show conversations` of the same batch; a title is no configuration: no save
@@ -448,9 +448,9 @@ Each one is held by a test in `tests/`, and each guarantee checked by mutation.
 - A copy from `running-config` warns when no model answers the chat: `chat model` empty with more
   than one endpoint, or naming a model its endpoint does not serve; an endpoint that fails warns
   once, by its name.
-- The keys of `style` are the tokens of the page of a value of their own, the model free on them; a
-  token derived from others is no key. The sheets of `style` apply by name over every style and
-  every token of the page, whatever their selectors.
+- The keys of `style` are the variables of the page of a value of their own, the model free on
+  them; a variable derived from others is no key. The sheets of `style` apply by name over every
+  style and every variable of the page, whatever their selectors.
 - The page reads every size of text floored, so no size hides what the thread shows.
 - A listing from many sources goes by group, `! <group>` over its lines, `! <group> <error>` alone
   when the source fails: `show models` by endpoint, `show tools` by who serves it, `show css` by
@@ -516,7 +516,10 @@ stops the same way while the network answers, so no batch holds the configuratio
 network is asked of the configuration the batch names, the draft of the user or the one that runs
 for the model, and each batch asks it again. An erase removes the conversations its question named
 and none that came since. The Stop of a conversation answers no to its own questions. While a
-question stands the style tokens and sheets hold off, so nothing restyles, hides or covers the card.
+question stands the named sheets hold off, since a sheet may hide the lines of a card or write
+words into it; the variables of the page stay, so the page does not flash from its theme to the
+factory and back each time a card opens or closes, and the card reads in the theme of the page, its
+answers wrapping when they do not fit in one row.
 Monospace is for what a machine wrote: the calls of tools and their outputs, the commands of the CLI
 and their outputs, the lines and the arguments a card shows, code, and a block rendered plain, so a
 `-` and a `+` line up; the heads of the cards and of the commands, the answers and the error of a
@@ -907,26 +910,26 @@ every block but the last renders once and is kept, and the page renders at most 
 
 ## Style
 
-The page style is plain CSS, its tokens on `:root` in `tokens.css`, one theme and no other: three
-colors, `bg`, `fg` and `accent`, every other color derived from them, shades of the background,
-shares of the text, the accent drawn toward the text, and hues at one lightness that follows the
-text, with the most chroma the screen shows at any lightness without bending the hue, so the three
-set a whole theme, dark or light alike; `radius`, `font`, `mono`, `size-primary` for the chat and
-`size-secondary` for everything around it, the only two sizes of text but `size-title`, the title of
-the page, each read floored, every icon at the primary size, `width`, `bubble-width`,
+The page style is plain CSS, its variables on `:root` in `variables.css`, one theme and no other:
+three colors, `bg`, `fg` and `accent`, every other color derived from them, shades of the
+background, shares of the text, the accent drawn toward the text, and hues at one lightness that
+follows the text, with the most chroma the screen shows at any lightness without bending the hue, so
+the three set a whole theme, dark or light alike; `radius`, `font`, `mono`, `size-primary` for the
+chat and `size-secondary` for everything around it, the only two sizes of text but `size-title`, the
+title of the page, each read floored, every icon at the primary size, `width`, `bubble-width`,
 `sidebar-width` within `sidebar-min` and `sidebar-max`; every scrollbar thin, its thumb a line. The
-module `style` sets it: a token of a value of its own is a key, typed by its default, a color, a
+module `style` sets it: a variable of a value of its own is a key, typed by its default, a color, a
 length or a font, and `show style` lists them with their defaults, as set lines; a derived one
-follows the tokens it reads, and only a sheet sets it alone. `show css` lists the CSS of the page by
-component, the rules of a component under its name, each with its scoping class, `svelte-composer`
-for `Composer.svelte`, so a selector read there aims at that component alone, and the rules of none
-under `page`; named sheets restyle anything over it. The sidebar follows its edge for the whole
-drag, within those bounds, it closes once the pointer goes below half the least width, and opens
-again once it reaches that width, from the left of the page too; the browser keeps both, the width
-and whether it is closed.
+follows the variables it reads, and only a sheet sets it alone. `show css` lists the CSS of the page
+by component, the rules of a component under its name, each with its scoping class,
+`svelte-composer` for `Composer.svelte`, so a selector read there aims at that component alone, and
+the rules of none under `page`; named sheets restyle anything over it. The sidebar follows its edge
+for the whole drag, within those bounds, it closes once the pointer goes below half the least width,
+and opens again once it reaches that width, from the left of the page too; the browser keeps both,
+the width and whether it is closed.
 
 ```
-! the tokens and their defaults
+! the variables and their defaults
 show style
 set style accent 'oklch(0.6 0.2 250)'
 set style bg #faf9f5

@@ -109,7 +109,7 @@ export default defineConfig({
 		// told only when it breaks, as the laws of the server tell their log
 		silent: 'passed-only',
 		setupFiles: ['tests/setup.ts'],
-		// the tokens of the page, which the style module reads as its keys
-		css: { include: [/tokens\.css/] }
+		// the variables of the page, which the style module reads as its keys
+		css: { include: [/variables\.css/] }
 	}
 });
