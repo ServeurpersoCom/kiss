@@ -15,7 +15,9 @@ const browser = vi.hoisted(() => ({
 	// the conversations another tab stored since the page read them
 	theirs: new Set<string>(),
 	// whether another tab stores them again each time the page reads them
-	stubborn: false
+	stubborn: false,
+	// whether the browser refuses to read what another tab stored
+	unread: false
 }));
 
 vi.mock('../src/lib/db.js', () => ({
@@ -38,6 +40,7 @@ vi.mock('../src/lib/db.js', () => ({
 		return owed.filter((f) => browser.theirs.has(f.id)).map((f) => f.id);
 	},
 	takeConversations: async (ids: string[]) => {
+		if (browser.unread) throw new Error('the transaction was aborted');
 		if (!browser.stubborn) for (const id of ids) browser.theirs.delete(id);
 		return {
 			files: ids
@@ -112,6 +115,7 @@ beforeEach(() => {
 	browser.refused = 0;
 	browser.theirs.clear();
 	browser.stubborn = false;
+	browser.unread = false;
 	vi.unstubAllGlobals();
 	history.pushState(null, '', location.pathname);
 });
@@ -755,6 +759,21 @@ describe('a detached page', () => {
 		const ask = k.askOf(id);
 		if (ask?.kind === 'grant') ask.settle(ONCE);
 		await k.over(id);
+		expect((await k.run('show running-config', 'user')).text).not.toContain('system-prompt');
+		expect(k.app.conversations[0].unwritten).toContain('another tab stored this conversation');
+	});
+
+	it('runs no call of a conversation another tab stored that the browser does not read back', async () => {
+		const k = await page();
+		const id = await asking(k);
+		browser.theirs.add(id);
+		browser.unread = true;
+		const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const ask = k.askOf(id);
+		if (ask?.kind === 'grant') ask.settle(ONCE);
+		await k.over(id);
+		expect(errors.mock.calls.flat().join()).toContain('the transaction was aborted');
+		errors.mockRestore();
 		expect((await k.run('show running-config', 'user')).text).not.toContain('system-prompt');
 		expect(k.app.conversations[0].unwritten).toContain('another tab stored this conversation');
 	});

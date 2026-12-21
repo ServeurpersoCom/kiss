@@ -108,9 +108,10 @@ export const OVERTAKEN =
 	'another tab stored this conversation since: what this one did is not in it';
 
 // the conversations another tab stored, taken as the browser holds them; one
-// taken over what this tab did since says so until this tab stores it again;
-// returns those a turn goes on in, whose reply the core keeps as it grew here
-// and which it owes again
+// taken over what this tab did since says so until this tab stores it again,
+// unless a turn goes on in it: the core keeps the reply of that turn as it
+// grew here, and owes the conversation again when the other tab stored less
+// of it; returns those
 async function taking(ids: readonly string[], over: boolean): Promise<string[]> {
 	const { files, gone } = await takeConversations(ids).catch((e: Error) => {
 		console.error(`the conversations another tab stored are not read: ${e?.message}`);
@@ -119,7 +120,7 @@ async function taking(ids: readonly string[], over: boolean): Promise<string[]> 
 	if (!files.length && !gone.length) return [];
 	const { skipped, going } = host.taken(files, gone, now());
 	for (const why of skipped) console.error(`conversation: ${why}`);
-	if (over) for (const id of ids) host.written(id, OVERTAKEN);
+	if (over) for (const id of ids) if (!going.includes(id)) host.written(id, OVERTAKEN);
 	tend();
 	return going;
 }
@@ -133,7 +134,10 @@ function take(ids: readonly string[]): Promise<void> {
 
 // the files the core owes handed to the browser once, the core told how each
 // went; returns the conversations another tab stored since this one read
-// them, which stay as that tab left them
+// them, which stay as that tab left them: such a conversation is not written,
+// and says so from here until this tab stores it, whatever comes of reading
+// it back, so no call of its turn runs meanwhile; one this tab erased is
+// erased no more, the other tab having it
 async function store(retry: boolean): Promise<string[]> {
 	const owed = host.owed().filter((f) => retry || f.text !== null || !refused.has(f.id));
 	if (!owed.length) return [];
@@ -148,7 +152,8 @@ async function store(retry: boolean): Promise<string[]> {
 	const mine = owed.filter((f) => !left.includes(f.id)).map((f) => f.id);
 	if (!why && mine.length) tabs?.postMessage(mine);
 	for (const f of owed) {
-		host.written(f.id, why);
+		const over = left.includes(f.id) && f.text !== null;
+		host.written(f.id, over ? OVERTAKEN : why);
 		if (why && f.text === null) refused.add(f.id);
 		else refused.delete(f.id);
 	}

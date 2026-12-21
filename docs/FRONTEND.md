@@ -877,10 +877,13 @@ drops what was added, it takes the conversation as the other left it, which says
 until that tab stores it again. A turn that runs in a conversation another tab stored goes on, a pin
 or a title elsewhere taking nothing from it: the reply it writes stays as it grew in its tab, over
 what the other stored, and the tab stores the two together before the turn runs its next call, as no
-call runs in a conversation that is not written. Only a turn whose reply is gone from what was
-stored, or whose conversation was erased, stops. A draft is what the field of a conversation holds,
-kept as it is typed; a line that does not go through, its server refusing it or not answering, comes
-back to its field as that draft, so nothing typed is lost.
+call runs in a conversation that is not written, which a conversation another tab overtook is from
+then until it is stored. A tab stores again only what its turn wrote that the other did not store,
+so two tabs that each run a turn in one conversation settle on one record holding both replies. Only
+a turn whose reply is gone from what was stored, or whose conversation was erased, stops. A draft is
+what the field of a conversation holds, kept as it is typed; a line that does not go through, its
+server refusing it or not answering, comes back to its field as that draft, so nothing typed is
+lost.
 
 ## Rendering
 
