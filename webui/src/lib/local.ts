@@ -107,51 +107,74 @@ if (tabs) tabs.onmessage = (e: MessageEvent<string[]>) => void take(e.data);
 export const OVERTAKEN =
 	'another tab stored this conversation since: what this one did is not in it';
 
-// the conversations another tab stored, taken as the browser holds them, in
-// their turn among the writes so none of them crosses one; those taken over
-// what this tab did since say so
-function take(ids: readonly string[], over = false): Promise<void> {
-	writing = writing.then(async () => {
-		const { files, gone } = await takeConversations(ids).catch((e: Error) => {
-			console.error(`the conversations another tab stored are not read: ${e?.message}`);
-			return { files: [], gone: [] };
-		});
-		if (!files.length && !gone.length) return;
-		for (const why of host.taken(files, gone, now())) console.error(`conversation: ${why}`);
-		if (over) for (const id of ids) host.written(id, OVERTAKEN);
-		tend();
+// the conversations another tab stored, taken as the browser holds them; one
+// taken over what this tab did since says so until this tab stores it again;
+// returns those a turn goes on in, whose reply the core keeps as it grew here
+// and which it owes again
+async function taking(ids: readonly string[], over: boolean): Promise<string[]> {
+	const { files, gone } = await takeConversations(ids).catch((e: Error) => {
+		console.error(`the conversations another tab stored are not read: ${e?.message}`);
+		return { files: [], gone: [] };
 	});
+	if (!files.length && !gone.length) return [];
+	const { skipped, going } = host.taken(files, gone, now());
+	for (const why of skipped) console.error(`conversation: ${why}`);
+	if (over) for (const id of ids) host.written(id, OVERTAKEN);
+	tend();
+	return going;
+}
+
+// what another tab says it stored is taken in its turn among the writes, so
+// none of them crosses one
+function take(ids: readonly string[]): Promise<void> {
+	writing = writing.then(async () => void (await taking(ids, false)));
 	return writing;
 }
 
+// the files the core owes handed to the browser once, the core told how each
+// went; returns the conversations another tab stored since this one read
+// them, which stay as that tab left them
+async function store(retry: boolean): Promise<string[]> {
+	const owed = host.owed().filter((f) => retry || f.text !== null || !refused.has(f.id));
+	if (!owed.length) return [];
+	let left: string[] = [];
+	const why = await keepConversations(owed).then(
+		(stale) => {
+			left = stale;
+			return '';
+		},
+		(e: Error) => e?.message ?? 'the browser refuses to store the conversations'
+	);
+	const mine = owed.filter((f) => !left.includes(f.id)).map((f) => f.id);
+	if (!why && mine.length) tabs?.postMessage(mine);
+	for (const f of owed) {
+		host.written(f.id, why);
+		if (why && f.text === null) refused.add(f.id);
+		else refused.delete(f.id);
+	}
+	if (refused.size) {
+		if (why) console.error(`the browser erased no conversation: ${why}`);
+		again ??= setTimeout(() => {
+			again = undefined;
+			void keep(true);
+		}, KEEP_RETRY_MS);
+	}
+	return left;
+}
+
+// how many times a conversation is taken from another tab and stored again
+// under the turn that goes on in it
+const KEEP_TRIES = 3;
+
+// a conversation another tab stored since this one read it is taken as that
+// tab left it, and stored again when a turn goes on in it, before anything
+// that waits for this write goes on: the core runs no call of a conversation
+// that is not written, which one never stored stays
 function keep(retry = false): Promise<void> {
 	writing = writing.then(async () => {
-		const owed = host.owed().filter((f) => retry || f.text !== null || !refused.has(f.id));
-		if (!owed.length) return;
-		let left: string[] = [];
-		const why = await keepConversations(owed).then(
-			(stale) => {
-				left = stale;
-				return '';
-			},
-			(e: Error) => e?.message ?? 'the browser refuses to store the conversations'
-		);
-		// a conversation another tab stored since this one read it stays as
-		// that tab left it, and is taken so; the others are told the rest
-		if (left.length) void take(left, true);
-		const mine = owed.filter((f) => !left.includes(f.id)).map((f) => f.id);
-		if (!why && mine.length) tabs?.postMessage(mine);
-		for (const f of owed) {
-			host.written(f.id, why);
-			if (why && f.text === null) refused.add(f.id);
-			else refused.delete(f.id);
-		}
-		if (refused.size) {
-			if (why) console.error(`the browser erased no conversation: ${why}`);
-			again ??= setTimeout(() => {
-				again = undefined;
-				void keep(true);
-			}, KEEP_RETRY_MS);
+		for (let tries = 1; tries <= KEEP_TRIES; tries++) {
+			const left = await store(retry && tries === 1);
+			if (!left.length || !(await taking(left, true)).length) break;
 		}
 		told();
 	});

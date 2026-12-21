@@ -164,14 +164,34 @@ void actions_erased(const words_t & ids, double now) {
     library_remove(gone);
 }
 
-void actions_taken(std::vector<conversation> found, const words_t & gone, double now) {
+words_t actions_taken(std::vector<conversation> found, const words_t & gone, double now) {
+    std::map<std::string, std::string> growing;
+    for (const std::shared_ptr<turn> & t : turns_all()) {
+        if (t->state == TURN_DONE) {
+            continue;
+        }
+        for (const conversation & c : found) {
+            const bool stands = t->entry.empty() || std::any_of(c.entries.begin(), c.entries.end(),
+                                                                [&](const auto & e) { return e.id == t->entry; });
+            if (c.id == t->id && stands) {
+                growing[c.id] = t->entry;
+            }
+        }
+    }
     for (const conversation & c : found) {
-        turns_stop(c.id, now);
+        if (!growing.count(c.id)) {
+            turns_stop(c.id, now);
+        }
     }
     for (const std::string & id : gone) {
         turns_stop(id, now);
     }
-    library_taken(std::move(found), gone);
+    words_t going;
+    for (const auto & g : growing) {
+        going.push_back(g.first);
+    }
+    library_taken(std::move(found), gone, growing);
+    return going;
 }
 
 static refusal erase(acting & a) {

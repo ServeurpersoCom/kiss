@@ -48,7 +48,12 @@ action_done actions_run(const std::string & name, const std::string & body, doub
 // others back, where the erase action of the user refuses them all
 void actions_erased(const std::vector<std::string> & ids, double now);
 
-// what another writer of the same files stored is taken as it stands, the
-// turn of each conversation it changed or erased stopped first: the files
-// hold what the other writer made of them, which no turn here saw
-void actions_taken(std::vector<conversation> found, const std::vector<std::string> & gone, double now);
+// what another writer of the same files stored is taken as it stands. The
+// turn of a conversation it changed goes on while the reply it writes still
+// stands in what was stored, a pin or a title taking nothing from it, and
+// that reply stays as it grew here; a turn whose reply is gone, or whose
+// conversation was erased, is stopped first, having no place left to write.
+// Returns the conversations whose turn goes on
+std::vector<std::string> actions_taken(std::vector<conversation>        found,
+                                       const std::vector<std::string> & gone,
+                                       double                           now);

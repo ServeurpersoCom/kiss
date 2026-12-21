@@ -13,7 +13,9 @@ const browser = vi.hoisted(() => ({
 	stuck: false,
 	refused: 0,
 	// the conversations another tab stored since the page read them
-	theirs: new Set<string>()
+	theirs: new Set<string>(),
+	// whether another tab stores them again each time the page reads them
+	stubborn: false
 }));
 
 vi.mock('../src/lib/db.js', () => ({
@@ -36,7 +38,7 @@ vi.mock('../src/lib/db.js', () => ({
 		return owed.filter((f) => browser.theirs.has(f.id)).map((f) => f.id);
 	},
 	takeConversations: async (ids: string[]) => {
-		for (const id of ids) browser.theirs.delete(id);
+		if (!browser.stubborn) for (const id of ids) browser.theirs.delete(id);
 		return {
 			files: ids
 				.filter((id) => browser.kept.has(id))
@@ -109,6 +111,7 @@ beforeEach(() => {
 	browser.stuck = false;
 	browser.refused = 0;
 	browser.theirs.clear();
+	browser.stubborn = false;
 	vi.unstubAllGlobals();
 	history.pushState(null, '', location.pathname);
 });
@@ -671,6 +674,89 @@ describe('a detached page', () => {
 		expect(k.app.conversations[0].pinned).toBeFalsy();
 		expect(k.app.conversations[0].unwritten).toContain('another tab stored this conversation');
 		expect(browser.kept.get(id)).toBe(theirs);
+	});
+
+	// a turn that asks to let a call of config go, in a conversation the
+	// browser keeps
+	const asking = async (k: Awaited<ReturnType<typeof page>>) => {
+		const call = {
+			tool_calls: [
+				{
+					index: 0,
+					id: 'c0',
+					function: {
+						name: 'config',
+						arguments: JSON.stringify({
+							description: 'the prompt',
+							lines: 'set chat system-prompt changed'
+						})
+					}
+				}
+			]
+		};
+		network(endpoint([call], [{ content: 'done' }]));
+		await k.run(`${WITH_E}\nset tools use config ask`, 'user');
+		const id = await k.say('go');
+		await vi.waitFor(() => expect(k.askOf(id)?.kind).toBe('grant'));
+		await vi.waitFor(() => expect(browser.kept.has(id)).toBe(true));
+		return id;
+	};
+
+	it('goes on with the turn of a conversation another tab pinned, the pin kept', async () => {
+		const k = await page();
+		const id = await asking(k);
+		browser.kept.set(id, { ...browser.kept.get(id), pinned: true });
+		const tab = new BroadcastChannel(storeName('library'));
+		tab.postMessage([id]);
+		await vi.waitFor(() => expect(k.app.conversations[0].pinned).toBe(true));
+		tab.close();
+		const ask = k.askOf(id);
+		expect(ask?.kind).toBe('grant');
+		if (ask?.kind === 'grant') ask.settle(ONCE);
+		await k.over(id);
+		expect(k.last(id).rounds[0].calls.map((c) => c.ok)).toEqual([true]);
+		expect(k.last(id).rounds[1].text).toBe('done');
+		await vi.waitFor(() => expect(JSON.stringify(browser.kept.get(id))).toContain('"text":"done"'));
+		expect((browser.kept.get(id) as Conversation).pinned).toBe(true);
+	});
+
+	it('runs no call before the browser keeps it, over what another tab stored unheard', async () => {
+		const k = await page();
+		const id = await asking(k);
+		browser.kept.set(id, { ...browser.kept.get(id), pinned: true });
+		browser.theirs.add(id);
+		// what the browser keeps of the conversation once the call ran, as the
+		// model is asked again
+		let kept = '';
+		network({
+			[`${E}/models`]: () => listed(['m']),
+			[`${E}/chat/completions`]: () => {
+				kept = JSON.stringify(browser.kept.get(id));
+				return streamed([{ content: 'done' }]);
+			}
+		});
+		const ask = k.askOf(id);
+		if (ask?.kind === 'grant') ask.settle(ONCE);
+		await k.over(id);
+		expect(kept).toContain('"pinned":true');
+		expect(kept).toContain('system-prompt changed');
+		expect(k.last(id).rounds[0].calls.map((c) => c.ok)).toEqual([true]);
+		await vi.waitFor(() => expect(JSON.stringify(browser.kept.get(id))).toContain('"text":"done"'));
+		expect((browser.kept.get(id) as Conversation).pinned).toBe(true);
+		expect(k.app.conversations[0].unwritten).toBeUndefined();
+		expect((await k.run('show running-config', 'user')).text).toContain('system-prompt changed');
+	});
+
+	it('stops a turn the browser never keeps the call of, the call not run', async () => {
+		const k = await page();
+		const id = await asking(k);
+		browser.theirs.add(id);
+		browser.stubborn = true;
+		const ask = k.askOf(id);
+		if (ask?.kind === 'grant') ask.settle(ONCE);
+		await k.over(id);
+		expect((await k.run('show running-config', 'user')).text).not.toContain('system-prompt');
+		expect(k.app.conversations[0].unwritten).toContain('another tab stored this conversation');
 	});
 
 	it('tells the other tabs the conversations it stored', async () => {

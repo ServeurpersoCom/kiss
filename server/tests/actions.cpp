@@ -154,21 +154,54 @@ int main() {
         "once it was alone in it");
 
     {
-        // another writer of the same files, as a second tab of a browser is
-        const std::string elsewhere = run("command", "{\"input\":\"show version\"}").created;
-        conversation      theirs    = *held(elsewhere);
-        theirs.title                = "theirs";
-        actions_taken({ theirs }, {}, NOW);
-        bool stopped = false;
-        for (const std::shared_ptr<turn> & t : turns_all()) {
-            stopped = stopped || (t->id == elsewhere && t->state == TURN_DONE);
+        // another writer of the same files, as a second tab of a browser is:
+        // a line that runs alone wrote nothing yet, and goes on
+        const std::string lined  = run("command", "{\"input\":\"show version\"}").created;
+        conversation      theirs = *held(lined);
+        theirs.title             = "theirs";
+        const words_t on         = actions_taken({ theirs }, {}, NOW);
+        settled(lined);
+        const auto after = held(lined);
+        law(on == words_t{ lined } && after && after->title == "theirs" && after->entries.size() == 1 &&
+                after->entries[0].ok == true,
+            "a conversation stored elsewhere is taken as it was stored, the line that runs in it here going on");
+        // a turn goes on while the reply it writes stands in what was stored:
+        // one that awaits its model, which an endpoint named gives it
+        engine_run("set endpoints url e http://e/v1\nset chat model e/m", ENGINE_ADMIN);
+        run("retry", "{\"id\":" + quoted(id) + ",\"entry\":" + quoted(forked->entries[1].id) + "}");
+        const auto running = [&] {
+            for (const std::shared_ptr<turn> & t : turns_all()) {
+                if (t->id == id) {
+                    return t;
+                }
+            }
+            return std::shared_ptr<turn>();
+        };
+        const std::string reply = running()->entry;
+        library_grow(id, reply, [](conversation_entry & e) { e.text = "grown here"; });
+        library_asking(id, "{\"kind\":\"call\"}");
+        conversation titled = *held(id);
+        titled.title        = "titled";
+        for (conversation_entry & e : titled.entries) {
+            e.text = e.id == reply ? "" : e.text;
         }
-        turns_leave(elsewhere);
-        const bool taken = held(elsewhere) && held(elsewhere)->title == "theirs";
-        actions_taken({}, { elsewhere }, NOW);
-        law(stopped && taken && !held(elsewhere),
-            "a conversation stored elsewhere is taken as it was stored, the turn that ran in it here stopped, and "
-            "one erased elsewhere goes");
+        const words_t     kept  = actions_taken({ titled }, {}, NOW);
+        const auto        grown = held(id);
+        library_follower  came;
+        const std::string told  = library_follow(came, 0, {}, NOW);
+        const bool        still = told.find("\"asking\"],\"value\":{\"kind\":\"call\"}") != std::string::npos &&
+                           told.find(quoted(id) + ",\"turn\"],\"value\":{") != std::string::npos;
+        const bool goes = kept == words_t{ id } && running()->state != TURN_DONE && grown->title == "titled" &&
+                          grown->entries.back().id == reply && grown->entries.back().text == "grown here";
+        conversation without = *grown;
+        without.entries.pop_back();
+        const words_t none = actions_taken({ without }, {}, NOW);
+        law(goes && still && none.empty() && running()->state == TURN_DONE,
+            "the turn of a conversation stored elsewhere goes on, its reply as it grew here, its pulse and its "
+            "question told as before, while that reply stands in what was stored, and stops once it is gone");
+        turns_leave(id);
+        actions_taken({}, { lined }, NOW);
+        law(!held(lined), "a conversation erased elsewhere goes");
     }
 
     law(run("stop", "{\"id\":" + quoted(id) + "}").status == 0 && run("stop", "{}").status == ACTION_MALFORMED,

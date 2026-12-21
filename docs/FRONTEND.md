@@ -874,9 +874,13 @@ them as the browser holds them, so every tab shows what the last one did. A reco
 times it was stored, and a tab stores a conversation only on the count it last read, within one
 transaction: a tab that missed what another stored neither brings back a conversation erased nor
 drops what was added, it takes the conversation as the other left it, which says so under its thread
-until that tab stores it again. A draft is what the field of a conversation holds, kept as it is
-typed; a line that does not go through, its server refusing it or not answering, comes back to its
-field as that draft, so nothing typed is lost.
+until that tab stores it again. A turn that runs in a conversation another tab stored goes on, a pin
+or a title elsewhere taking nothing from it: the reply it writes stays as it grew in its tab, over
+what the other stored, and the tab stores the two together before the turn runs its next call, as no
+call runs in a conversation that is not written. Only a turn whose reply is gone from what was
+stored, or whose conversation was erased, stops. A draft is what the field of a conversation holds,
+kept as it is typed; a line that does not go through, its server refusing it or not answering, comes
+back to its field as that draft, so nothing typed is lost.
 
 ## Rendering
 

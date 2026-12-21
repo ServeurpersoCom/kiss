@@ -474,18 +474,18 @@ int main() {
         theirs.title = "theirs";
         conversation fresh;
         fresh.id = "fresh";
-        library_taken({ theirs, fresh }, {});
+        library_taken({ theirs, fresh }, {}, {});
         const std::string told = library_follow(f, 0, secrets, NOW);
         law(told.find("{\"set\":[\"two\"],\"value\":{") != std::string::npos &&
                 told.find("\"title\":\"theirs\"") != std::string::npos &&
                 told.find("{\"set\":[\"fresh\"],\"value\":{") != std::string::npos && library_owed(secrets).empty(),
             "a conversation stored elsewhere is taken as its file holds it, a follower told it whole, no file owed");
         fresh.title = "again";
-        library_taken({ fresh }, {});
+        library_taken({ fresh }, {}, {});
         law(library_follow(f, 0, secrets, NOW)
                     .find("{\"set\":[\"fresh\"],\"value\":{\"id\":\"fresh\",\"title\":\"again\"") != std::string::npos,
             "one a follower holds already is told whole again");
-        library_taken({}, { "fresh" });
+        library_taken({}, { "fresh" }, {});
         law(library_follow(f, 0, secrets, NOW) == "{\"set\":[\"fresh\"],\"value\":null}\n" &&
                 library_owed(secrets).empty(),
             "one erased elsewhere is let go, its erase owed to no one");

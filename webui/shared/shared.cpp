@@ -671,7 +671,7 @@ __attribute__((export_name("library_open"))) int library_open(const char * text,
 // what another tab of the browser stored since the page read it: the
 // conversations it changed, each as the file of one, and those it erased,
 // which the library takes as they stand; answers those that do not read, and
-// why
+// why, and those whose turn goes on, which the page stores again
 __attribute__((export_name("taken"))) int taken(double now, const char * text, size_t size) {
     return answering(text, size, [=](const std::string & input) {
         const json_doc            doc = json_read(input);
@@ -693,11 +693,12 @@ __attribute__((export_name("taken"))) int taken(double now, const char * text, s
         yyjson_arr_foreach(yyjson_obj_get(yyjson_doc_get_root(doc.get()), "gone"), i, n, v) {
             gone.push_back(json_text(v));
         }
-        actions_taken(std::move(found), gone, now);
-        const json_mut   out = json_new();
-        yyjson_mut_val * o   = yyjson_mut_obj(out.get());
+        const words_t    going = actions_taken(std::move(found), gone, now);
+        const json_mut   out   = json_new();
+        yyjson_mut_val * o     = yyjson_mut_obj(out.get());
         yyjson_mut_doc_set_root(out.get(), o);
         words_put(out.get(), o, "skipped", skipped);
+        words_put(out.get(), o, "going", going);
         return json_write(out.get());
     });
 }

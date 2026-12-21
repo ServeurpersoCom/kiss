@@ -192,7 +192,9 @@ void library_remove(const words_t & ids) {
     }
 }
 
-void library_taken(std::vector<conversation> found, const words_t & gone) {
+void library_taken(std::vector<conversation>                  found,
+                   const words_t &                            gone,
+                   const std::map<std::string, std::string> & growing) {
     std::lock_guard<std::mutex> lock(g_mutex);
     for (const std::string & id : gone) {
         g_held.erase(std::remove_if(g_held.begin(), g_held.end(), [&](const held & h) { return h.c.id == id; }),
@@ -207,6 +209,20 @@ void library_taken(std::vector<conversation> found, const words_t & gone) {
         h.structure = it == g_held.end() ? 0 : it->structure + 1;
         h.c         = std::move(c);
         log_info("Library", "Took %s, stored elsewhere", h.c.id.c_str());
+        const auto turn = growing.find(h.c.id);
+        if (it != g_held.end() && turn != growing.end()) {
+            h.turn   = it->turn;
+            h.asking = it->asking;
+            h.live   = it->live;
+            for (conversation_entry & theirs : h.c.entries) {
+                for (conversation_entry & mine : it->c.entries) {
+                    if (theirs.id == turn->second && mine.id == turn->second) {
+                        theirs = std::move(mine);
+                        h.owed = true;
+                    }
+                }
+            }
+        }
         if (it == g_held.end()) {
             g_held.push_back(std::move(h));
         } else {
