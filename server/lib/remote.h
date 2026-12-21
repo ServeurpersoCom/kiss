@@ -21,6 +21,21 @@ struct remote {
     double      timeout = 0;
 };
 
+// a route a KiSS server publishes as a resource, kiss:proxy/<name>, its _meta
+// telling whether the route holds a key
+constexpr const char * ROUTE_URI        = "kiss:proxy/";
+constexpr const char * ROUTE_KEYED_META = "kiss/keyed";
+
+// why the item of a module does not go through the proxy it names, empty when
+// it does: the KiSS server the proxy names lists, among its resources, as
+// JSON, the route of the name of the item, one with a key when the item
+// holds one, so the server it names keeps taking what the item sends
+std::string remote_routed(const std::string & module,
+                          const std::string & name,
+                          const std::string & proxy,
+                          bool                keyed,
+                          const std::string & listed);
+
 // what a request to the server of an item goes with: its url, the header its
 // key goes by, its key and its headers; what is kept of a server, its
 // session or its tools, stands while this does

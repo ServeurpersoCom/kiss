@@ -5,6 +5,7 @@
 #include "engine/keychain.h"
 #include "engine/schema.h"
 #include "engine/text.h"
+#include "lib/json.h"
 
 // the module of the MCP servers, one of which a proxy names, and the key that
 // names it
@@ -156,4 +157,25 @@ void remote_split(const std::string & url, std::string & host, std::string & pat
     const size_t slash = url.find('/', url.find("://") + 3);
     host               = url.substr(0, slash);
     path               = slash == std::string::npos ? "/" : url.substr(slash);
+}
+
+std::string remote_routed(const std::string & module,
+                          const std::string & name,
+                          const std::string & proxy,
+                          bool                keyed,
+                          const std::string & listed) {
+    const json_doc doc = json_read(listed);
+    size_t         i, n;
+    yyjson_val *   route;
+    yyjson_arr_foreach(yyjson_obj_get(doc ? yyjson_doc_get_root(doc.get()) : nullptr, "resources"), i, n, route) {
+        if (json_text(yyjson_obj_get(route, "uri")) != ROUTE_URI + name) {
+            continue;
+        }
+        if (keyed && !yyjson_is_true(yyjson_obj_get(yyjson_obj_get(route, "_meta"), ROUTE_KEYED_META))) {
+            return module + " " + name + " holds a key, route " + name + " of mcp " + proxy +
+                   " holds none -> set proxies key " + name + " on mcp " + proxy;
+        }
+        return "";
+    }
+    return "mcp " + proxy + " has no route " + name + " -> set proxies url " + name + " <url> on mcp " + proxy;
 }

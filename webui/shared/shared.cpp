@@ -902,6 +902,19 @@ __attribute__((export_name("seal"))) int sealed(const char * text, size_t size) 
     });
 }
 
+// why an item does not go through the proxy it names, as lib/remote tells
+// it: {"module", "name", "proxy", "keyed", "result"}, the result the resources
+// the server of the proxy lists; empty when it goes
+__attribute__((export_name("routed"))) int routed(const char * text, size_t size) {
+    return answering(text, size, [](const std::string & input) {
+        const json_doc doc = json_read(input);
+        yyjson_val *   v   = yyjson_doc_get_root(doc.get());
+        return remote_routed(json_text(yyjson_obj_get(v, "module")), json_text(yyjson_obj_get(v, "name")),
+                             json_text(yyjson_obj_get(v, "proxy")), yyjson_is_true(yyjson_obj_get(v, "keyed")),
+                             json_write(yyjson_obj_get(v, "result")));
+    });
+}
+
 // a value as a line writes it, bare when it reads back so
 __attribute__((export_name("quote"))) int quoted(const char * text, size_t size) {
     return answering(text, size, [](const std::string & value) { return quote(value); });

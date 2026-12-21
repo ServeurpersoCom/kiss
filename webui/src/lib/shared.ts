@@ -40,6 +40,7 @@ interface Core extends WebAssembly.Exports {
 	doors: Call;
 	quote: Call;
 	seal: Call;
+	routed: Call;
 	head(doing: number, at: number, size: number): number;
 	piece(doing: number, now: number, at: number, size: number): number;
 	ended(doing: number, now: number, at: number, size: number): number;
@@ -486,6 +487,17 @@ export const host = {
 	},
 	ask(asked: Asked): Server {
 		return JSON.parse(call(core.ask, JSON.stringify(asked)));
+	},
+	// why an item does not go through the proxy it names, given what the server
+	// of the proxy lists; empty when it goes
+	routed(item: {
+		module: string;
+		name: string;
+		proxy: string;
+		keyed: boolean;
+		result: unknown;
+	}): string {
+		return call(core.routed, JSON.stringify(item));
 	},
 	doors(stand: {
 		of?: number;

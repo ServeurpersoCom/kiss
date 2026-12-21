@@ -22,11 +22,6 @@ static const char * const SERVER_INFO_META = "io.modelcontextprotocol/serverInfo
 // secret to type, a yes field per url to let
 static const char * const USER_FORM = "user";
 
-// a proxy route as a resource: its uri, the prefix and the name of the route,
-// and the key of its _meta, true when the route holds a key
-static const char * const ROUTE_URI        = "kiss:proxy/";
-static const char * const ROUTE_KEYED_META = "kiss/keyed";
-
 // a result the server does not keep: the tools and the routes follow the
 // configuration, so a client asks again rather than caching
 static const int TTL_MS = 0;

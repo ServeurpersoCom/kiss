@@ -9,11 +9,8 @@ import { host, type Doors, type Server } from './shared.js';
 // turn, the page sending it; a server is asked of the configuration a batch
 // drafts when the batch asks, else of the one that runs
 
-// a route a KiSS server publishes as a resource: kiss:proxy/<name>, its _meta
-// telling whether the route holds a key
+// what lists the routes a KiSS server publishes, each a resource
 const ROUTES = 'resources/list';
-const ROUTE_URI = 'kiss:proxy/';
-const ROUTE_KEYED_META = 'kiss/keyed';
 
 // the endpoints of a configuration, by name
 const endpoints = (config: ConfigReader): string[] => config.names('endpoints');
@@ -118,13 +115,14 @@ export async function routed(
 		if (!source.names('mcp').includes(proxy)) continue;
 		const read = await ask({ read: proxy, method: ROUTES, of: source.asked });
 		if (read.error) return read.error;
-		const listed = (read.result as { resources?: { uri: string; _meta?: object }[] }).resources;
-		const route = listed?.find((r) => r.uri === ROUTE_URI + name);
-		if (!route)
-			return `mcp ${proxy} has no route ${name} -> set proxies url ${name} <url> on mcp ${proxy}`;
-		const keyed = (route._meta as Record<string, unknown> | undefined)?.[ROUTE_KEYED_META] === true;
-		if (!keyed && config.get(`${module} key`, name) !== undefined)
-			return `${module} ${name} holds a key, route ${name} of mcp ${proxy} holds none -> set proxies key ${name} on mcp ${proxy}`;
+		const why = host.routed({
+			module,
+			name,
+			proxy,
+			keyed: config.get(`${module} key`, name) !== undefined,
+			result: read.result ?? {}
+		});
+		if (why) return why;
 	}
 	return null;
 }

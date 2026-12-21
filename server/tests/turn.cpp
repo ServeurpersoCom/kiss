@@ -474,6 +474,17 @@ int main() {
         const bool asks = read.state == MCP_READING && read.session.says == "{\"name\":\"old\"}" &&
                           read.exchange.sent.body.find("\"method\":\"resources/list\"") != std::string::npos &&
                           api_header(read.exchange.sent.headers, MCP_SESSION_HEADER) == "s1";
+        law(remote_routed("endpoints", "r", "p", false, "{\"resources\":[{\"uri\":\"kiss:proxy/r\"}]}").empty() &&
+                remote_routed("endpoints", "r", "p", true,
+                              "{\"resources\":[{\"uri\":\"kiss:proxy/r\",\"_meta\":{\"kiss/keyed\":true}}]}")
+                    .empty() &&
+                remote_routed("endpoints", "r", "p", true, "{\"resources\":[{\"uri\":\"kiss:proxy/r\"}]}") ==
+                    "endpoints r holds a key, route r of mcp p holds none -> set proxies key r on mcp p" &&
+                remote_routed("mcp", "r", "p", false, "{\"resources\":[{\"uri\":\"kiss:proxy/other\"}]}") ==
+                    "mcp p has no route r -> set proxies url r <url> on mcp p" &&
+                remote_routed("mcp", "r", "p", false, "{}") ==
+                    "mcp p has no route r -> set proxies url r <url> on mcp p",
+            "an item goes through a proxy that lists the route of its name, one with a key when it holds one");
         const std::string list = result("{\"resources\":[{\"uri\":\"kiss:proxy/r\"}]}");
         mcp_head(read, HTTP_OK, "", json);
         mcp_piece(read, list.data(), list.size(), nullptr);
