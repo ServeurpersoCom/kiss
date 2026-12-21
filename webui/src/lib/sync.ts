@@ -255,6 +255,9 @@ function apply(e: Event): void {
 		// every conversation comes anew; the questions stand until the message
 		// is read, those the server asks no more leaving then
 		for (const id of questions.keys()) written.add(id);
+		// and what the page kept of a conversation erased while the stream was
+		// cut leaves with it
+		for (const c of app.conversations) written.add(c.id);
 		app.conversations = [];
 		app.current = null;
 		app.replies = {};

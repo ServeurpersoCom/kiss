@@ -260,6 +260,24 @@ describe('the conversations of a KiSS server', () => {
 		expect(app.asks).toEqual([]);
 	});
 
+	it('let go what it kept of a conversation erased while the stream was cut', async () => {
+		const { draftOf, keep } = await import('../src/lib/drafts.js');
+		const s = server();
+		app.conversations = [];
+		await config(true);
+		follow();
+		const whole = { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] };
+		s.push({ set: [], value: whole });
+		await vi.waitFor(() => expect(app.conversations).toHaveLength(1));
+		keep('a', 'half typed');
+		keep('of-the-page', 'kept');
+		history.pushState(null, '', '#a');
+		s.push({ set: [], value: { ...whole, conversations: [] } });
+		expect(draftOf('a')).toBe('');
+		expect(draftOf('of-the-page')).toBe('kept');
+		expect(location.hash).toBe('');
+	});
+
 	it('ask again a question whose answer did not reach the server, which still asks it', async () => {
 		const s = server();
 		app.conversations = [];
