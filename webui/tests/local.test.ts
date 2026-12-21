@@ -46,11 +46,13 @@ async function page(site = '') {
 		const c = app.conversations.find((x) => x.id === id)!;
 		return c.entries.find((e) => e.id === c.leaf) as Assistant;
 	};
-	// a message in a new conversation, the conversation it opened, open
+	// a message in a new conversation, the conversation it opened, open: the
+	// one that was not there, as two opened within a second sort either way
 	const say = async (text: string): Promise<string> => {
 		state.newChat();
+		const before = new Set(app.conversations.map((c) => c.id));
 		await state.send(text);
-		const { id } = app.conversations[0];
+		const { id } = app.conversations.find((c) => !before.has(c.id))!;
 		await vi.waitFor(() => expect(app.current?.id).toBe(id));
 		return id;
 	};
