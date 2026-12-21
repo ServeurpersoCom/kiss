@@ -397,6 +397,30 @@ describe('the conversations of a KiSS server', () => {
 		expect(app.asks).toEqual([]);
 	});
 
+	it('send again what the lines answered when it did not reach the server, the lines run once', async () => {
+		const s = server();
+		let ran = 0;
+		serve({ run: async () => (ran++, { ok: true, text: '+ ran' }) });
+		app.conversations = [];
+		await config(true);
+		follow();
+		s.push({ set: [], value: { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] } });
+		const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const taking = globalThis.fetch;
+		vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('down')));
+		vi.useFakeTimers({ toFake: ['setTimeout'] });
+		s.push({ set: ['a', 'asking'], value: { kind: 'run', lines: 'show version', question: 2 } });
+		await vi.waitFor(() => expect(errors).toHaveBeenCalled());
+		vi.stubGlobal('fetch', taking);
+		await vi.advanceTimersByTimeAsync(SYNC_RETRY_MS);
+		vi.useRealTimers();
+		await vi.waitFor(() =>
+			expect(s.sent.some((r) => r.url.endsWith('/conversations/answer'))).toBe(true)
+		);
+		errors.mockRestore();
+		expect(ran).toBe(1);
+	});
+
 	it('answer no to what the lines the server takes back ask the page', async () => {
 		const s = server();
 		await restore();

@@ -128,22 +128,30 @@ function forget(): void {
 // config tool of the page runs them for a model, what they answer going to
 // the server with every secret of the page sealed, as the server knows none
 // of them, the first answer of a page settling the call; the run stops once
-// the turn withdraws it
+// the turn withdraws it; an answer that does not reach the server is sent
+// again while the question stands, the lines never run twice
 function run(id: string, request: Run & { question: number }): void {
 	const stop = new AbortController();
 	questions.set(id, { question: request.question, shown: 0, stop });
 	void page
 		.run(id, request.lines, stop.signal)
-		.then((out) =>
-			stop.signal.aborted
-				? undefined
-				: act('answer', {
-						id,
-						question: request.question,
-						output: sealText(out.text, secrets()),
-						ok: out.ok
-					})
-		)
+		.then(async (out) => {
+			const body = {
+				id,
+				question: request.question,
+				output: sealText(out.text, secrets()),
+				ok: out.ok
+			};
+			while (!stop.signal.aborted) {
+				try {
+					await act('answer', body);
+					return;
+				} catch (e) {
+					console.error((e as Error).message);
+					await new Promise((resolve) => setTimeout(resolve, SYNC_RETRY_MS));
+				}
+			}
+		})
 		.catch((e: Error) => console.error(e.message));
 }
 
