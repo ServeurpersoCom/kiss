@@ -36,11 +36,9 @@ static std::atomic<uint64_t> g_partials{ 0 };
 // the session of each server, by its name
 static std::mutex                         g_mutex;
 static std::map<std::string, mcp_session> g_sessions;
-
-// what a session is opened with: the url, the headers and the key
-static std::string signature(const remote & r) {
-    return r.url + "\n" + r.headers + "\n" + r.value;
-}
+// how each server was named when it was last asked, by its name: what one
+// named otherwise before answers late neither replaces nor closes a session
+static std::map<std::string, std::string> g_named;
 
 // a server that does not answer at all, as a request that reached it would
 struct unreached : api_error {
@@ -239,24 +237,26 @@ static void opened(mcp_asked & m) {
 // the session of the server, when it stands as the server is named now; else
 // one opens, the server first asked which era it speaks, as that era asks
 static void start(mcp_asked & m) {
+    const std::string signature = remote_signature(m.server);
     {
         std::lock_guard<std::mutex> lock(g_mutex);
-        const auto                  it = g_sessions.find(m.server.name);
-        if (it != g_sessions.end() && it->second.open && it->second.signature == signature(m.server)) {
+        g_named[m.server.name] = signature;
+        const auto it          = g_sessions.find(m.server.name);
+        if (it != g_sessions.end() && it->second.open && it->second.signature == signature) {
             m.session = it->second;
             opened(m);
             return;
         }
     }
-    m.session = { signature(m.server), true, true, "", "", {} };
+    m.session = { signature, true, true, "", "", {} };
     request(m, MCP_DISCOVERING, "server/discover", JSON_OBJECT);
 }
 
 // the session of a server stops standing, its tools kept
-static void drop(const std::string & name) {
+static void drop(const mcp_asked & m) {
     std::lock_guard<std::mutex> lock(g_mutex);
-    const auto                  it = g_sessions.find(name);
-    if (it != g_sessions.end()) {
+    const auto                  it = g_sessions.find(m.server.name);
+    if (it != g_sessions.end() && it->second.signature == m.session.signature) {
         it->second.open = false;
     }
 }
@@ -289,12 +289,16 @@ void mcp_forget(const words_t & named) {
     for (auto it = g_sessions.begin(); it != g_sessions.end();) {
         it = std::find(named.begin(), named.end(), it->first) == named.end() ? g_sessions.erase(it) : std::next(it);
     }
+    for (auto it = g_named.begin(); it != g_named.end();) {
+        it = std::find(named.begin(), named.end(), it->first) == named.end() ? g_named.erase(it) : std::next(it);
+    }
 }
 
 std::vector<mcp_tool> mcp_kept(const remote & r) {
     std::lock_guard<std::mutex> lock(g_mutex);
     const auto                  it = g_sessions.find(r.name);
-    return it != g_sessions.end() && it->second.signature == signature(r) ? it->second.tools : std::vector<mcp_tool>{};
+    return it != g_sessions.end() && it->second.signature == remote_signature(r) ? it->second.tools :
+                                                                                   std::vector<mcp_tool>{};
 }
 
 // why KiSS does not answer an input a server asks for, empty when it does: a
@@ -363,7 +367,9 @@ static void listed(mcp_asked & m, yyjson_val * page) {
              m.session.modern ? MODERN_VERSION : PROTOCOL_VERSION);
     {
         std::lock_guard<std::mutex> lock(g_mutex);
-        g_sessions[m.server.name] = m.session;
+        if (g_named[m.server.name] == m.session.signature) {
+            g_sessions[m.server.name] = m.session;
+        }
     }
     opened(m);
 }
@@ -534,7 +540,7 @@ void mcp_end(mcp_asked & m, const std::string & unanswered) {
     try {
         follow(m, unanswered);
     } catch (...) {
-        drop(m.server.name);
+        drop(m);
         m.state = MCP_DONE;
         throw;
     }

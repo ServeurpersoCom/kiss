@@ -22,12 +22,15 @@
 
 // what the server of the test saw: the session id and protocol version of
 // every request after the handshake, and the arguments of the last call
-static bool        g_session = true;
+static bool              g_session = true;
 // whether the server of the 2025 era fails every request
-static bool        g_gone    = false;
-static std::string g_args;
+static bool              g_gone    = false;
+static std::string       g_args;
+// the gated server reached its list, and the law lets it answer
+static std::atomic<bool> g_gated{ false };
+static std::atomic<bool> g_gate{ false };
 // whether every request of the 2026-07-28 era carried its envelope and headers
-static bool        g_modern = true;
+static bool              g_modern = true;
 
 // an answer as one event, its lines ending in CR LF
 static std::string event(const std::string & json) {
@@ -194,6 +197,24 @@ int main() {
                             "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}",
                         "application/json");
     });
+    // a server of the 2026-07-28 era that lists its tool once the law lets it
+    server.Post("/gated", [](const httplib::Request & req, httplib::Response & res) {
+        const std::shared_ptr<yyjson_doc> doc(yyjson_read(req.body.data(), req.body.size(), 0), yyjson_doc_free);
+        const std::string method = yyjson_get_str(yyjson_obj_get(yyjson_doc_get_root(doc.get()), "method"));
+        if (method == "server/discover") {
+            res.set_content(
+                "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"resultType\":\"complete\","
+                "\"supportedVersions\":[\"2026-07-28\"]}}",
+                "application/json");
+            return;
+        }
+        g_gated = true;
+        for (int i = 0; i < 1000 && !g_gate; i++) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        res.set_content("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"tools\":[{\"name\":\"old\"}]}}",
+                        "application/json");
+    });
     server.Post("/bad",
                 [](const httplib::Request &, httplib::Response & res) { res.set_content("<html>", "text/html"); });
     const int   port = server.bind_to_any_port("127.0.0.1");
@@ -257,6 +278,39 @@ int main() {
     }
     law(threw, "a server that answers what does not read serves nothing");
     law(mcp_kept(bad).empty(), "a server never listed keeps no tools");
+    {
+        // a server named anew while it lists: what the old one answers, late,
+        // takes nothing from the one named now, whether it lists or fails
+        remote old = r;
+        old.name   = "renamed";
+        old.url    = "http://127.0.0.1:" + std::to_string(port) + "/gated";
+        remote now = old;
+        now.url    = "http://127.0.0.1:" + std::to_string(port) + "/modern";
+        std::thread late([&] {
+            api_stop quiet;
+            mcp_tools(old, quiet);
+        });
+        for (int i = 0; i < 1000 && !g_gated; i++) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        const size_t fresh = mcp_tools(now, stop).size();
+        g_gate             = true;
+        late.join();
+        const size_t stands  = mcp_kept(now).size();
+        mcp_asked    failing = mcp_ask(old);
+        mcp_tools(now, stop);
+        try {
+            mcp_end(failing, "down");
+        } catch (const std::exception &) {
+        }
+        law(fresh == 1 && stands == 1 && mcp_ask(now).state == MCP_DONE,
+            "a server named anew keeps its session whatever the one it was answers late");
+        // the header its key goes by names it as its url does
+        remote other = now;
+        other.keyed  = true;
+        other.header = "X-Other";
+        law(mcp_kept(other).empty(), "a server whose key goes by another header keeps none of its tools");
+    }
     {
         remote listless = r;
         listless.name   = "listless";

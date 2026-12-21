@@ -478,9 +478,9 @@ static void picked(turn & t, double now, const std::string & unanswered) {
     compose(t, now);
 }
 
-// a server as it is named: its name, url, headers and key
+// a server as it is named: its name, and what a request to it goes with
 static std::string signature(const remote & r) {
-    return r.name + "\n" + r.url + "\n" + r.headers + "\n" + r.value;
+    return r.name + "\n" + remote_signature(r);
 }
 
 // the tools a server of the round listed join those of the round

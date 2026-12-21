@@ -21,6 +21,13 @@ struct remote {
     double      timeout = 0;
 };
 
+// what a request to the server of an item goes with: its url, the header its
+// key goes by, its key and its headers; what is kept of a server, its
+// session or its tools, stands while this does
+inline std::string remote_signature(const remote & r) {
+    return r.url + "\n" + (r.keyed ? r.header : "") + "\n" + r.value + "\n" + r.headers;
+}
+
 // a request to a remote server as whoever hosts KiSS sends it, the one thing
 // a host does on a network: its method, its whole url, its headers, its body,
 // and the seconds the server is given to answer; the host hands back the head
