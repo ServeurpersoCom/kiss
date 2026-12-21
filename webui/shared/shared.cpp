@@ -22,7 +22,7 @@
 #include "lib/doors.h"
 #include "lib/json.h"
 #include "lib/library.h"
-#include "lib/prompts.h"
+#include "lib/prompts-page.h"
 #include "lib/protocol.h"
 #include "lib/turns.h"
 

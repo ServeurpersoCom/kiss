@@ -3,8 +3,8 @@
 
 #if !defined(_WIN32)
 
-#    include "job.h"
-#    include "output.h"
+#    include "lib/job.h"
+#    include "lib/output.h"
 
 #    include <fcntl.h>
 #    include <poll.h>

@@ -13,8 +13,8 @@
 
 #include "lib/protocol.h"
 
-#include "laws.h"
 #include "lib/reply.h"
+#include "tests/laws.h"
 #include "yyjson.h"
 
 #include <cstdio>

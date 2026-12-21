@@ -5,13 +5,13 @@
 // on every route behind the key
 
 #include "engine/engine.h"
-#include "factory.h"
 #include "httplib.h"
-#include "laws.h"
 #include "lib/job.h"
 #include "lib/json.h"
 #include "lib/listener.h"
 #include "lib/quit.h"
+#include "tests/factory.h"
+#include "tests/laws.h"
 
 #include <atomic>
 #include <chrono>

@@ -2,7 +2,7 @@
 
 #include "lib/compaction.h"
 
-#include "lib/prompts.h"
+#include "lib/prompts-page.h"
 
 #include <algorithm>
 #include <cstring>

@@ -1,6 +1,6 @@
-// log.cpp: the log of the server
+// logging.cpp: the log of the server
 
-#include "lib/log.h"
+#include "lib/logging.h"
 
 #include <atomic>
 #include <cstdarg>

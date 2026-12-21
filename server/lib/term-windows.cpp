@@ -3,8 +3,8 @@
 
 #if defined(_WIN32)
 
-#    include "term.h"
-#    include "utf8.h"
+#    include "lib/term.h"
+#    include "lib/utf8.h"
 
 #    include <string>
 

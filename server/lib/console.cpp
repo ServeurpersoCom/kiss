@@ -8,7 +8,7 @@
 #include "engine/complete.h"
 #include "engine/engine.h"
 #include "engine/text.h"
-#include "lib/log.h"
+#include "lib/logging.h"
 #include "lib/quit.h"
 #include "lib/term.h"
 

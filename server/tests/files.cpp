@@ -6,8 +6,8 @@
 // first occurs, its count telling whether it is unique; a file the server
 // keeps is replaced whole
 
-#include "laws.h"
 #include "lib/file.h"
+#include "tests/laws.h"
 
 #include <cstdio>
 #include <random>

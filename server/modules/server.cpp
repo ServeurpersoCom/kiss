@@ -5,7 +5,7 @@
 #include "engine/engine.h"
 #include "engine/parse.h"
 #include "lib/listener.h"
-#include "lib/log.h"
+#include "lib/logging.h"
 #include "lib/tools.h"
 
 #include <filesystem>

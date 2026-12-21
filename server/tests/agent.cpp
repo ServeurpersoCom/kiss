@@ -23,9 +23,7 @@
 #include "engine/run.h"
 #include "engine/schema.h"
 #include "engine/values.h"
-#include "factory.h"
 #include "httplib.h"
-#include "laws.h"
 #include "lib/api.h"
 #include "lib/clock.h"
 #include "lib/conversation.h"
@@ -41,6 +39,8 @@
 #include "lib/sync.h"
 #include "lib/tools.h"
 #include "lib/turns.h"
+#include "tests/factory.h"
+#include "tests/laws.h"
 #include "yyjson.h"
 
 #include <algorithm>

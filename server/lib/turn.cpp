@@ -13,7 +13,7 @@
 #include "lib/json.h"
 #include "lib/library.h"
 #include "lib/log.h"
-#include "lib/prompts.h"
+#include "lib/prompts-page.h"
 
 #include <algorithm>
 #include <atomic>

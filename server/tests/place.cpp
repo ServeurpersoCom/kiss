@@ -18,14 +18,14 @@
 #include "lib/place.h"
 
 #include "engine/engine.h"
-#include "factory.h"
-#include "laws.h"
 #include "lib/base64.h"
 #include "lib/job.h"
 #include "lib/json.h"
 #include "lib/output.h"
 #include "lib/quit.h"
 #include "lib/tools.h"
+#include "tests/factory.h"
+#include "tests/laws.h"
 
 #include <algorithm>
 #include <chrono>

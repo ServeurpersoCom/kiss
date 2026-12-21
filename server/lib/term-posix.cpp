@@ -2,7 +2,7 @@
 
 #if !defined(_WIN32)
 
-#    include "term.h"
+#    include "lib/term.h"
 
 #    include <poll.h>
 #    include <sys/ioctl.h>

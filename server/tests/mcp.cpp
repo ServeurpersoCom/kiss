@@ -9,8 +9,8 @@
 // fails keeps the tools it listed last, each call failing
 
 #include "httplib.h"
-#include "laws.h"
 #include "lib/api.h"
+#include "tests/laws.h"
 #include "yyjson.h"
 
 #include <cstdio>

@@ -26,6 +26,7 @@ std::string module_of(const std::string & key) {
     return key.substr(0, key.find(' '));
 }
 
+// the modules, sorted by name once every file registered its own
 static std::vector<engine_module> & registry() {
     static std::vector<engine_module> modules;
     return modules;
@@ -44,7 +45,10 @@ bool engine_register(engine_module (*make)()) {
     if (it != sources().end()) {
         m.items = it->second;
     }
-    registry().push_back(m);
+    std::vector<engine_module> & list = registry();
+    list.push_back(m);
+    std::sort(list.begin(), list.end(),
+              [](const engine_module & a, const engine_module & b) { return a.name < b.name; });
     return true;
 }
 

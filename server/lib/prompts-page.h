@@ -1,0 +1,28 @@
+#pragma once
+// prompts-page.h: what a model reads of the page, from the prompts.json of
+// the page, which whoever hosts these texts embeds, the server and the page
+// alike: its config tool, the texts of the compaction; a {mark} of a
+// description stands for what only whoever runs knows
+
+#include <string>
+#include <utility>
+#include <vector>
+
+using prompt_marks = std::vector<std::pair<std::string, std::string>>;
+
+// a text, each {mark} of it replaced by its value
+std::string prompts_marked(std::string text, const prompt_marks & marks);
+
+// the prompts.json of the page, as whoever hosts these texts embeds it
+std::string prompts_page_json();
+
+// the description of the config tool of the page, each {mark} replaced by
+// its value
+std::string prompts_page_description(const prompt_marks & marks);
+
+// the JSON schema of the arguments of the config tool of the page
+std::string prompts_page_input();
+
+// a text of the compaction of a history: ask, what a summary asks the model,
+// or summary, the text a summary is read in, {summary} standing for it
+std::string prompts_compaction(const std::string & name);

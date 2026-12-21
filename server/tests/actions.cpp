@@ -15,13 +15,13 @@
 #include "lib/actions.h"
 
 #include "engine/engine.h"
-#include "factory.h"
-#include "laws.h"
 #include "lib/conversation.h"
 #include "lib/json.h"
 #include "lib/library.h"
 #include "lib/tools.h"
 #include "lib/turns.h"
+#include "tests/factory.h"
+#include "tests/laws.h"
 
 #include <filesystem>
 #include <optional>

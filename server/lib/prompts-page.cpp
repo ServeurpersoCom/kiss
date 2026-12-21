@@ -3,9 +3,10 @@
 // config tool of the page, the compaction of a history; a text it lacks
 // stops whoever asks it
 
+#include "lib/prompts-page.h"
+
 #include "lib/json.h"
 #include "lib/log.h"
-#include "lib/prompts.h"
 #include "lib/tools.h"
 
 #include <cstdlib>

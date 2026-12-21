@@ -3,9 +3,9 @@
 
 #if defined(_WIN32)
 
-#    include "job.h"
-#    include "output.h"
-#    include "utf8.h"
+#    include "lib/job.h"
+#    include "lib/output.h"
+#    include "lib/utf8.h"
 
 #    include <chrono>
 #    include <mutex>

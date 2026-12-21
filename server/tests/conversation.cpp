@@ -8,10 +8,10 @@
 // gone; every follower, through any run of changes, read at any pace, holds
 // what a new follower gets
 
-#include "laws.h"
 #include "lib/file.h"
 #include "lib/library.h"
 #include "lib/store.h"
+#include "tests/laws.h"
 #include "yyjson.h"
 
 #include <algorithm>

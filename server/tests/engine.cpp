@@ -10,18 +10,20 @@
 // of an MCP client, the administrator moving it at once; the mask of a secret
 // is no value; the lines a host keeps hold no value of a secret they write; a
 // key written with dots names the one written with blanks, and show
-// running-config all lists every key; a batch whose sender left while its
-// sources answered applies nothing
+// running-config all lists every key; the modules stand by name, whatever
+// order their files register in; a batch whose sender left while its sources
+// answered applies nothing
 
 #include "engine/engine.h"
 
 #include "engine/complete.h"
+#include "engine/schema.h"
 #include "engine/text.h"
-#include "factory.h"
-#include "laws.h"
 #include "lib/json.h"
 #include "lib/quit.h"
 #include "lib/tools.h"
+#include "tests/factory.h"
+#include "tests/laws.h"
 
 #include <algorithm>
 #include <chrono>
@@ -364,6 +366,12 @@ int main() {
         "no completes with the items set, set with the items served too");
     law(admin("show running-config all").find("! KiSS") != std::string::npos,
         "show running-config all lists the items of a module by source, as show <module> does");
+    {
+        const std::vector<engine_module> & modules = schema_modules();
+        law(std::is_sorted(modules.begin(), modules.end(),
+                           [](const engine_module & x, const engine_module & y) { return x.name < y.name; }),
+            "the modules stand by name, whatever order their files register in");
+    }
     const json_doc left = json_read("{\"lines\":\"set chat system-prompt gone\"}");
     law(!tools_config(yyjson_doc_get_root(left.get()), {}, "", [] { return false; }).ok &&
             admin("show chat system-prompt").find("gone") == std::string::npos,

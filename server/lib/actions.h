@@ -4,8 +4,8 @@
 // its body, the moment and a seed, and gets what it answers; the turns they
 // start, stop and answer are those of the agent of that host
 
-#include "conversation.h"
-#include "library.h"
+#include "lib/conversation.h"
+#include "lib/library.h"
 
 #include <cstdint>
 #include <string>

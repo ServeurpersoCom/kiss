@@ -9,7 +9,7 @@
 
 #include "engine/seal.h"
 
-#include "laws.h"
+#include "tests/laws.h"
 #include "yyjson.h"
 
 #include <cstdio>

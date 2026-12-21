@@ -7,9 +7,9 @@
 
 #include "lib/compaction.h"
 
-#include "laws.h"
-#include "lib/api.h"
-#include "lib/prompts.h"
+#include "lib/prompts-page.h"
+#include "lib/protocol.h"
+#include "tests/laws.h"
 #include "yyjson.h"
 
 #include <algorithm>

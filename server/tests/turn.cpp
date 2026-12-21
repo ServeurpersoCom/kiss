@@ -31,11 +31,10 @@
 
 #include "engine/engine.h"
 #include "engine/keychain.h"
-#include "factory.h"
-#include "laws.h"
-#include "lib/agent.h"
 #include "lib/library.h"
 #include "lib/random.h"
+#include "tests/factory.h"
+#include "tests/laws.h"
 
 #include <filesystem>
 #include <fstream>
