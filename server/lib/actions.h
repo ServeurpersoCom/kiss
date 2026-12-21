@@ -32,18 +32,19 @@ struct action_done {
 // the names of the actions, joined by |, as the pattern of a path takes them
 std::string actions_names();
 
-// an action of the user on conversations, its body JSON: send {text, id?}, a
+// an action of the user on conversations, its body JSON: send {text, id?, turn?}, a
 // message after the thread, which waits for the turn of its conversation
 // while one goes; command {input, id?}, a line the host runs as
 // its config tool does, its output after the thread once it ran; both open a
-// conversation without id; edit {id, entry, text}, a version beside a message,
+// conversation without id; edit {id, entry, text, turn?}, a version beside a message,
 // or other words for one that waits; retry {id, entry}; browse
-// {id, entry}; stop {id}; answer {id, verdict}, once, always or refuse to
+// {id, entry}; stop {id, turn}; answer {id, verdict}, once, always or refuse to
 // the call its turn asks about, {id, response}, the response of the user to
 // the form it asks them to fill, or {id, output, ok}, what a page that runs a
 // call answers, the first answer settling it; pin {id, pinned}; drop {id,
-// entry}, a command or a message that waits leaving; erase {ids}; now is the moment what it writes enters, seed what
-// the ids it writes come of
+// entry, turn?}, a command or a message that waits leaving; erase {ids}.
+// A named turn must still run. With a turn, edit and drop address only its
+// queue. Now is the moment what it writes enters, seed what its ids come of
 action_done actions_run(const std::string & name, const std::string & body, double now, uint64_t seed);
 
 // the conversations a batch erased go, the turn of each stopped first; one

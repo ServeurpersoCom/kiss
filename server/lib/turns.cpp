@@ -81,6 +81,11 @@ void turns_stop(const std::string & id, double now) {
     }
 }
 
+bool turns_matches(const std::string & id, const std::string & first) {
+    const auto it = g_turns.find(id);
+    return it != g_turns.end() && it->second->state != TURN_DONE && it->second->first == first;
+}
+
 bool turns_busy(const std::string & id) {
     return g_turns.count(id) > 0;
 }

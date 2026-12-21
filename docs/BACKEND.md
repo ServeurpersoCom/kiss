@@ -477,7 +477,7 @@ so. Every stream is an attached page: while one lasts, the agent calls the confi
 `client_config`.
 
 ```
-{"set":[],"value":{"protocol":1,"now":1792220666396,"conversations":[...]}}
+{"set":[],"value":{"protocol":2,"now":1792220666396,"conversations":[...]}}
 ```
 
 Every next event changes what the page holds at its path, conversations by id, then the keys and
@@ -507,7 +507,9 @@ written after it.
 ```
 
 The pulse is the line a page shows under the answer, its moments on the clock of the server:
-`{"round","phase","name","status","attempt","attempts","since","first","last","tokens"}`, the phase
+`{"id","entry","round","phase","name","status","attempt","attempts","since","first","last","tokens"}`.
+The first entry of the turn gives it its `id`, the same through every reply. The `entry` names the
+reply growing now, empty while a command runs alone. The phase is
 one of `preparing`, `waiting`, `retrying`, `thinking`, `writing`, `calling`, `running` and
 `compacting`, since when it began, the endpoint or the tool it names, or the server a round waits
 for before it streams as the configuration names it, `mcp sandbox`, `endpoints prod`, the status,
@@ -532,17 +534,23 @@ outcome through its stream. An action answers no state.
 
 | Action | Body | What it does |
 |---|---|---|
-| `send` | `{text, id?}` | a message after the thread, a turn answering it; one sent while a turn runs waits for that turn |
+| `send` | `{text, id?, turn?}` | a message after the thread, a turn answering it; one sent while a turn runs waits for that turn |
 | `command` | `{input, id?}` | a line this server runs as its config tool does, its forms asked as the turn of the conversation, its output after the thread |
 | `complete` | `{line, id?}` | answered `{words}`: the words that complete a line being typed, in the conversation named when it is typed in one, as Tab and `?` of the console |
-| `edit` | `{id, entry, text}` | a version beside a message of the user, a turn answering it; other words for a message that waits for the turn |
+| `edit` | `{id, entry, text, turn?}` | a version beside a message of the user, a turn answering it; other words for a message that waits for the turn |
 | `retry` | `{id, entry}` | a new answer to a message, or beside an answer |
 | `browse` | `{id, entry}` | the thread goes to the last entry written under that one |
-| `stop` | `{id}` | the turn stops |
+| `stop` | `{id, turn}` | the named turn stops |
 | `answer` | `{id, question, verdict}`, `{id, question, response}` or `{id, question, output, ok}` | the question of that number settled, the first answer winning |
 | `pin` | `{id, pinned}` | the conversation pinned or not |
-| `drop` | `{id, entry}` | a command entry leaves, its conversation going when it was the last one; a message that waits for the turn leaves it |
+| `drop` | `{id, entry, turn?}` | a command entry leaves, its conversation going when it was the last one; a message that waits for the turn leaves it |
 | `erase` | `{ids}` | the conversations go, files and all |
+
+`turn` names the turn shown by the pulse in conversation `id`. A page sends it with Stop and
+with a message sent during that turn. A send without a turn follows the conversation as it stands
+on arrival. For `edit` and `drop`, an action with a turn addresses its queue alone. An action
+without a turn addresses the history.
+The host checks the target and applies the action in one step.
 
 `send` and `command` without `id` open a conversation. The verdict is `once`, `always` or `refuse`;
 the response is `{"action":"accept","content":{...}}` or `{"action":"cancel"}`.
@@ -554,7 +562,7 @@ the response is `{"action":"accept","content":{...}}` or `{"action":"cancel"}`.
 | 200 `{words}` | `complete` |
 | 400 | a body that does not hold: not JSON, a field missing or of the wrong kind, an entry of the wrong role |
 | 404 | a conversation or an entry the server does not hold |
-| 409 | a turn runs, for every action on its conversation but `send`, `stop`, `answer`, `pin` and `erase`, and `edit` and `drop` of a message that waits; or `answer` while no such question stands |
+| 409 | a turn runs, for every action on its conversation but `send`, `stop`, `answer`, `pin` and `erase`, and `edit` and `drop` of a message that waits; or the named turn, waiting message or question no longer stands |
 | 500 | a turn that does not start |
 
 Every refusal tells why in its body, one line of text. The log names each action and its
@@ -720,9 +728,10 @@ nothing or `tools max-rounds` is reached. The modules it reads are those of the 
 `chat`, `models` and `tools`, with the same keys.
 
 A message sent while a turn runs waits for it, and steers it: once the calls of a round ran, or the
-reply ends, the reply closes there with what it spent, the first message that waits enters after it,
-and the same turn answers it in a new reply, so the conversation holds a message, an answer, a
-message, an answer, as if each had been sent once the answer before it was over. One message enters
+reply ends, the reply closes there with what it spent. The first message that waits follows that
+reply even if another tab selected a sibling. The same turn answers it in a new reply. The
+conversation holds a message, an answer, a message, an answer, as if each had been sent once the
+answer before it was over. One message enters
 at a time, in the order they came. Nothing is cut short for it: a stream and a call go to their end,
 and a question to the user stands until it is answered; Stop is what stops them. A turn that ends on
 what went wrong, a stop among it, drops the messages that waited: none enters. While it waits, a
@@ -749,8 +758,9 @@ from the golden `server/tests/compaction.jsonl`.
 agent runs its batch in one and the batch hands the request back, as `copy` hands back a write: a
 line the user sends is followed by a turn that writes the summary alone, in an entry holding
 `compaction` that a retry writes again after whatever it follows, and a batch of the model folds the
-history before its next request. A summary the output limit cuts fails its turn, every protocol
-telling the cut: `finish_reason` length, `stop_reason` max_tokens or `response.incomplete`. The
+history before its next request. When a message waits, the summary belongs to the reply that
+called `compact`, with the message entering after the summary. A summary the output limit cuts
+fails its turn, every protocol telling the cut: `finish_reason` length, `stop_reason` max_tokens or `response.incomplete`. The
 console and every MCP client run without a conversation, so `compact` refuses there. The summary of
 a line sends the bytes the golden `server/tests/compact.jsonl` holds.
 

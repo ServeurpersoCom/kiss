@@ -1,4 +1,4 @@
-import type { Assistant, Conversation, Outcome, Run, Turn } from './types.js';
+import type { Conversation, Outcome, Run, Turn } from './types.js';
 import { ATTACHED_STORAGE_KEY, JSON_TYPE, NEWLINE, storeName } from './config.js';
 import type { Verdict } from '../engine/engine.js';
 import { app, last, pose, withdraw, type Asking } from './app.svelte.js';
@@ -45,7 +45,7 @@ type Action =
 const EVENTS = 'conversations/events';
 const ACTIONS = 'conversations/';
 // the protocol of the events this page reads
-const SYNC_PROTOCOL = 1;
+const SYNC_PROTOCOL = 2;
 // the time before a stream that ended opens again
 export const SYNC_RETRY_MS = 2000;
 // the silence after which a stream counts as cut: the server writes at least
@@ -216,8 +216,9 @@ function settle(id: string): void {
 	// no clock outlives its turn, one the server ended or sent no more
 	if (!c?.turn) turns.delete(id);
 	if (location.hash.slice(1) === id) app.current = c ?? null;
-	const leaf = c?.entries.find((e) => e.id === c.leaf);
-	if (c?.turn && leaf?.role === 'assistant') app.replies[id] = leaf as Assistant;
+	const entry = c?.turn?.entry;
+	const reply = entry && c?.entries.find((e) => e.id === entry);
+	if (reply && reply.role === 'assistant') app.replies[id] = reply;
 	else delete app.replies[id];
 }
 

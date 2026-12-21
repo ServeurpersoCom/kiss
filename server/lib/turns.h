@@ -68,6 +68,9 @@ void turns_left(double now);
 // keeps what settled before
 void turns_stop(const std::string & id, double now);
 
+// whether the turn a page saw still runs in this conversation
+bool turns_matches(const std::string & id, const std::string & first);
+
 // whether a turn runs in a conversation, or is done and not let go yet
 bool turns_busy(const std::string & id);
 

@@ -109,6 +109,7 @@ const WITH_E = `set endpoints url e ${E}\nset endpoints key e sk-e\nset chat mod
 
 beforeEach(() => {
 	localStorage.clear();
+	sessionStorage.clear();
 	browser.kept.clear();
 	browser.full = null;
 	browser.stuck = false;
@@ -672,14 +673,25 @@ describe('a detached page', () => {
 		expect(browser.kept.size).toBe(0);
 	});
 
+	it('keeps drafts for this tab across a reload, apart from the shared configuration', async () => {
+		const { keep, draftOf } = await import('../src/lib/drafts.js');
+		keep('one', 'mine');
+		expect(localStorage.getItem(storeName('drafts'))).toBeNull();
+		vi.resetModules();
+		const reloaded = await import('../src/lib/drafts.js');
+		expect(reloaded.draftOf('one')).toBe('mine');
+		sessionStorage.clear();
+		expect(draftOf('one')).toBe('');
+	});
+
 	it('lets a conversation go from the browser though the browser refuses to write the drafts', async () => {
 		const k = await page();
 		const id = await k.say('one');
 		await k.over(id);
 		await vi.waitFor(() => expect(browser.kept.has(id)).toBe(true));
-		const real = localStorage;
+		const real = sessionStorage;
 		const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-		vi.stubGlobal('localStorage', {
+		vi.stubGlobal('sessionStorage', {
 			getItem: (key: string) => real.getItem(key),
 			setItem: (key: string, value: string) => {
 				if (key === storeName('drafts')) throw new Error('quota');
@@ -688,7 +700,8 @@ describe('a detached page', () => {
 		});
 		await k.remove([id]);
 		await vi.waitFor(() => expect(browser.kept.has(id)).toBe(false));
-		vi.stubGlobal('localStorage', real);
+		vi.stubGlobal('sessionStorage', real);
+		expect(errors).toHaveBeenCalledWith(expect.stringContaining('quota'));
 		errors.mockRestore();
 	});
 

@@ -65,7 +65,7 @@ std::string turn_explain(const std::exception & e) {
 
 // the pulse of a turn as every page following its conversation shows it
 static void beat(const turn & t) {
-    library_turn(t.id, pulse_json(t.p));
+    library_turn(t.id, pulse_json(t.p, t.first, t.entry));
 }
 
 // the turn awaits the next thing, under a number of its own
@@ -189,15 +189,15 @@ static void queue(const turn & t) {
 
 static void begin(turn & t, double now);
 
-// the turn ends, unless a message waits: the first one enters after the
-// thread, and the turn answers it in a new reply
-static void rest(turn & t, double now) {
+// the first waiting message follows the entry the turn just wrote,
+// even when another writer selected a different branch
+static void rest(turn & t, double now, const std::string & parent) {
     if (!t.waiting.empty()) {
         const turn_waiting next = t.waiting.front();
         t.waiting.erase(t.waiting.begin());
         t.compact         = false;
         const bool enters = reply(t, now, [&](conversation & c) {
-                                return c.entries[conversation_say(c, c.leaf, next.text, next.id, now)].id;
+                                return c.entries[conversation_say(c, parent, next.text, next.id, now)].id;
                             }).empty();
         if (!enters) {
             t.waiting.clear();
@@ -238,19 +238,18 @@ static void lined(turn & t, double now, const std::string & output, bool ok, boo
     e.input  = engine_redact(t.line);
     e.output = output;
     e.ok     = ok;
-    std::string line;
     logged(t.id, library_change(t.id, [&](conversation & c) {
-               line = c.entries[conversation_append(c, c.leaf, e, conversation_next(t.seed), now)].id;
+               conversation_append(c, c.leaf, std::move(e), t.first, now);
                return std::string();
            }));
     log_info("Agent", "%s ran %s", conversation_shown(t.id).c_str(), ok ? "a line" : "a line that failed");
     t.lining  = false;
     t.compact = compact && !t.stopped;
-    if (t.compact && reply(t, now, [&](conversation &) { return line; }).empty()) {
+    if (t.compact && reply(t, now, [&](conversation &) { return t.first; }).empty()) {
         begin(t, now);
         return;
     }
-    rest(t, now);
+    rest(t, now, t.first);
 }
 
 // the reply ends: after a stop no call runs, and the reply keeps what settled
@@ -299,7 +298,7 @@ static void finish(turn & t, double now, const std::optional<std::string> & erro
            }));
     log_info("Agent", "%s %s in %.0f ms", conversation_shown(t.id).c_str(), error ? error->c_str() : "answered",
              now - t.p.start);
-    rest(t, now);
+    rest(t, now, t.entry);
 }
 
 // what the turn makes of what its host hands back: anything it throws ends
@@ -377,13 +376,16 @@ static void next_round(turn & t, double now, bool more) {
 // the round streamed into the reply, the history compacted as it stands; a
 // turn that compacts wrote the summary alone
 static void stream(turn & t, double now) {
-    const endpoint & e = t.set.e;
-    t.asked            = false;
+    // a summary requested by a tool belongs to this reply, before
+    // the next message enters
+    const bool close = t.compact || (t.asked && !t.waiting.empty());
+    t.asked          = false;
     t.context.reset();
-    if (t.compact) {
+    if (close) {
         finish(t, now, std::nullopt);
         return;
     }
+    const endpoint & e = t.set.e;
     t.request.messages = compaction_compacted(history(t));
     log_info("Agent", "%s round %zu: %s/%s", conversation_shown(t.id).c_str(), t.round + 1, e.server.name.c_str(),
              t.set.model.c_str());
@@ -1010,7 +1012,7 @@ static void call(turn & t, double now) {
 static void next_call(turn & t, double now) {
     if (t.call == t.count) {
         t.round++;
-        next_round(t, now, t.count > 0 && t.waiting.empty());
+        next_round(t, now, t.count > 0 && (t.waiting.empty() || t.asked));
         return;
     }
     pulse_mark(t.p, PHASE_RUNNING, reply_of(t).rounds[t.at].calls[t.call].name, now);
@@ -1268,6 +1270,7 @@ std::string turn_answer(turn &                                             t,
     t.compact             = compact;
     const std::string why = reply(t, now, user);
     if (why.empty()) {
+        t.first = t.entry;
         begin(t, now);
     }
     return why;
@@ -1276,6 +1279,7 @@ std::string turn_answer(turn &                                             t,
 void turn_command(turn & t, const std::string & id, const std::string & input, double now, uint64_t seed) {
     t.id     = id;
     t.seed   = seed;
+    t.first  = conversation_next(t.seed);
     t.line   = input;
     t.lining = true;
     t.p      = pulse_start(now);

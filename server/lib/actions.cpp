@@ -88,6 +88,7 @@ struct acting {
     std::string  id;
     bool         named = false;
     std::string  entry;
+    std::string  target;
     std::string  created;
 };
 
@@ -271,8 +272,8 @@ static refusal edit(acting & a) {
     if (!text_field(a.body, "text", text) || trim(text).empty()) {
         return { MALFORMED, "the body holds no text" };
     }
-    if (turns_reword(a.id, a.entry, text)) {
-        return {};
+    if (!a.target.empty()) {
+        return turns_reword(a.id, a.entry, text) ? refusal{} : refusal{ CONFLICT, "the message no longer waits" };
     }
     conversation_entry e;
     const refusal      r = held(a, e);
@@ -326,8 +327,8 @@ static refusal browse(acting & a) {
 // a message that waits for the turn leaves it; a command leaves its
 // conversation, which leaves with its last entry
 static refusal drop(acting & a) {
-    if (turns_unwait(a.id, a.entry)) {
-        return {};
+    if (!a.target.empty()) {
+        return turns_unwait(a.id, a.entry) ? refusal{} : refusal{ CONFLICT, "the message no longer waits" };
     }
     conversation_entry e;
     refusal            r = held(a, e);
@@ -390,6 +391,16 @@ static refusal act(const action_t & action, acting & a) {
     }
     if (action.entry && !text_field(a.body, "entry", a.entry)) {
         return { MALFORMED, "the body names no entry" };
+    }
+    // The host serializes this check with the action. An edit of a
+    // waiting message can only reach the queue of the turn it named.
+    if (action.run == stop || yyjson_obj_get(a.body, "turn")) {
+        if (!a.named || !text_field(a.body, "turn", a.target) || a.target.empty()) {
+            return { MALFORMED, "the action needs a conversation and a turn" };
+        }
+        if (!turns_matches(a.id, a.target)) {
+            return { CONFLICT, "the turn no longer runs" };
+        }
     }
     return action.run(a);
 }

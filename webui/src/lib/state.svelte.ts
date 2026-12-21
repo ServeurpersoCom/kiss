@@ -201,26 +201,27 @@ export async function toggle(): Promise<boolean> {
 	return page(attached() ? DETACH : ATTACH);
 }
 
-// a line typed in the open conversation, or opening one; whether it went
-// through: one that did not stays the draft of where it was typed, unless
-// another was typed there meanwhile, so nothing typed is lost to a server
-// that refuses it or does not answer
+// A steering message belongs to the turn alone, even when its HTTP
+// answer is lost. A failed ordinary line stays in its own empty draft
+// while the conversation still exists.
 export async function send(text: string): Promise<boolean> {
 	const id = app.current?.id;
-	const sent = await sending(id, text);
+	const turn = app.current?.turn?.id;
+	const sent = await sending(id, text, turn);
 	const draft = id ?? NEW_DRAFT;
-	if (!sent && !draftOf(draft)) keep(draft, text);
+	if (!sent && !turn && (!id || app.conversations.some((c) => c.id === id)) && !draftOf(draft))
+		keep(draft, text);
 	return sent;
 }
 
 // a message goes to the agent of the server the page follows, a command runs
 // on it, except one an attached page runs itself
-async function sending(id: string | undefined, text: string): Promise<boolean> {
+async function sending(id: string | undefined, text: string, turn?: string): Promise<boolean> {
 	const cli = text.startsWith(SLASH);
 	const input = text.slice(SLASH.length);
 	if (cli && attached() && own(input)) return page(input);
 	try {
-		const body = cli ? { input } : { text };
+		const body = cli ? { input } : { text, turn };
 		const sent = await act(cli ? 'command' : 'send', id ? { id, ...body } : body);
 		if (!id && sent.id) open(sent.id);
 		return true;
@@ -259,10 +260,14 @@ export async function unlock(): Promise<void> {
 export async function edit(id: string, text: string): Promise<void> {
 	const c = app.current;
 	if (!c) return;
-	const waits = c.waiting?.find((w) => w.id === id);
-	const entry = c.entries.find((e) => e.id === id);
-	if (waits ? waits.text === text : entry?.role !== 'user' || entry.text === text || answering())
+	const waiting = c.waiting?.find((w) => w.id === id);
+	if (waiting) {
+		if (!c.turn || waiting.text === text) return;
+		await act('edit', { id: c.id, entry: id, text, turn: c.turn.id }).catch(failed);
 		return;
+	}
+	const entry = c.entries.find((e) => e.id === id);
+	if (entry?.role !== 'user' || entry.text === text || answering()) return;
 	await act('edit', { id: c.id, entry: id, text }).catch(failed);
 }
 
@@ -278,7 +283,11 @@ export async function retry(id: string): Promise<void> {
 // its history stays as it was; a conversation left with no entry goes with
 // it; a message that waits for the turn leaves it the same way
 export async function dismiss(id: string): Promise<void> {
-	if (app.current) await act('drop', { id: app.current.id, entry: id }).catch(failed);
+	const c = app.current;
+	if (!c) return;
+	const waiting = c.waiting?.some((w) => w.id === id);
+	if (waiting && !c.turn) return;
+	await act('drop', { id: c.id, entry: id, turn: waiting ? c.turn?.id : undefined }).catch(failed);
 }
 
 // another version shows, as it was last written in
@@ -316,7 +325,8 @@ function reach(from: string, spent?: (ms: number) => void, why?: string) {
 
 // the turn of a conversation stops
 export function stop(id: string): void {
-	void act('stop', { id }).catch(failed);
+	const turn = app.conversations.find((c) => c.id === id)?.turn;
+	if (turn) void act('stop', { id, turn: turn.id }).catch(failed);
 }
 
 // every question a conversation asks the page answered no

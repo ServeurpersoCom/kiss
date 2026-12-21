@@ -147,7 +147,7 @@ int main() {
         turn t;
         open(t, START);
         const std::string began = told();
-        law(began.find("\"protocol\":1,\"now\":1000,") != std::string::npos &&
+        law(began.find("\"protocol\":2,\"now\":1000,") != std::string::npos &&
                 began.find("\"phase\":\"preparing\"") != std::string::npos &&
                 began.find("\"since\":1000,") != std::string::npos,
             "the pulse of a turn tells its moments as its host gave them, on the clock a page is told");
@@ -502,6 +502,8 @@ int main() {
         const std::string whole = "{\"set\":[\"" + id + "\"],\"value\":";
         const std::string last  = told();
         law(t.state == TURN_STREAMING && held().entries.size() == 6 && held().entries[4].id == two &&
+                t.first == first &&
+                last.find("\"id\":\"" + first + "\",\"entry\":\"" + t.entry + "\"") != std::string::npos &&
                 held().entries[3].rounds[0].text == "done" && sends("right") && last.find(whole) == 0 &&
                 last.find(",\"waiting\"]") == std::string::npos,
             "a reply that ends lets the next message in, the turn answering it, the conversation told whole with "
@@ -515,6 +517,47 @@ int main() {
                 stopped.find(",\"waiting\"]") == std::string::npos && !turn_waits(t, three, "late"),
             "a turn that ends on what went wrong drops the messages that waited, none entering, and a turn "
             "done takes none");
+    }
+
+    // Another writer selects a sibling while this turn answers.
+    {
+        turn t;
+        open(t, START);
+        const std::string first = t.entry;
+        turn_waits(t, random_uuid(), "on this branch");
+        library_change(id, [&](conversation & c) {
+            conversation_entry other;
+            other.role = ROLE_ASSISTANT;
+            other.rounds.emplace_back();
+            other.rounds.back().text = "another branch";
+            conversation_append(c, c.entries.front().id, other, random_uuid(), START);
+            return std::string();
+        });
+        stream(t, START + TICK, TEXT + DONE);
+        law(t.before.size() == 3 && t.before.back().parent == first &&
+                t.reply.sent.body.find("another branch") == std::string::npos &&
+                t.reply.sent.body.find("on this branch") != std::string::npos,
+            "a waiting message follows the reply this turn wrote, whichever branch another tab selects");
+        turn_stopped(t, START + 2 * TICK);
+    }
+    {
+        turn t;
+        open(t, START);
+        const std::string first = t.entry;
+        turn_waits(t, random_uuid(), "after the summary");
+        stream(t, START + TICK, CALL + DONE);
+        turn_kept(t, t.awaited, START + TICK);
+        tool_outcome out(true, "");
+        out.compact = true;
+        turn_ran(t, t.awaited, START + 2 * TICK, out);
+        const bool folding = t.summary && t.entry == first && t.waiting.size() == 1 &&
+                             t.reply.sent.body.find("after the summary") == std::string::npos;
+        stream(t, START + 3 * TICK, TEXT + DONE);
+        law(folding && t.state == TURN_STREAMING && !t.summary && t.entry != first &&
+                t.reply.sent.body.find("done") != std::string::npos &&
+                t.reply.sent.body.find("after the summary") != std::string::npos,
+            "a compact requested by a tool folds the reply before a waiting message enters");
+        turn_stopped(t, START + 4 * TICK);
     }
 
     // an MCP server of the 2025 era, old, whose url no client reaches, so

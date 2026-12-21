@@ -78,13 +78,15 @@ std::optional<conversation_stats> pulse_stats(pulse & p, double now) {
     return conversation_stats{ p.total, std::round(p.generation), std::round(now - p.start), std::nullopt };
 }
 
-std::string pulse_json(const pulse & p) {
+std::string pulse_json(const pulse & p, const std::string & id, const std::string & entry) {
     const auto at = [](double t) {
         return (int64_t) std::llround(t);
     };
     const json_mut   doc = json_new();
     yyjson_mut_val * o   = yyjson_mut_obj(doc.get());
     yyjson_mut_doc_set_root(doc.get(), o);
+    json_put(doc.get(), o, "id", id);
+    json_put(doc.get(), o, "entry", entry);
     yyjson_mut_obj_add_int(doc.get(), o, "round", p.round);
     yyjson_mut_obj_add_strcpy(doc.get(), o, "phase", p.phase.c_str());
     json_put(doc.get(), o, "name", p.name);

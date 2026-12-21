@@ -31,6 +31,7 @@
 #include "lib/conversation.h"
 #include "lib/doors.h"
 #include "lib/job.h"
+#include "lib/json.h"
 #include "lib/library.h"
 #include "lib/output.h"
 #include "lib/quit.h"
@@ -100,7 +101,11 @@ static std::string agent_ran(const std::string & id, uint64_t question, const st
 }
 
 static void agent_stop(const std::string & id) {
-    acted("stop", "{\"id\":" + json_quote(id) + "}");
+    library_follower page;
+    library_follow(page, 0, {}, clock_now());
+    const json_doc    pulse = json_read(page.held.at(id).turn);
+    const std::string first = json_text(yyjson_obj_get(yyjson_doc_get_root(pulse.get()), "id"));
+    acted("stop", "{\"id\":" + json_quote(id) + ",\"turn\":" + json_quote(first) + "}");
 }
 
 // whether a turn runs in a conversation, as a page that follows the

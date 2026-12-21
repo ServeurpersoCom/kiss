@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { engine } from '../src/lib/shared.js';
 import { ATTACHED_STORAGE_KEY, NEWLINE, storeName } from '../src/lib/config.js';
 import { app } from '../src/lib/app.svelte.js';
-import { restore } from '../src/lib/state.svelte.js';
+import { restore, send, edit, dismiss, stop } from '../src/lib/state.svelte.js';
 import * as local from '../src/lib/local.js';
 import { run } from '../src/engine/host.js';
 import {
@@ -97,6 +97,7 @@ const NOW = 1_760_000_000_000;
 
 afterEach(async () => {
 	localStorage.clear();
+	sessionStorage.clear();
 	await config(false);
 	follow();
 	vi.unstubAllGlobals();
@@ -106,6 +107,8 @@ describe('the conversations of a KiSS server', () => {
 	it('follow the stream: every one, each change whole, what a turn grows, a call running, the turn, one gone', async () => {
 		const s = server();
 		const turn = {
+			id: 'turn-a',
+			entry: 'a-a',
 			round: 2,
 			phase: 'writing',
 			name: '',
@@ -125,7 +128,7 @@ describe('the conversations of a KiSS server', () => {
 		s.push({
 			set: [],
 			value: {
-				protocol: 1,
+				protocol: 2,
 				now: NOW,
 				conversations: [conversation('a', 'A', 1), conversation('b', 'B', 2)]
 			}
@@ -173,7 +176,7 @@ describe('the conversations of a KiSS server', () => {
 		app.conversations = [];
 		await config(true);
 		follow();
-		s.push({ set: [], value: { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] } });
+		s.push({ set: [], value: { protocol: 2, now: 0, conversations: [conversation('a', 'A', 1)] } });
 		s.push({ set: ['a', 'unwritten'], value: 'disk full' });
 		await vi.waitFor(() => expect(app.conversations[0]?.unwritten).toBe('disk full'));
 		s.push({ set: ['a', 'unwritten'], value: null });
@@ -186,7 +189,7 @@ describe('the conversations of a KiSS server', () => {
 		app.asks = [];
 		await config(true);
 		follow();
-		s.push({ set: [], value: { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] } });
+		s.push({ set: [], value: { protocol: 2, now: 0, conversations: [conversation('a', 'A', 1)] } });
 		const request = { kind: 'call', tool: 'web_search_exa', args: '{"q":"x"}', question: 1 };
 		s.push({ set: ['a', 'asking'], value: request });
 		await vi.waitFor(() => expect(app.asks.map((q) => q.from)).toEqual(['a']));
@@ -209,6 +212,58 @@ describe('the conversations of a KiSS server', () => {
 		await vi.waitFor(() => expect(app.asks).toEqual([]));
 	});
 
+	it('targets the turn whose queue the page sees and never restores a lost steering acknowledgement', async () => {
+		const { draftOf } = await import('../src/lib/drafts.js');
+		const s = server();
+		await config(true);
+		follow();
+		const c = conversation('a', 'A', 1);
+		location.hash = 'a';
+		s.push({ set: [], value: { protocol: 2, now: NOW, conversations: [c] } });
+		const turn = {
+			id: 'first',
+			entry: 'a-a',
+			round: 1,
+			phase: 'writing',
+			name: '',
+			status: 0,
+			attempt: 0,
+			attempts: 0,
+			since: NOW,
+			first: null,
+			last: null,
+			tokens: 0
+		};
+		s.push({ set: ['a', 'turn'], value: turn });
+		s.push({ set: ['a', 'waiting'], value: [{ id: 'w', text: 'one' }] });
+		await vi.waitFor(() => expect(app.current?.turn?.id).toBe('first'));
+		await send('two');
+		await edit('w', 'changed');
+		await dismiss('w');
+		stop('a');
+		expect(s.sent.filter((x) => x.init?.body).map((x) => JSON.parse(String(x.init?.body)))).toEqual(
+			[
+				{ id: 'a', turn: 'first', text: 'two' },
+				{ id: 'a', turn: 'first', entry: 'w', text: 'changed' },
+				{ id: 'a', turn: 'first', entry: 'w' },
+				{ id: 'a', turn: 'first' }
+			]
+		);
+		const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+		vi.stubGlobal('fetch', async () => {
+			throw new TypeError('offline');
+		});
+		expect(await send('uncertain')).toBe(false);
+		expect(draftOf('a')).toBe('');
+		s.push({ set: ['a'], value: c });
+		const sent = send('gone');
+		s.push({ set: ['a'], value: null });
+		expect(await sent).toBe(false);
+		expect(draftOf('a')).toBe('');
+		errors.mockRestore();
+		history.replaceState(null, '', location.pathname);
+	});
+
 	it('keep the drafts of the conversations of the page while a conversation of the server goes', async () => {
 		const { draftOf, keep } = await import('../src/lib/drafts.js');
 		const s = server();
@@ -217,7 +272,7 @@ describe('the conversations of a KiSS server', () => {
 		keep('a', 'to the server');
 		await config(true);
 		follow();
-		s.push({ set: [], value: { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] } });
+		s.push({ set: [], value: { protocol: 2, now: 0, conversations: [conversation('a', 'A', 1)] } });
 		await vi.waitFor(() => expect(app.conversations).toHaveLength(1));
 		s.push({ set: ['a'], value: null });
 		await vi.waitFor(() => expect(app.conversations).toHaveLength(0));
@@ -231,7 +286,7 @@ describe('the conversations of a KiSS server', () => {
 		app.asks = [];
 		await config(true);
 		follow();
-		const whole = { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] };
+		const whole = { protocol: 2, now: 0, conversations: [conversation('a', 'A', 1)] };
 		s.push({ set: [], value: whole });
 		const request = { kind: 'call', tool: 'bash', args: '{}', question: 1 };
 		s.push({ set: ['a', 'asking'], value: request });
@@ -266,8 +321,10 @@ describe('the conversations of a KiSS server', () => {
 		app.conversations = [];
 		await config(true);
 		follow();
-		s.push({ set: [], value: { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] } });
+		s.push({ set: [], value: { protocol: 2, now: 0, conversations: [conversation('a', 'A', 1)] } });
 		const turn = {
+			id: 'turn-a',
+			entry: 'a-a',
 			round: 1,
 			phase: 'writing',
 			name: '',
@@ -292,7 +349,7 @@ describe('the conversations of a KiSS server', () => {
 		app.conversations = [];
 		await config(true);
 		follow();
-		const whole = { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] };
+		const whole = { protocol: 2, now: 0, conversations: [conversation('a', 'A', 1)] };
 		s.push({ set: [], value: whole });
 		await vi.waitFor(() => expect(app.conversations).toHaveLength(1));
 		keep('a', 'half typed');
@@ -310,7 +367,7 @@ describe('the conversations of a KiSS server', () => {
 		app.asks = [];
 		await config(true);
 		follow();
-		s.push({ set: [], value: { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] } });
+		s.push({ set: [], value: { protocol: 2, now: 0, conversations: [conversation('a', 'A', 1)] } });
 		const request = { kind: 'call', tool: 'web_search_exa', args: '{"q":"x"}', question: 1 };
 		s.push({ set: ['a', 'asking'], value: request });
 		await vi.waitFor(() => expect(app.asks.map((q) => q.from)).toEqual(['a']));
@@ -336,7 +393,7 @@ describe('the conversations of a KiSS server', () => {
 		app.asks = [];
 		await config(true);
 		follow();
-		s.push({ set: [], value: { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] } });
+		s.push({ set: [], value: { protocol: 2, now: 0, conversations: [conversation('a', 'A', 1)] } });
 		const call = (question: number) => ({ kind: 'call', tool: 'bash', args: '{}', question });
 		s.push({ set: ['a', 'asking'], value: call(1) });
 		await vi.waitFor(() => expect(app.asks.length).toBe(1));
@@ -359,7 +416,7 @@ describe('the conversations of a KiSS server', () => {
 		app.asks = [];
 		await config(true);
 		follow();
-		s.push({ set: [], value: { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] } });
+		s.push({ set: [], value: { protocol: 2, now: 0, conversations: [conversation('a', 'A', 1)] } });
 		const form = (fields: Record<string, string>, question: number) => ({
 			kind: 'form',
 			question,
@@ -424,7 +481,7 @@ describe('the conversations of a KiSS server', () => {
 		// what changes in the browser meanwhile stays out of the page
 		local.act('pin', { id: 'm', pinned: true });
 		expect(app.conversations).toEqual([]);
-		s.push({ set: [], value: { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] } });
+		s.push({ set: [], value: { protocol: 2, now: 0, conversations: [conversation('a', 'A', 1)] } });
 		await vi.waitFor(() => expect(app.conversations.length).toBe(1));
 		expect(await act('send', { text: 'hi' })).toEqual({ id: 'n' });
 		const post = s.sent.find((r) => r.url === 'http://kiss/conversations/send')!;
@@ -477,7 +534,7 @@ describe('the conversations of a KiSS server', () => {
 		app.conversations = [];
 		await config(true);
 		follow();
-		s.push({ set: [], value: { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] } });
+		s.push({ set: [], value: { protocol: 2, now: 0, conversations: [conversation('a', 'A', 1)] } });
 		s.push({ set: ['a', 'asking'], value: { kind: 'run', lines: 'show version', question: 2 } });
 		await vi.waitFor(() =>
 			expect(s.sent.some((r) => r.url.endsWith('/conversations/answer'))).toBe(true)
@@ -500,7 +557,7 @@ describe('the conversations of a KiSS server', () => {
 		app.conversations = [];
 		await config(true);
 		follow();
-		s.push({ set: [], value: { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] } });
+		s.push({ set: [], value: { protocol: 2, now: 0, conversations: [conversation('a', 'A', 1)] } });
 		const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const taking = globalThis.fetch;
 		vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('down')));
@@ -527,7 +584,7 @@ describe('the conversations of a KiSS server', () => {
 		app.conversations = [];
 		await config(true);
 		follow();
-		const whole = { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] };
+		const whole = { protocol: 2, now: 0, conversations: [conversation('a', 'A', 1)] };
 		s.push({ set: [], value: whole });
 		const asking = { kind: 'run', lines: 'show version', question: 2 };
 		s.push({ set: ['a', 'asking'], value: asking });
@@ -563,7 +620,7 @@ describe('the conversations of a KiSS server', () => {
 		app.asks = [];
 		await config(true);
 		follow();
-		s.push({ set: [], value: { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] } });
+		s.push({ set: [], value: { protocol: 2, now: 0, conversations: [conversation('a', 'A', 1)] } });
 		const lines = 'set mcp url z http://z/mcp';
 		s.push({ set: ['a', 'asking'], value: { kind: 'run', lines, question: 3 } });
 		await vi.waitFor(() => expect(app.asks.map((q) => [q.kind, q.from])).toEqual([['grant', 'a']]));
@@ -634,7 +691,7 @@ describe('the conversations of a KiSS server', () => {
 		follow();
 		const first = {
 			set: [],
-			value: { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] }
+			value: { protocol: 2, now: 0, conversations: [conversation('a', 'A', 1)] }
 		};
 		s.say(
 			JSON.stringify(first) +
@@ -702,7 +759,7 @@ describe('the conversations of a KiSS server', () => {
 			})
 		);
 		await vi.advanceTimersByTimeAsync(SYNC_RETRY_MS + 100);
-		s.push({ set: [], value: { protocol: 1, now: NOW, conversations: [] } });
+		s.push({ set: [], value: { protocol: 2, now: NOW, conversations: [] } });
 		expect(app.link).toEqual({ attached: true, problem: '' });
 		await config(false);
 		follow();
@@ -718,9 +775,12 @@ describe('the conversations of a KiSS server', () => {
 		app.conversations = [];
 		await config(true);
 		follow();
-		s.push({ set: [], value: { protocol: 2, now: 0, conversations: [conversation('a', 'A', 1)] } });
+		s.push({
+			set: [],
+			value: { protocol: 99, now: 0, conversations: [conversation('a', 'A', 1)] }
+		});
 		await vi.waitFor(() =>
-			expect(errors).toHaveBeenCalledWith(expect.stringContaining('protocol 2'))
+			expect(errors).toHaveBeenCalledWith(expect.stringContaining('protocol 99'))
 		);
 		await vi.advanceTimersByTimeAsync(SYNC_SILENCE_MS + SYNC_RETRY_MS + 100);
 		expect(app.conversations).toEqual([]);
@@ -735,7 +795,7 @@ describe('the conversations of a KiSS server', () => {
 		app.conversations = [];
 		await config(true);
 		follow();
-		s.push({ set: [], value: { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] } });
+		s.push({ set: [], value: { protocol: 2, now: 0, conversations: [conversation('a', 'A', 1)] } });
 		await vi.waitFor(() => expect(app.conversations.length).toBe(1));
 		await vi.advanceTimersByTimeAsync(SYNC_SILENCE_MS - 500);
 		s.push({ set: ['a', 'pinned'], value: true });

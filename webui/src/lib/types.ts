@@ -69,6 +69,9 @@ export type Entry = Message & Link;
 // clock of the server, first and last null before the first chunk of the
 // round
 export interface Turn {
+	// the first entry of the turn, and the reply it writes now
+	id: string;
+	entry: string;
 	round: number;
 	phase: Phase;
 	name: string;

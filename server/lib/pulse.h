@@ -79,8 +79,9 @@ void pulse_held(pulse & p, double ms);
 std::optional<conversation_stats> pulse_stats(pulse & p, double now);
 
 // the pulse as a page shows it, its moments as they were given, so that it
-// holds as written until it changes: {"round","phase","name",
+// holds as written until it changes: {"id" of the turn, "entry" of the
+// reply it writes now (empty for a command), "round","phase","name",
 // "status","attempt","attempts","since" the phase began,"first" and "last"
 // chunk of the round, null before them,"tokens" of the round, null while its
 // endpoint counts them itself}
-std::string pulse_json(const pulse & p);
+std::string pulse_json(const pulse & p, const std::string & id, const std::string & entry);

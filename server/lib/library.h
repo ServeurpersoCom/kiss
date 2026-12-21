@@ -153,7 +153,7 @@ struct library_follower {
 };
 
 // the version of the protocol of the events, which the first one names
-constexpr int LIBRARY_PROTOCOL = 1;
+constexpr int LIBRARY_PROTOCOL = 2;
 
 // what a follower is to apply, as events, one JSON object per line: every
 // conversation at its first call, with the protocol and now, the moment on

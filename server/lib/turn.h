@@ -127,9 +127,11 @@ struct turn_waiting {
 };
 
 struct turn {
-    // the conversation, the reply the turn writes, none while a line runs
-    // alone, and the path up to the entry it answers
+    // the conversation, the first entry the turn writes (its stable id),
+    // the reply it writes now, none while a line runs alone, and the path
+    // up to the entry it answers
     std::string                     id;
+    std::string                     first;
     std::string                     entry;
     std::vector<conversation_entry> before;
     // the seed the ids of the entries it writes come of

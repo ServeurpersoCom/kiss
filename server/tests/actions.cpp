@@ -156,9 +156,11 @@ int main() {
 
     {
         const action_done lined = run("command", "{\"input\":\"show version\"}");
+        const std::string target =
+            "{\"id\":" + quoted(lined.created) + ",\"turn\":" + quoted(turns_all().front()->first);
         uint64_t          next  = seed;
         const std::string entry = conversation_next(next);
-        const action_done waits = run("send", "{\"text\":\"then this\",\"id\":" + quoted(lined.created) + "}");
+        const action_done waits = run("send", target + ",\"text\":\"then this\"}");
         const bool        alone = held(lined.created)->entries.empty();
         // another writer of the same files stores the conversation meanwhile
         library_follower  page;
@@ -170,7 +172,7 @@ int main() {
             library_follow(page, 0, {}, NOW).find("\"waiting\"],\"value\":[{\"id\":\"" + entry) != std::string::npos;
         // the user gives it other words, and sends one more that they take
         // back
-        const std::string of       = "{\"id\":" + quoted(lined.created) + ",\"entry\":";
+        const std::string of       = target + ",\"entry\":";
         const int         reworded = run("edit", of + quoted(entry) + ",\"text\":\"then that\"}").status;
         const int         blank    = run("edit", of + quoted(entry) + ",\"text\":\" \"}").status;
         uint64_t          more     = seed;
@@ -186,10 +188,22 @@ int main() {
             "a message sent while a turn goes waits for it under the id its seed gives, on through what another "
             "writer stored, and enters once the turn lets it in, a conversation with no title taking its own of "
             "it");
-        law(reworded == 0 && blank == ACTION_MALFORMED && back == 0 && twice == ACTION_UNKNOWN &&
-                after->entries[1].text == "then that",
+        law(reworded == 0 && blank == ACTION_MALFORMED && back == 0 && twice == ACTION_CONFLICT &&
+                after->entries[1].text == "then that" && after->entries[1].parent == after->entries[0].id,
             "a message that waits takes other words by edit and leaves by drop: it enters as it said last, one "
             "taken back never does, and neither reaches one that waits no more");
+        const auto stale = [&] {
+            return run("edit", of + quoted(entry) + ",\"text\":\"too late\"}").status == ACTION_CONFLICT &&
+                   run("send", target + ",\"text\":\"late\"}").status == ACTION_CONFLICT &&
+                   run("stop", target + "}").status == ACTION_CONFLICT;
+        };
+        law(stale() && !turns_busy(lined.created) && held(lined.created)->entries.size() == 3,
+            "a stale steering message or edit starts no turn after the one it named");
+        run("command", "{\"id\":" + quoted(lined.created) + ",\"input\":\"show version\"}");
+        const auto current = turns_all().front();
+        law(stale() && current->state == TURN_RUNNING && current->waiting.empty(),
+            "a late stop, edit and send leave the next turn alone");
+        settled(lined.created);
     }
 
     {
@@ -270,8 +284,9 @@ int main() {
         law(!held(lined), "a conversation erased elsewhere goes");
     }
 
-    law(run("stop", "{\"id\":" + quoted(id) + "}").status == 0 && run("stop", "{}").status == ACTION_MALFORMED,
-        "stop applies whether a turn runs or not, and names its conversation");
+    law(run("stop", "{\"id\":" + quoted(id) + "}").status == ACTION_MALFORMED &&
+            run("stop", "{}").status == ACTION_MALFORMED,
+        "stop names both the conversation and the turn");
     law(run("erase", "{\"ids\":[" + quoted(id) + ",\"none\"]}").status == ACTION_UNKNOWN && held(id) &&
             run("erase", "{\"ids\":[" + quoted(id) + "]}").status == 0 && !held(id),
         "erase takes every conversation it names or none");

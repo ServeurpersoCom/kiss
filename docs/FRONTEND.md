@@ -362,7 +362,8 @@ Each one is held by a test in `tests/`, and each guarantee checked by mutation.
 - A message sent while a turn runs waits for it, dim under the thread, and enters once the calls of
   the round ran, or the reply ends, one at a time, the turn answering it in a new reply. While it
   waits, its pencil edits it in place and its cross takes it back. A turn that ends on what went
-  wrong drops it. A line of the CLI waits in the field until the turn ends.
+  wrong drops it. Stop, a steering message and a change of the queue name the turn the page saw.
+  A late edit cannot start a reply. A line of the CLI waits in the field until the turn ends.
 - A value resolves from what the session sets, over `client.conf`, over the factory configuration,
   over the reset value of its key; `no` takes back what the session sets, then what a layer below
   holds, as a `no` line of its own that a save keeps and the start reads back, a `no` that nothing
@@ -869,7 +870,8 @@ dates nothing.
 
 The browser keeps the conversations in IndexedDB, each as the file of a server holds one, as they
 settled, a conversation it does not store reading so under its thread, and in `localStorage` the
-startup-config and the saves, the width of the sidebar, the drafts and whether the page is attached.
+startup-config and the saves, the width of the sidebar and whether the page is attached.
+Each tab keeps its own drafts in `sessionStorage` across reloads, for the life of that tab.
 Every store is named after the directory the page is served from, `kiss:/chat/:configs`, the library
 `kiss:/chat/:library`, since one origin holds every page of a site: two pages of KiSS on one site
 keep their configurations, their keys and their conversations apart. The page reads no store named
@@ -881,15 +883,17 @@ transaction: a tab that missed what another stored neither brings back a convers
 drops what was added. It takes the conversation as the other left it and keeps what it holds that
 the other could not know: the messages and replies that entered in it since the record both tabs
 knew, each while the entry it follows still stands, and every reply a turn wrote in this tab, as it
-grew here. A turn goes on through it, a pin or a title elsewhere taking nothing from it; only a turn whose reply is gone from what was stored, or whose conversation was
-erased, stops. The tab then stores the conversation again, only when it holds more than the other
-stored, so two tabs that each run a turn in one conversation settle on one record holding both,
-whenever their answers come. It does so before the turn runs its next call: a conversation another
-tab overtook is not written from then until it is stored, and no call runs in a conversation that is
-not written. One whose changes here were not kept, a pin under a pin, or that another tab stored
+grew here. A turn goes on through it, a pin or a title elsewhere taking nothing from it. Its next
+message follows the reply it wrote even when another tab selected a different branch. Only a turn
+whose reply is gone from what was stored, or whose conversation was erased, stops. The tab then
+stores the conversation again, only when it holds more than the other stored. Two tabs that each
+run a turn in one conversation settle on one record holding both, whenever their answers come.
+A tab stores its changes before the turn runs its next call. A conversation another tab overtook
+stays unwritten until it is stored, and no call runs in an unwritten conversation. One whose changes here were not kept, a pin under a pin, or that another tab stored
 three times over, says so under its thread until this tab stores it again. A draft is what the field
-of a conversation holds, kept as it is typed; a line that does not go through, its server refusing
-it or not answering, comes back to its field as that draft, so nothing typed is lost.
+of a conversation holds, kept as it is typed. A failed line sent outside a turn comes back while
+its conversation still exists and the draft is empty. A steering message never writes the draft,
+even if the page misses the answer to its send.
 
 ## Rendering
 

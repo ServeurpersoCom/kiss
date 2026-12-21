@@ -337,7 +337,7 @@ int main() {
     library_follower  f;
     const words_t     secrets = { "sk-secret-0001" };
     const std::string first   = library_follow(f, 0, secrets, NOW);
-    law(first.find("{\"set\":[],\"value\":{\"protocol\":1,\"now\":1000,\"conversations\":") == 0 &&
+    law(first.find("{\"set\":[],\"value\":{\"protocol\":2,\"now\":1000,\"conversations\":") == 0 &&
             first.find(",\"conversations\":[{\"id\":\"one\"") != std::string::npos,
         "a follower first gets every conversation, with the protocol and the moment of the server");
     law(library_follow(f, 10, secrets, NOW).empty(), "a follower gets nothing while nothing changes");

@@ -84,17 +84,18 @@
 
 	// while a turn runs in the open conversation, a message goes and waits for
 	// it, and a line of the CLI waits in the field, a conversation running one
-	// at a time; a line that does not go through comes back to the field as
-	// the draft it stays, unless the user typed another or went elsewhere
+	// at a time; only a line outside a turn can return to
+	// the field when its send fails
 	function submit() {
 		const line = text.trim();
 		if (!line || (app.current?.turn && line.startsWith(SLASH))) return;
 		const from = key;
+		const steering = !!app.current?.turn;
 		text = '';
 		keep(key, text);
 		requestAnimationFrame(resize);
 		void send(line).then((sent) => {
-			if (sent || key !== from || text) return;
+			if (sent || steering || key !== from || text) return;
 			text = draftOf(key);
 			requestAnimationFrame(resize);
 		});
