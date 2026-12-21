@@ -10,7 +10,8 @@ import { storeName } from '../src/lib/config.js';
 const browser = vi.hoisted(() => ({
 	kept: new Map<string, object>(),
 	full: null as string | null,
-	stuck: false
+	stuck: false,
+	refused: 0
 }));
 
 vi.mock('../src/lib/db.js', () => ({
@@ -21,8 +22,10 @@ vi.mock('../src/lib/db.js', () => ({
 	keepConversations: async (owed: { id: string; text: string | null }[]) => {
 		if (owed.some((f) => browser.full !== null && f.text?.includes(browser.full)))
 			throw new Error('the quota is spent');
-		if (browser.stuck && owed.some((f) => f.text === null))
+		if (browser.stuck && owed.some((f) => f.text === null)) {
+			browser.refused++;
 			throw new Error('the browser lets nothing go');
+		}
 		for (const f of owed) {
 			if (f.text === null) browser.kept.delete(f.id);
 			else browser.kept.set(f.id, JSON.parse(f.text).conversations[0]);
@@ -89,6 +92,7 @@ beforeEach(() => {
 	browser.kept.clear();
 	browser.full = null;
 	browser.stuck = false;
+	browser.refused = 0;
 	vi.unstubAllGlobals();
 	history.pushState(null, '', location.pathname);
 });
@@ -511,6 +515,36 @@ describe('a detached page', () => {
 		await k.remove([one]);
 		local.erase([one, two]);
 		expect(k.app.conversations).toEqual([]);
+	});
+
+	it('asks the browser once, then once at each pace, to let go what a batch erased', async () => {
+		const k = await page();
+		const local = await import('../src/lib/local.js');
+		network(endpoint([{ content: 'hello' }, { content: 'hello' }, { content: 'hello' }]));
+		await k.run(WITH_E, 'user');
+		const ids: string[] = [];
+		for (const text of ['one', 'two', 'three']) {
+			ids.push(await k.say(text));
+			await k.over(ids[ids.length - 1]);
+		}
+		await vi.waitFor(() => expect(browser.kept.size).toBe(3));
+		const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+		vi.useFakeTimers({ toFake: ['setTimeout'] });
+		browser.stuck = true;
+		local.erase(ids.slice(0, 2));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(browser.refused).toBe(1);
+		// another erase refused meanwhile waits for the same try
+		await k.remove([ids[2]]);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(browser.refused).toBe(2);
+		await vi.advanceTimersByTimeAsync(local.KEEP_RETRY_MS);
+		expect(browser.refused).toBe(3);
+		browser.stuck = false;
+		await vi.advanceTimersByTimeAsync(local.KEEP_RETRY_MS);
+		vi.useRealTimers();
+		errors.mockRestore();
+		expect(browser.kept.size).toBe(0);
 	});
 
 	it('lets a conversation go from the page, the browser and the URL, its draft with it', async () => {

@@ -88,6 +88,8 @@ function told(): void {
 // before the conversation came back at the next start
 export const KEEP_RETRY_MS = 2000;
 let writing: Promise<void> = Promise.resolve();
+// the next try of an erase refused, one at a time however many are refused
+let again: ReturnType<typeof setTimeout> | undefined;
 
 function keep(): Promise<void> {
 	writing = writing.then(async () => {
@@ -100,7 +102,10 @@ function keep(): Promise<void> {
 		for (const f of owed) host.written(f.id, why);
 		if (why && owed.some((f) => f.text === null)) {
 			console.error(`the browser erased no conversation: ${why}`);
-			setTimeout(() => void keep(), KEEP_RETRY_MS);
+			again ??= setTimeout(() => {
+				again = undefined;
+				void keep();
+			}, KEEP_RETRY_MS);
 		}
 		told();
 	});
@@ -206,23 +211,25 @@ export function tend(): void {
 // running, those it stops stopping; the conversation a line opened or went
 // in, throwing what keeps the action from being applied
 export function act(name: string, body: object): { id?: string } {
-	const done = host.act(name, body, now(), seed());
-	if (done.changed.length) page.changed(done.changed);
+	const done = applied(name, body);
 	tend();
 	if (done.status) throw new Error(done.why);
 	return done.created ? { id: done.created } : {};
 }
 
+// an action applied by the core, the page told what it changed
+function applied(name: string, body: object): ReturnType<typeof host.act> {
+	const done = host.act(name, body, now(), seed());
+	if (done.changed.length) page.changed(done.changed);
+	return done;
+}
+
 // the conversations a batch erased go, each alone: one another hand erased
-// since is gone as the batch said, and holds none of the others back
+// since is gone as the batch said, and holds none of the others back; the
+// turns are tended once they all went, the browser asked once
 export function erase(ids: readonly string[]): void {
-	for (const id of ids) {
-		try {
-			act('erase', { ids: [id] });
-		} catch (e) {
-			console.debug((e as Error).message);
-		}
-	}
+	for (const id of ids) applied('erase', { ids: [id] });
+	tend();
 }
 
 // whether a turn runs on the page, in a conversation other than the one given
