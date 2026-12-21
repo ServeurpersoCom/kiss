@@ -25,12 +25,3 @@ export function keep(id: string, text: string): void {
 	else delete drafts[id];
 	write(drafts);
 }
-
-// the drafts of the conversations named stay, with the one of the conversation
-// not created yet
-export function prune(ids: readonly string[]): void {
-	const drafts = read();
-	for (const id of Object.keys(drafts))
-		if (id !== NEW_DRAFT && !ids.includes(id)) delete drafts[id];
-	write(drafts);
-}

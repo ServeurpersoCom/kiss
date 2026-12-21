@@ -2,7 +2,7 @@ import type { Assistant, Conversation, Outcome, Run, Turn } from './types.js';
 import { ATTACHED_STORAGE_KEY, JSON_TYPE, NEWLINE, storeName } from './config.js';
 import type { Verdict } from '../engine/engine.js';
 import { app, last, pose, withdraw, type Asking } from './app.svelte.js';
-import { prune } from './drafts.js';
+import { keep } from './drafts.js';
 import { fill } from './form.js';
 import { pulse, type Pulse } from './pulse.js';
 import { secrets } from '../engine/keychain.js';
@@ -111,10 +111,11 @@ type Event =
 	| { set: (string | number)[]; value: unknown }
 	| { add: (string | number)[]; text?: string; value?: unknown };
 
-// the conversations still here keep their drafts, and the URL names none that
-// left
-function left(): void {
-	prune(app.conversations.map((c) => c.id));
+// the conversation that left takes its draft with it, no other: the drafts
+// of the conversations of the page, which a server does not show, stay; and
+// the URL names none that left
+function left(id: string): void {
+	keep(id, '');
 	const named = location.hash.slice(1);
 	if (named && !app.conversations.some((c) => c.id === named))
 		history.pushState(null, '', location.pathname + location.search);
@@ -278,7 +279,7 @@ function apply(e: Event): void {
 			if (at >= 0) app.conversations.splice(at, 1);
 			turns.delete(id);
 			settle(id);
-			return left();
+			return left(id);
 		}
 		if (at >= 0) app.conversations[at] = e.value as Conversation;
 		else app.conversations.push(e.value as Conversation);

@@ -208,6 +208,22 @@ describe('the conversations of a KiSS server', () => {
 		await vi.waitFor(() => expect(app.asks).toEqual([]));
 	});
 
+	it('keep the drafts of the conversations of the page while a conversation of the server goes', async () => {
+		const { draftOf, keep } = await import('../src/lib/drafts.js');
+		const s = server();
+		app.conversations = [];
+		keep('of-the-page', 'half typed');
+		keep('a', 'to the server');
+		await config(true);
+		follow();
+		s.push({ set: [], value: { protocol: 1, now: 0, conversations: [conversation('a', 'A', 1)] } });
+		await vi.waitFor(() => expect(app.conversations).toHaveLength(1));
+		s.push({ set: ['a'], value: null });
+		await vi.waitFor(() => expect(app.conversations).toHaveLength(0));
+		expect(draftOf('a')).toBe('');
+		expect(draftOf('of-the-page')).toBe('half typed');
+	});
+
 	it('ask again a question whose answer did not reach the server, which still asks it', async () => {
 		const s = server();
 		app.conversations = [];
