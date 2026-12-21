@@ -615,7 +615,9 @@ int main() {
     }
 
     {
-        // a directory no file is written in: a file stands where it was
+        // a directory no file is written in: a file stands where it was, once
+        // the files the laws before owe are written, so this one alone fails
+        store_keep({});
         fs::remove_all(root);
         write(root, "x");
         log_level_set(LOG_ERROR);
