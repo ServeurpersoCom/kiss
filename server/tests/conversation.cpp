@@ -11,7 +11,6 @@
 #include "laws.h"
 #include "lib/file.h"
 #include "lib/library.h"
-#include "lib/log.h"
 #include "lib/store.h"
 #include "yyjson.h"
 
@@ -476,7 +475,6 @@ int main() {
         fs::remove(root / "stuck.json");
         fs::create_directories(root / "stuck.json" / "held");
         library_remove({ "stuck" });
-        log_level_set(LOG_ERROR);
         store_keep(secrets);
         const bool kept = fs::exists(root / "stuck.json");
         fs::remove_all(root / "stuck.json" / "held");
@@ -484,7 +482,6 @@ int main() {
         const bool again = library_owing(0);
         store_keep(secrets);
         const bool rested = !library_owing(0);
-        log_level_set(LOG_INFO);
         law(kept && again && rested && !fs::exists(root / "stuck.json") && library_owed(secrets).empty(),
             "a file the store could not erase is owed, and tried again, until it erases it");
         library_follow(f, 10, secrets, NOW);
@@ -494,7 +491,6 @@ int main() {
         // random changes of every kind, read by followers at three paces;
         // at each check every follower holds what a new one gets, the log
         // printing errors alone meanwhile
-        log_level_set(LOG_ERROR);
         std::mt19937       rng(20261017);
         const words_t      none;
         const char * const words[] = { "a", "bc ", "\"q\"", "\xc3\xa9t\xc3\xa9", "\\n", "{}" };
@@ -632,7 +628,6 @@ int main() {
                 checks++;
             }
         }
-        log_level_set(LOG_INFO);
         law(held && checks == 300,
             "every follower, read at any pace through random changes of every kind, holds what a new one gets");
     }
@@ -643,14 +638,12 @@ int main() {
         store_keep({});
         fs::remove_all(root);
         write(root, "x");
-        log_level_set(LOG_ERROR);
         conversation c;
         c.id = "lost";
         library_create(c);
         store_keep({});
         const std::string why = library_unwritten("lost");
-        log_level_set(LOG_INFO);
-        const words_t all = listed();
+        const words_t     all = listed();
         law(!why.empty() && std::find(all.begin(), all.end(), "lost") != all.end() && library_owed({}).empty(),
             "a conversation whose file is not written stands in the library, which holds why");
     }
