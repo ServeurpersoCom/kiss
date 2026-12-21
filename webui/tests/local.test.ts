@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Assistant, Conversation } from '../src/lib/types.js';
 import { ALWAYS, ONCE } from '../src/engine/engine.js';
 import { calling, listed, mcp, streamed } from './servers.js';
+import { storeName } from '../src/lib/config.js';
 
 // what the browser keeps of the conversations, by id, the text of a
 // conversation it takes no write of, none when it takes them all, and whether
@@ -352,6 +353,56 @@ describe('a detached page', () => {
 		const secret = async (_: string, note?: string) => (notes.push(note), 'k');
 		await k.run('set mcp url r r/mcp\nset mcp key r', 'user', { secret });
 		expect(notes).toEqual([`It is sent to ${location.origin}/r/mcp`]);
+	});
+
+	it('keeps no key of a server that answers anything but its tools once it has it', async () => {
+		const k = await page();
+		network({
+			'http://l/mcp': (req) =>
+				req.headers.get('authorization')
+					? new Response('down', { status: 500 })
+					: new Response('no key', { status: 401 })
+		});
+		await k.run('set mcp url l http://l/mcp', 'user');
+		const unlocking = k.unlock();
+		await vi.waitFor(() => expect(k.app.asks).toHaveLength(1));
+		const [ask] = k.app.asks;
+		if (ask.kind !== 'secret') throw new Error('no key asked');
+		ask.settle('typed');
+		await unlocking;
+		expect((await k.run('show startup-config', 'user')).text).not.toContain('mcp');
+	});
+
+	it('keeps the url and the key of a server in one write, both or neither', async () => {
+		const k = await page();
+		const locked = mcp({ key: 'right' });
+		network({ 'http://l/mcp': (req) => locked.answer(req) });
+		await k.run('set mcp url l http://l/mcp', 'user');
+		// the browser takes one write of the configurations, then no other
+		const real = localStorage;
+		let writes = 0;
+		vi.stubGlobal('localStorage', {
+			getItem: (key: string) => real.getItem(key),
+			setItem: (key: string, value: string) => {
+				if (key === storeName('configs') && ++writes > 1) throw new Error('quota');
+				real.setItem(key, value);
+			}
+		});
+		const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const unlocking = k.unlock();
+		await vi.waitFor(() => expect(k.app.asks).toHaveLength(1));
+		const [ask] = k.app.asks;
+		if (ask.kind !== 'secret') throw new Error('no key asked');
+		ask.settle('right');
+		await unlocking;
+		vi.stubGlobal('localStorage', real);
+		errors.mockRestore();
+		// what the browser holds for the next start: the server whole, in the
+		// one write it took
+		const kept = localStorage.getItem(storeName('configs')) ?? '';
+		expect(writes).toBe(1);
+		expect(kept).toContain('mcp url l');
+		expect(kept).toContain('mcp key l');
 	});
 
 	it('keeps no key its server did not take', async () => {

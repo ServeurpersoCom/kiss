@@ -66,9 +66,16 @@ export function served(
 	);
 }
 
-// the servers that take no request without the right key, by name
-export async function locked(config: ConfigReader): Promise<string[]> {
-	return (await served(config)).filter((s) => s.status === UNAUTHORIZED).map((s) => s.server);
+// how the servers stand to their keys, by name: those that take no request
+// without the right one, and those that serve their tools, which alone took
+// the key they were sent; one that fails otherwise, down or refusing for
+// another reason, is neither
+export async function doors(config: ConfigReader): Promise<{ locked: string[]; open: string[] }> {
+	const all = await served(config);
+	return {
+		locked: all.filter((s) => s.status === UNAUTHORIZED).map((s) => s.server),
+		open: all.filter((s) => !s.error).map((s) => s.server)
+	};
 }
 
 // the tools a model of the page sees, as the servers of a configuration last

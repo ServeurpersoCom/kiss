@@ -14,7 +14,7 @@ import { NEW_DRAFT, draftOf, keep } from './drafts.js';
 import { mirror, run, settings } from '../engine/host.js';
 import { engine } from './shared.js';
 import * as local from './local.js';
-import { locked, offered } from './servers.js';
+import { doors, offered } from './servers.js';
 import { display } from '../rendering/display.svelte.js';
 import type { Pulse } from './pulse.js';
 import {
@@ -183,7 +183,7 @@ async function page(input: string, why?: string): Promise<boolean> {
 // does it; while its server does not come for a key it refuses, the page asks
 // that key again instead, so a question the user left is one click away
 export async function toggle(): Promise<boolean> {
-	if (app.link?.problem && (await locked(settings)).length) {
+	if (app.link?.problem && (await doors(settings)).locked.length) {
 		await unlock();
 		return true;
 	}
@@ -222,18 +222,20 @@ async function sending(id: string | undefined, text: string): Promise<boolean> {
 // every MCP server that takes no request without the right key asks the user
 // for it, as the line set mcp key <name> does, telling why it asks, again
 // while the key is wrong, until the user gives none; the line runs on the
-// page, in no conversation. The browser keeps a server that took its key, its
-// url and that key written alone to the startup-config, whatever else the
-// running configuration leaves unsaved, so a key is typed once
+// page, in no conversation. The browser keeps a server that serves its tools
+// with the key typed, the item written whole and alone to the startup-config,
+// its url and its key in one write, whatever else the running configuration
+// leaves unsaved, so a key is typed once; a server that fails otherwise took
+// no key, and none is kept for it
 export async function unlock(): Promise<void> {
 	const given = new Set<string>();
 	const typed = new Set<string>();
 	for (;;) {
-		const closed = await locked(settings);
-		const name = closed.find((n) => !given.has(n));
+		const { locked, open } = await doors(settings);
+		const name = locked.find((n) => !given.has(n));
 		if (name === undefined) {
-			for (const taken of [...typed].filter((n) => !closed.includes(n)))
-				for (const key of ['url', 'key']) await page(`write mcp ${key} ${taken}`);
+			for (const taken of [...typed].filter((n) => open.includes(n)))
+				await page(`write mcp ${taken}`);
 			return;
 		}
 		const why = typed.has(name)
