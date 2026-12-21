@@ -357,20 +357,28 @@ describe('a detached page', () => {
 
 	it('keeps no key of a server that answers anything but its tools once it has it', async () => {
 		const k = await page();
-		network({
-			'http://l/mcp': (req) =>
-				req.headers.get('authorization')
-					? new Response('down', { status: 500 })
-					: new Response('no key', { status: 401 })
-		});
-		await k.run('set mcp url l http://l/mcp', 'user');
-		const unlocking = k.unlock();
-		await vi.waitFor(() => expect(k.app.asks).toHaveLength(1));
-		const [ask] = k.app.asks;
-		if (ask.kind !== 'secret') throw new Error('no key asked');
-		ask.settle('typed');
-		await unlocking;
-		expect((await k.run('show startup-config', 'user')).text).not.toContain('mcp');
+		// down, or answering what is no list of tools
+		const answers = [
+			() => new Response('down', { status: 500 }),
+			() => Response.json({ jsonrpc: '2.0', id: 1, result: {} }),
+			() => Response.json({ jsonrpc: '2.0', id: 1, result: { tools: 'oops' } })
+		];
+		for (const [i, answer] of answers.entries()) {
+			const url = `http://l${i}/mcp`;
+			network({
+				[url]: (req) =>
+					req.headers.get('authorization') ? answer() : new Response('no key', { status: 401 })
+			});
+			await k.run(`set mcp url l${i} ${url}`, 'user');
+			const unlocking = k.unlock();
+			await vi.waitFor(() => expect(k.app.asks).toHaveLength(1));
+			const [ask] = k.app.asks;
+			if (ask.kind !== 'secret') throw new Error('no key asked');
+			ask.settle('typed');
+			await unlocking;
+			expect((await k.run('show startup-config', 'user')).text).not.toContain('mcp');
+			await k.run(`no mcp url l${i}\nno mcp key l${i}`, 'user');
+		}
 	});
 
 	it('keeps the url and the key of a server in one write, both or neither', async () => {

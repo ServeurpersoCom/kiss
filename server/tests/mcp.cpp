@@ -177,6 +177,17 @@ int main() {
         }
         res.set_content(result, "application/json");
     });
+    server.Post("/listless", [](const httplib::Request & req, httplib::Response & res) {
+        const std::shared_ptr<yyjson_doc> doc(yyjson_read(req.body.data(), req.body.size(), 0), yyjson_doc_free);
+        const std::string method = yyjson_get_str(yyjson_obj_get(yyjson_doc_get_root(doc.get()), "method"));
+        res.set_content(method == "server/discover" ?
+                            "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"resultType\":\"complete\","
+                            "\"supportedVersions\":[\"2026-07-28\"]}}" :
+                        req.get_header_value("X-Tools") == "text" ?
+                            "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"tools\":\"oops\"}}" :
+                            "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}",
+                        "application/json");
+    });
     server.Post("/bad",
                 [](const httplib::Request &, httplib::Response & res) { res.set_content("<html>", "text/html"); });
     const int   port = server.bind_to_any_port("127.0.0.1");
@@ -240,6 +251,21 @@ int main() {
     }
     law(threw, "a server that answers what does not read serves nothing");
     law(mcp_kept(bad).empty(), "a server never listed keeps no tools");
+    {
+        remote listless = r;
+        listless.name   = "listless";
+        listless.url    = "http://127.0.0.1:" + std::to_string(port) + "/listless";
+        int refused     = 0;
+        for (const char * tools : { "none", "text" }) {
+            listless.headers = std::string("X-Tools: ") + tools;
+            try {
+                mcp_tools(listless, stop);
+            } catch (const std::exception &) {
+                refused++;
+            }
+        }
+        law(refused == 2 && mcp_kept(listless).empty(), "a server that answers no list of tools serves nothing");
+    }
 
     g_gone      = true;
     bool failed = false;
