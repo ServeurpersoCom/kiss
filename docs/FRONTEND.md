@@ -879,9 +879,8 @@ times it was stored, and a tab stores a conversation only on the count it last r
 transaction: a tab that missed what another stored neither brings back a conversation erased nor
 drops what was added. It takes the conversation as the other left it and keeps what it holds that
 the other could not know: the messages and replies that entered in it since the record both tabs
-knew, each while the entry it follows still stands, and the reply its turn writes, or wrote and has
-not stored yet, as it grew in this tab. A turn goes on through it, a pin or a title elsewhere taking
-nothing from it; only a turn whose reply is gone from what was stored, or whose conversation was
+knew, each while the entry it follows still stands, and every reply a turn wrote in this tab, as it
+grew here. A turn goes on through it, a pin or a title elsewhere taking nothing from it; only a turn whose reply is gone from what was stored, or whose conversation was
 erased, stops. The tab then stores the conversation again, only when it holds more than the other
 stored, so two tabs that each run a turn in one conversation settle on one record holding both,
 whenever their answers come. It does so before the turn runs its next call: a conversation another

@@ -606,6 +606,42 @@ int main() {
             "it goes on no more: " +
                 left);
         library_taken({}, { "both" }, {}, secrets);
+        // a turn here wrote a reply, closed it for a message that waited and
+        // writes the reply to that one, no file stored since it began; the
+        // other writer stored the conversation with a message of its own,
+        // holding the first reply as it began
+        library_create(both);
+        owes();
+        library_grow("both", "r1", [&](conversation_entry & e) { e.rounds = { said("first") }; });
+        library_change("both", [&](conversation & c) {
+            c.entries.push_back(entry("u2", "r1", ROLE_USER));
+            c.entries.push_back(entry("r2", "u2", ROLE_ASSISTANT));
+            c.leaf = "r2";
+            return std::string();
+        });
+        library_grow("both", "r2", [&](conversation_entry & e) { e.rounds = { said("second") }; });
+        conversation beside = both;
+        beside.entries.push_back(entry("u9", "r1", ROLE_USER));
+        beside.leaf = "u9";
+        library_taken(
+            {
+                beside
+        },
+            {}, { { "both", "r2" } }, secrets);
+        // and stores it once more before this writer stored anything
+        beside.entries.push_back(entry("u10", "u9", ROLE_USER));
+        beside.leaf = "u10";
+        library_taken(
+            {
+                beside
+        },
+            {}, { { "both", "r2" } }, secrets);
+        const std::string steered = holds();
+        law(steered == "u1 r1=first u9 u10 u2 r2=second leaf r2" && owes(),
+            "every reply a turn wrote here stays as it was written through whatever another writer stores, the "
+            "one it closed for a message that waited as the one it writes: " +
+                steered);
+        library_taken({}, { "both" }, {}, secrets);
         // every writer knows what a file stored holds: what the other takes
         // away from it stays away
         conversation filed;

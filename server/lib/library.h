@@ -79,9 +79,9 @@ struct library_took {
 // leave, every follower woken and told each whole. What this writer holds
 // that the other could not know stays: the entries that entered here since
 // the file both knew, each while the entry it follows still stands, and the
-// reply this writer answers for as it grew here, the one the turn named
-// writes, none for a line that runs alone, or the last one written here
-// while its file is not stored. A turn named goes on, with its pulse, its
+// replies this writer answers for as they grew here, the one the turn named
+// writes, none for a line that runs alone, and every one a turn grew here,
+// which no other writer holds further. A turn named goes on, with its pulse, its
 // question and the messages that wait for it, while its reply stands in what
 // comes of it. A conversation owes its file again when it holds more than
 // the other writer stored, as a file holds it, the secrets aside

@@ -32,6 +32,9 @@ struct held {
     // it was last read, stored or taken, and those of the file being stored
     words_t      known;
     words_t      storing;
+    // the replies a turn grew here, which no other writer holds further
+    // than this one
+    words_t      grown;
 };
 
 // the ids of the entries of a conversation
@@ -144,6 +147,9 @@ bool library_grow(const std::string &                               id,
                 it->live      = entry;
                 it->structure = it->version;
             }
+            if (std::find(it->grown.begin(), it->grown.end(), entry) == it->grown.end()) {
+                it->grown.push_back(entry);
+            }
             g_changed.notify_all();
             return true;
         }
@@ -253,16 +259,18 @@ library_took library_taken(std::vector<conversation>                  found,
         for (size_t i = 0; i < h.c.entries.size(); i++) {
             theirs[h.c.entries[i].id] = i;
         }
-        // the reply this writer answers for: the one its turn writes, or the
-        // last one a turn wrote here while its file is not stored
-        const auto        turn     = growing.find(h.c.id);
-        const bool        unstored = it->owed || !it->unwritten.empty();
-        const std::string reply    = turn != growing.end() ? turn->second : unstored ? it->live : "";
-        bool              added    = false;
+        // the replies this writer answers for: the one its turn writes, and
+        // those a turn grew here
+        const auto            turn = growing.find(h.c.id);
+        std::set<std::string> replies(it->grown.begin(), it->grown.end());
+        if (turn != growing.end()) {
+            replies.insert(turn->second);
+        }
+        bool added = false;
         for (conversation_entry & mine : it->c.entries) {
             const auto there = theirs.find(mine.id);
             if (there != theirs.end()) {
-                if (mine.id == reply) {
+                if (replies.count(mine.id)) {
                     h.c.entries[there->second] = std::move(mine);
                 }
             } else if (!known.count(mine.id) && (!mine.parent || theirs.count(*mine.parent))) {
@@ -281,7 +289,8 @@ library_took library_taken(std::vector<conversation>                  found,
             }
             h.c.updated = std::max(h.c.updated, it->c.updated);
         }
-        h.live = it->live;
+        h.live  = it->live;
+        h.grown = it->grown;
         if (turn != growing.end() && (turn->second.empty() || theirs.count(turn->second))) {
             h.turn    = it->turn;
             h.asking  = it->asking;
