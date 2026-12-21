@@ -56,8 +56,16 @@ function follow(): void {
 // model, its questions asked in the conversation of its turn and answered no
 // once the run stops
 function serving(id: string, lines: string, signal: AbortSignal) {
-	signal.addEventListener('abort', () => refuse(id), { once: true });
-	return ran(lines, 'llm', { ...reach(id), signal, grant: granting(id) });
+	return stopping(id, signal, ran(lines, 'llm', { ...reach(id), signal, grant: granting(id) }));
+}
+
+// the questions of a conversation answered no once the run that asks them
+// stops; a run over listens no more, as what stops it then stops the turn
+// that moved on, whose next call asks its own questions in that conversation
+function stopping<T>(id: string, signal: AbortSignal, running: Promise<T>): Promise<T> {
+	const stopped = () => refuse(id);
+	signal.addEventListener('abort', stopped, { once: true });
+	return running.finally(() => signal.removeEventListener('abort', stopped));
 }
 
 // the lines the config tool of the page runs for a turn of its own, with the
@@ -71,13 +79,16 @@ function lining(
 	signal: AbortSignal,
 	spent: (ms: number) => void
 ) {
-	signal.addEventListener('abort', () => refuse(id), { once: true });
-	return run(lines, role, {
-		...reach(id, spent),
+	return stopping(
+		id,
 		signal,
-		conversation: { id },
-		grant: granting(id, spent)
-	});
+		run(lines, role, {
+			...reach(id, spent),
+			signal,
+			conversation: { id },
+			grant: granting(id, spent)
+		})
+	);
 }
 
 // once the turns of the page moved: the thread reads the item of each tool by

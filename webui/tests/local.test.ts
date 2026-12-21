@@ -319,6 +319,34 @@ describe('a detached page', () => {
 		expect((await k.run('show version', 'user')).text).toContain('! server near 1 on linux');
 	});
 
+	it('asks each call of a round in its turn, the yes to one answering no other', async () => {
+		const k = await page();
+		const two = {
+			tool_calls: [0, 1].map((index) => ({
+				index,
+				id: `c${index}`,
+				function: {
+					name: 'config',
+					arguments: JSON.stringify({ description: 'the version', lines: 'show version' })
+				}
+			}))
+		};
+		network(endpoint([two], [{ content: 'done' }]));
+		await k.run(`${WITH_E}\nset tools use config ask`, 'user');
+		const id = await k.say('go');
+		await vi.waitFor(() => expect(k.askOf(id)?.kind).toBe('grant'));
+		const first = k.askOf(id)!;
+		if (first.kind === 'grant') first.settle(ONCE);
+		// the second call asks in its turn, and waits for its own answer
+		await vi.waitFor(() => expect(k.askOf(id) && k.askOf(id) !== first).toBeTruthy());
+		await new Promise((r) => setTimeout(r, 50));
+		const second = k.askOf(id)!;
+		expect(second?.kind).toBe('grant');
+		if (second.kind === 'grant') second.settle(ONCE);
+		await k.over(id);
+		expect(k.last(id).rounds[0].calls.map((c) => c.ok)).toEqual([true, true]);
+	});
+
 	it('asks the user the key an MCP server takes no request without, again while the key is wrong', async () => {
 		const k = await page();
 		const locked = mcp({ key: 'right' });
