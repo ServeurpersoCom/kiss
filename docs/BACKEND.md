@@ -403,13 +403,22 @@ A command line splits into arguments on spaces, double quotes grouping. On Windo
 ### The factory configuration
 
 Every key powers on at the reset value the tree above gives it. The factory configuration
-`server/server.conf` holds only what differs from them: the shells, a command line each.
+`server/server.conf` holds only what differs from them: the shells, a command line each, and the
+tools of the server, which its own agent uses without asking.
 
 ```
 set shells command bash bash -s
 set shells command zsh zsh -s
 set shells command powershell powershell -NoProfile -NonInteractive -Command "<boot>"
 set shells command pwsh pwsh -NoProfile -NonInteractive -Command "<boot>"
+set tools use bash always
+set tools use config always
+set tools use create_file always
+set tools use powershell always
+set tools use pwsh always
+set tools use str_replace always
+set tools use view always
+set tools use zsh always
 ```
 
 Every shell runs at the reset value of its other key, `timeout` 290 seconds, until a line sets its
@@ -891,19 +900,19 @@ unless the running-config before the batch or the startup-config already holds i
 the route go with it once the user lets it, and its line names them, `let proxy/b proxy
 https://b.example/mcp, proxies key b with it`, so a key is never typed again for a url that changes.
 A `copy`, a `write` or an `erase` asks its line the same way, `copy running-config to
-startup-config`, and a batch that opens a tool, its `tools use` moved toward `on` by whatever line,
-a `set`, a `no`, a `copy` or an `erase`, asks one for each, `set tools use exa/web_search_exa always`,
-before the model opens a way out; the page confirms them all by one answer, the batch running again
-once the user says yes, and the administrator opens one at once. A line that writes the value of a
-secret is refused, and a client that takes no form, every client of the 2025 era, is told the secret
-goes in the startup-config or on the console. The text every tool answers goes through the keychain
-of the server and reads `<removed>` where the value of a secret of the server stood, so a shell,
-`view` or `show logging` never hands a key on; a value the server never read, a line it refused, is
-no secret it knows. `<removed>` is never a value: a line that sets a secret to it is refused, so a
-line pasted back from `show running-config` keeps the secret it masks. A module reads a secret
-`<removed>`: the keychain alone reads its value beside the engine, as a route sends its key and as
-the key of a client is checked. A line the startup-config refuses is logged by its number, never by
-its text: `startup-config skips line 4: unterminated "`.
+startup-config`, and a batch that opens a tool, its `tools use` moved toward `always` by whatever
+line, a `set`, a `no`, a `copy` or an `erase`, asks one for each, `set tools use exa/web_search_exa
+always`, before the model opens a way out; the page confirms them all by one answer, the batch
+running again once the user says yes, and the administrator opens one at once. A line that writes
+the value of a secret is refused, and a client that takes no form, every client of the 2025 era, is
+told the secret goes in the startup-config or on the console. The text every tool answers goes
+through the keychain of the server and reads `<removed>` where the value of a secret of the server
+stood, so a shell, `view` or `show logging` never hands a key on; a value the server never read, a
+line it refused, is no secret it knows. `<removed>` is never a value: a line that sets a secret to
+it is refused, so a line pasted back from `show running-config` keeps the secret it masks. A module
+reads a secret `<removed>`: the keychain alone reads its value beside the engine, as a route sends
+its key and as the key of a client is checked. A line the startup-config refuses is logged by its
+number, never by its text: `startup-config skips line 4: unterminated "`.
 
 ## The shell contract
 
