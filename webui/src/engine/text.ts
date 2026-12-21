@@ -4,7 +4,6 @@ import { SPACE } from '../lib/config.js';
 // prints and the errors it raises
 
 // what opens a line of a change: what goes, then what comes
-export const GONE_PREFIX = '- ';
 export const COME_PREFIX = '+ ';
 // a word that names what to type where a completion lists it, <name>, and
 // whether a word is one
