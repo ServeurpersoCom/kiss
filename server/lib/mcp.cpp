@@ -325,7 +325,8 @@ static std::string unanswerable(yyjson_val * input) {
 // the page of the tool list the server answered: its tools, then the next
 // page while it names one, else the session opened is kept; an answer that
 // holds no list, a tool that is no object with its name, or a next page a
-// string does not name, is none, as whatever answers there is no MCP server
+// string does not name or that it named before, is none, as whatever answers
+// there is no MCP server
 static void listed(mcp_asked & m, yyjson_val * page) {
     yyjson_val * tools = yyjson_obj_get(page, "tools");
     yyjson_val * next  = yyjson_obj_get(page, "nextCursor");
@@ -351,6 +352,10 @@ static void listed(mcp_asked & m, yyjson_val * page) {
     }
     if (yyjson_is_str(next)) {
         m.cursor = json_write(next);
+        // a page named twice would be asked without end
+        if (!m.pages.insert(m.cursor).second) {
+            throw api_error(m.server.url + " tools/list: names again a page it gave");
+        }
         list(m);
         return;
     }

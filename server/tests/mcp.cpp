@@ -187,6 +187,8 @@ int main() {
                             "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"tools\":\"oops\"}}" :
                         req.get_header_value("X-Tools") == "nameless" ?
                             "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"tools\":[{\"name\":\"a\"},null]}}" :
+                        req.get_header_value("X-Tools") == "circle" ?
+                            "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"tools\":[],\"nextCursor\":\"again\"}}" :
                         req.get_header_value("X-Tools") == "cursor" ?
                             "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"tools\":[],\"nextCursor\":42}}" :
                             "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}",
@@ -260,7 +262,7 @@ int main() {
         listless.name   = "listless";
         listless.url    = "http://127.0.0.1:" + std::to_string(port) + "/listless";
         int refused     = 0;
-        for (const char * tools : { "none", "text", "nameless", "cursor" }) {
+        for (const char * tools : { "none", "text", "nameless", "cursor", "circle" }) {
             listless.headers = std::string("X-Tools: ") + tools;
             try {
                 mcp_tools(listless, stop);
@@ -268,8 +270,8 @@ int main() {
                 refused++;
             }
         }
-        law(refused == 4 && mcp_kept(listless).empty(),
-            "a server that answers no list of tools, each an object with its name, serves nothing");
+        law(refused == 5 && mcp_kept(listless).empty(),
+            "a server that answers no list of tools, each an object with its name, each page once, serves nothing");
     }
 
     g_gone      = true;

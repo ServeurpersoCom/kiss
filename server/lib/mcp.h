@@ -151,6 +151,8 @@ struct mcp_asked {
     mcp_exchange          exchange;
     mcp_session           session;
     std::string           cursor;
+    // the pages of the tool list asked so far, by their cursor
+    std::set<std::string> pages;
     bool                  calls = false;
     std::string           name;
     std::string           args;
