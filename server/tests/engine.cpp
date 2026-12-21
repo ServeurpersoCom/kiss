@@ -114,6 +114,18 @@ int main() {
             "an MCP client keeps a key once the user says yes: " +
                 (asked.asks.empty() ? asked.text : asked.asks[0].question));
         admin("no tools max-rounds");
+        // an item kept whole: every key of it in one write, nothing else
+        admin("set mcp url whole http://127.0.0.1:9/mcp\nset mcp key whole secret\nset tools max-rounds 7");
+        const std::string item = admin("write mcp whole");
+        const std::string held = read(conf);
+        admin("no mcp url whole\nno mcp key whole");
+        const std::string gone = admin("write mcp whole");
+        law(item == "! copied mcp whole to startup-config" &&
+                held.find("set mcp url whole http://127.0.0.1:9/mcp\n") != std::string::npos &&
+                held.find("set mcp key whole secret\n") != std::string::npos &&
+                held.find("max-rounds") == std::string::npos && gone == item && read(conf) == before,
+            "write keeps an item whole, its keys in one write, every other line as it was: " + item + " / " + held);
+        admin("no tools max-rounds");
         const words_t first = engine_suggest("write ");
         const words_t after = engine_suggest("write server ");
         const auto    has   = [](const words_t & all, const char * word) {

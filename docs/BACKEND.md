@@ -22,6 +22,7 @@ commands
   copy <config> <config>
   write [memory]
   write <module> <key> [name]       one key kept alone in the startup-config
+  write <module> <name>             one item kept whole in the startup-config
   write erase                       erase startup-config, as IOS writes it
   erase <config>
   erase conversations|<id>          every one but the pinned ones, or one by its id
@@ -269,7 +270,8 @@ configuration and applies the modules whose keys changed. A failure at any step 
 The commands of the engine are the same on a server and on a page: `set`, `no`, `show <module>`,
 `show running-config [all]`, `show startup-config`, `show saves`, `show diff` between two
 configurations, `show version`, `copy` from one to another, `write memory`, or `write` alone, IOS's
-way to save, `write <module> <key> [name]`, one key kept alone, the startup-config else as it was,
+way to save, `write <module> <key> [name]`, one key kept alone, or `write <module> <name>`, an item whole in one
+write, the startup-config else as it was,
 and `erase running-config`, back to the factory configuration, `erase startup-config`, gone so the
 server starts on the factory configuration, or `erase <name>`, a save gone; `show conversations`,
 and `erase conversations`, every one but the pinned ones, or `erase <id>`, one by its id, a prefix

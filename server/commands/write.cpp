@@ -1,21 +1,75 @@
 // write.cpp: write memory, IOS's way to save, write alone the same: the
 // running-config as the batch leaves it kept as the startup-config once the batch
 // holds, as copy running-config startup-config writes it and asks it; write
-// <module> <key> [name], one key kept alone, the startup-config else as it
-// was; write erase, IOS's erase startup-config, as erase does it
+// <module> <key> [name], one key kept alone, write <module> <name>, an item
+// whole, the startup-config else as it was; write erase, IOS's erase startup-config, as erase does it
 
 #include "engine/near.h"
 #include "engine/registry.h"
 #include "engine/run.h"
 #include "engine/schema.h"
 
+#include <algorithm>
+#include <set>
+
 static const char * const MEMORY = "memory";
 static const char * const ERASE  = "erase";
 
-// one key as the running-config holds it, its value, its no line or nothing,
-// enters the startup-config, which keeps every other line it had: what a
-// batch saves of a configuration it leaves unsaved, a key a server just took
+// what the running-config holds under one stored key, its value, its no line
+// or nothing, as the layer kept is to hold it
+static void take(layer & kept, const layer & draft, const std::string & s) {
+    const auto set = draft.find(s);
+    if (set == draft.end()) {
+        kept.erase(s);
+    } else {
+        kept[s] = set->second;
+    }
+}
+
+// the layer kept once the batch holds, once whoever sends it may write it
+static void keep(context & ctx, const std::string & what, const layer & kept) {
+    if (engine_confirmed(ctx, "write " + what, "write " + what + " to " + STARTUP_CONFIG, false)) {
+        ctx.copies.push_back({ what, STARTUP_CONFIG, kept });
+    }
+}
+
+// one key as the running-config holds it enters the startup-config, which
+// keeps every other line it had: what a batch saves of a configuration it
+// leaves unsaved; write <module> <name> keeps an item of a collection whole,
+// every key of it in one write, a server with the key it just took
 static step_t compile_key(const words_t & args) {
+    if (args.size() == 2) {
+        const std::string module = schema_module(args[0]);
+        if (collection(module) && schema_key_after(module, args[1], false).empty()) {
+            const std::string word = args[1];
+            return [module, word](context & ctx) {
+                // an item the running-config took back is still one the
+                // startup-config holds, which lets it go the same way
+                layer   kept  = startup_layer();
+                words_t names = reader(ctx.draft).names(module);
+                for (const std::string & name : reader(kept).names(module)) {
+                    if (std::find(names.begin(), names.end(), name) == names.end()) {
+                        names.push_back(name);
+                    }
+                }
+                const std::string     item = choose(word, names, module);
+                std::set<std::string> keys;
+                for (const layer * l : { &ctx.draft, &kept }) {
+                    for (const auto & kv : *l) {
+                        const auto [key, name] = unstore(kv.first);
+                        if (name == item && starts_with(key, module + " ")) {
+                            keys.insert(kv.first);
+                        }
+                    }
+                }
+                for (const std::string & s : keys) {
+                    take(kept, ctx.draft, s);
+                }
+                keep(ctx, module + " " + item, kept);
+                return std::string();
+            };
+        }
+    }
     const key_words kw = schema_read(args);
     if (!kw.rest.empty()) {
         fail(beyond({ "write", kw.key }, kw.rest));
@@ -24,15 +78,8 @@ static step_t compile_key(const words_t & args) {
         const std::string item = kw.item.empty() ? "" : choose(kw.item, reader(ctx.draft).names(kw.module), kw.module);
         const std::string s    = stored(kw.key, item);
         layer             kept = startup_layer();
-        const auto        set  = ctx.draft.find(s);
-        if (set == ctx.draft.end()) {
-            kept.erase(s);
-        } else {
-            kept[s] = set->second;
-        }
-        if (engine_confirmed(ctx, "write " + s, "write " + s + " to " + STARTUP_CONFIG, false)) {
-            ctx.copies.push_back({ s, STARTUP_CONFIG, kept });
-        }
+        take(kept, ctx.draft, s);
+        keep(ctx, s, kept);
         return std::string();
     };
 }
