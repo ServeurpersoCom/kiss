@@ -19,6 +19,10 @@
 	const versions = $derived(app.current ? forks(app.current) : new Map<string | null, Entry[]>());
 	// the turn the model writes now in the open conversation, if any
 	const reply = $derived(app.current ? app.replies[app.current.id] : undefined);
+	// the messages that wait for that turn, but one that entered the thread
+	const waiting = $derived(
+		(app.current?.waiting ?? []).filter((w) => !thread.some((e) => e.id === w.id))
+	);
 
 	function onscroll() {
 		follow = box.scrollHeight - box.scrollTop - box.clientHeight < FOLLOW_PX;
@@ -51,6 +55,9 @@
 				<p>Point it at an LLM and just talk. A line starting with {SLASH} runs the CLI.</p>
 			</div>
 		{/if}
+		{#each waiting as message (message.id)}
+			<div class="waiting">{message.text}</div>
+		{/each}
 		{#if app.current?.unwritten}
 			<div class="error">{UNWRITTEN}{app.current.unwritten}</div>
 		{/if}
@@ -86,6 +93,18 @@
 		margin-top: calc(-1 * var(--fade));
 		background: linear-gradient(transparent, var(--bg));
 		pointer-events: none;
+	}
+	/* a message that waits for the turn reads as one the user wrote, dim until
+	   it enters */
+	.waiting {
+		align-self: flex-end;
+		max-width: var(--bubble-width);
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		background: var(--user-bg);
+		padding: 0.6rem 1rem;
+		border-radius: var(--radius);
+		opacity: 0.5;
 	}
 	/* why the conversation is not written, read as what stopped a turn */
 	.error {

@@ -169,6 +169,49 @@ static void serve(turn & t, double now);
 static void exchanged(turn & t, double now, const std::string & unanswered);
 static void form(turn & t, double now, const std::string & server, const std::string & input);
 
+// the messages that wait for the turn, as every page following the
+// conversation shows them, every secret sealed
+static void queue(const turn & t) {
+    if (t.waiting.empty()) {
+        library_waiting(t.id, "");
+        return;
+    }
+    const json_mut   made = json_new();
+    yyjson_mut_val * list = yyjson_mut_arr(made.get());
+    yyjson_mut_doc_set_root(made.get(), list);
+    for (const turn_waiting & w : t.waiting) {
+        yyjson_mut_val * one = yyjson_mut_arr_add_obj(made.get(), list);
+        json_put(made.get(), one, "id", w.id);
+        json_put(made.get(), one, "text", seal_text(w.text, keychain_known()));
+    }
+    library_waiting(t.id, json_write(made));
+}
+
+static void begin(turn & t, double now);
+
+// the turn ends, unless a message waits: the first one enters after the
+// thread, and the turn answers it in a new reply
+static void rest(turn & t, double now) {
+    if (!t.waiting.empty()) {
+        const turn_waiting next = t.waiting.front();
+        t.waiting.erase(t.waiting.begin());
+        t.compact         = false;
+        const bool enters = reply(t, now, [&](conversation & c) {
+                                return c.entries[conversation_say(c, c.leaf, next.text, next.id, now)].id;
+                            }).empty();
+        if (!enters) {
+            t.waiting.clear();
+        }
+        queue(t);
+        if (enters) {
+            begin(t, now);
+            return;
+        }
+    }
+    library_turn(t.id, "");
+    await(t, TURN_DONE);
+}
+
 // the reply starts: its clock, the tokens the last request held as the last
 // turn kept them, and the rounds it makes at most
 static void begin(turn & t, double now) {
@@ -207,16 +250,20 @@ static void lined(turn & t, double now, const std::string & output, bool ok, boo
         begin(t, now);
         return;
     }
-    library_turn(t.id, "");
-    await(t, TURN_DONE);
+    rest(t, now);
 }
 
-// the turn ends: after a stop no call runs, and the reply keeps what settled
+// the reply ends: after a stop no call runs, and the reply keeps what settled
 // before it, with what it spent once it streamed anything and the tokens its
-// last request held; a line that ran alone ends on what went wrong
+// last request held; a line that ran alone ends on what went wrong, and what
+// went wrong drops the messages that waited
 static void finish(turn & t, double now, const std::optional<std::string> & error) {
     if (!t.question.kind.empty()) {
         withdraw(t, now);
+    }
+    if (error && !t.waiting.empty()) {
+        t.waiting.clear();
+        queue(t);
     }
     if (t.lining) {
         lined(t, now, error.value_or(""), false, false);
@@ -252,8 +299,7 @@ static void finish(turn & t, double now, const std::optional<std::string> & erro
            }));
     log_info("Agent", "%s %s in %.0f ms", conversation_shown(t.id).c_str(), error ? error->c_str() : "answered",
              now - t.p.start);
-    library_turn(t.id, "");
-    await(t, TURN_DONE);
+    rest(t, now);
 }
 
 // what the turn makes of what its host hands back: anything it throws ends
@@ -308,7 +354,8 @@ static void configure(turn & t) {
     mcp_forget(named);
 }
 
-// the next round, rounds streamed until a round calls nothing
+// the next round, rounds streamed until a round calls nothing or a message
+// waits
 static void next_round(turn & t, double now, bool more) {
     if (!more) {
         finish(t, now, std::nullopt);
@@ -963,7 +1010,7 @@ static void call(turn & t, double now) {
 static void next_call(turn & t, double now) {
     if (t.call == t.count) {
         t.round++;
-        next_round(t, now, t.count > 0);
+        next_round(t, now, t.count > 0 && t.waiting.empty());
         return;
     }
     pulse_mark(t.p, PHASE_RUNNING, reply_of(t).rounds[t.at].calls[t.call].name, now);
@@ -1154,6 +1201,15 @@ std::string turn_answered(turn & t, const std::string & kind, uint64_t number, c
         }
     });
     return "";
+}
+
+bool turn_waits(turn & t, const std::string & id, const std::string & text) {
+    if (t.state == TURN_DONE) {
+        return false;
+    }
+    t.waiting.push_back({ id, text });
+    queue(t);
+    return true;
 }
 
 void turn_left(turn & t, double now) {

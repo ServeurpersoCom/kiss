@@ -82,12 +82,13 @@
 	// whether the model answers in the open conversation now
 	const busy = $derived(answering());
 
-	// a line waits while a turn runs in the open conversation, which takes one
-	// at a time; one that does not go through comes back to the field as the
-	// draft it stays, unless the user typed another or went elsewhere
+	// while a turn runs in the open conversation, a message goes and waits for
+	// it, and a line of the CLI waits in the field, a conversation running one
+	// at a time; a line that does not go through comes back to the field as
+	// the draft it stays, unless the user typed another or went elsewhere
 	function submit() {
 		const line = text.trim();
-		if (!line || app.current?.turn) return;
+		if (!line || (app.current?.turn && line.startsWith(SLASH))) return;
 		const from = key;
 		text = '';
 		keep(key, text);

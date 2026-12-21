@@ -150,6 +150,14 @@ size_t conversation_append(conversation &                     c,
                            const std::string &                id,
                            double                             now);
 
+// a message of the user entering the conversation the same way, which takes
+// its title from it while it has none; returns its index
+size_t conversation_say(conversation &                     c,
+                        const std::optional<std::string> & parent,
+                        const std::string &                text,
+                        const std::string &                id,
+                        double                             now);
+
 // the entries from the first one to the leaf: the thread, and the history the
 // model reads
 std::vector<conversation_entry> conversation_path(const conversation & c);

@@ -707,7 +707,9 @@ int main() {
     library_follow(page, 0, {}, clock_now());
     law(message("page"), "a turn calling the pages starts");
     const size_t count = entries().size();
-    law(!message("again") && entries().size() == count, "a message sent while a turn runs enters nothing");
+    law(!acted("command", "{\"id\":" + json_quote(c.id) + ",\"input\":\"show version\"}").empty() &&
+            entries().size() == count,
+        "a line sent while a turn runs is refused, entering nothing");
     when([&] { return agent_grant(c.id, 0, "once") == "question 0 is not the one asked"; });
     law(agent_grant(c.id, 0, "once") == "question 0 is not the one asked",
         "an answer that names another question settles nothing");

@@ -106,13 +106,7 @@ static refusal say(acting &                                          a,
                    const std::optional<std::optional<std::string>> & parent = std::nullopt) {
     const std::string entry = conversation_next(a.seed);
     return answer(a, [&](conversation & c) {
-        if (c.title.empty()) {
-            c.title = conversation_cut(text, TITLE_LENGTH);
-        }
-        conversation_entry e;
-        e.role = ROLE_USER;
-        e.text = text;
-        return c.entries[conversation_append(c, parent ? *parent : c.leaf, e, entry, a.now)].id;
+        return c.entries[conversation_say(c, parent ? *parent : c.leaf, text, entry, a.now)].id;
     });
 }
 
@@ -123,14 +117,15 @@ static bool a_response(yyjson_val * response) {
 }
 
 // a line entering a conversation, opened by it when the page named none: a
-// message of the user, or a line this server runs as its config tool does
+// message of the user, which waits for the turn of its conversation while
+// one goes, or a line this server runs as its config tool does
 static refusal enter(acting & a, const char * field, const char * missing, bool message) {
     std::string line;
     if (!text_field(a.body, field, line) || trim(line).empty()) {
         return { MALFORMED, missing };
     }
     if (a.named && turns_busy(a.id)) {
-        return { CONFLICT, AGENT_BUSY };
+        return message ? taken(turns_wait(a.id, conversation_next(a.seed), line)) : refusal{ CONFLICT, AGENT_BUSY };
     }
     if (!a.named) {
         // a conversation the line opens, without a title until a message names

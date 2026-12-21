@@ -119,6 +119,13 @@ struct turn_question {
     double      since  = 0;
 };
 
+// a message of the user that waits for a turn: the id it enters under, and
+// what it says
+struct turn_waiting {
+    std::string id;
+    std::string text;
+};
+
 struct turn {
     // the conversation, the reply the turn writes, none while a line runs
     // alone, and the path up to the entry it answers
@@ -174,6 +181,11 @@ struct turn {
     std::optional<output_lines>     live;
     size_t                          budget = 0;
     turn_question                   question;
+    // the messages the user sent while it goes, in the order they came: once
+    // the calls of a round ran, or the reply ends, the reply closes there,
+    // the first one enters after it and the turn answers it in a new reply;
+    // a turn that ends on what went wrong drops them
+    std::vector<turn_waiting>       waiting;
 };
 
 // the pages attached to this server, which run the config tool of the pages:
@@ -242,6 +254,10 @@ void turn_failed(turn & t, uint64_t n, double now, const std::string & why);
 // {"output":...,"ok":...}; the message of what keeps it from reaching the
 // turn, no such question standing, empty once it does
 std::string turn_answered(turn & t, const std::string & kind, uint64_t number, const std::string & answer, double now);
+
+// a message of the user sent while the turn goes waits for it, to enter
+// under that id; false once the turn is done
+bool turn_waits(turn & t, const std::string & id, const std::string & text);
 
 // the last page left: a call the pages were to run answers that none is
 // attached

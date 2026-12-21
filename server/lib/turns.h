@@ -35,6 +35,11 @@ std::string turns_answer(const std::string &                                id,
 // runs there, empty once it runs
 std::string turns_command(const std::string & id, const std::string & input, double now, uint64_t seed);
 
+// a message of the user sent in a conversation while its turn goes waits for
+// that turn, to enter under the id entry names; AGENT_BUSY when the turn is
+// done and not let go yet, empty once it waits
+std::string turns_wait(const std::string & id, const std::string & entry, const std::string & text);
+
 // the answer to the question the turn of a conversation asks, of that kind
 // and number: a verdict, the response to a form as JSON, or what a page
 // answers; the message of what keeps it from reaching the turn, no such

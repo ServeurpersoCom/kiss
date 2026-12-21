@@ -493,10 +493,12 @@ indices of the file format:
 | `{"set":[...,"rounds",<n>,"opaque"],"value":{...}}` | the items the protocol of a round keeps, whole, as one more came |
 | `{"set":["<id>","turn"],"value":{...}}` | the pulse of the turn that answers, `null` once it ended |
 | `{"set":["<id>","asking"],"value":{...}}` | the question the turn asks the user, `null` once settled |
+| `{"set":["<id>","waiting"],"value":[{id, text}]}` | the messages that wait for the turn, `null` once none does |
 | `{"set":["<id>","unwritten"],"value":"..."}` | why the file of the conversation is not written, `null` once it is |
 
 A turn sends what it gains, never the conversation again; a change of anything else sends the
-conversation whole, with its turn, its question and why its file is not written after it.
+conversation whole, with its turn, its question, the messages that wait and why its file is not
+written after it.
 
 ```
 {"add":["<id>","entries",3,"rounds",0,"text"],"text":"Hel"}
@@ -530,7 +532,7 @@ outcome through its stream. An action answers no state.
 
 | Action | Body | What it does |
 |---|---|---|
-| `send` | `{text, id?}` | a message after the thread, a turn answering it |
+| `send` | `{text, id?}` | a message after the thread, a turn answering it; one sent while a turn runs waits for that turn |
 | `command` | `{input, id?}` | a line this server runs as its config tool does, its forms asked as the turn of the conversation, its output after the thread |
 | `complete` | `{line, id?}` | answered `{words}`: the words that complete a line being typed, in the conversation named when it is typed in one, as Tab and `?` of the console |
 | `edit` | `{id, entry, text}` | a version beside a message of the user, a turn answering it |
@@ -552,7 +554,7 @@ the response is `{"action":"accept","content":{...}}` or `{"action":"cancel"}`.
 | 200 `{words}` | `complete` |
 | 400 | a body that does not hold: not JSON, a field missing or of the wrong kind, an entry of the wrong role |
 | 404 | a conversation or an entry the server does not hold |
-| 409 | a turn runs, for every action on its conversation but `stop`, `answer`, `pin` and `erase`; or `answer` while no such question stands |
+| 409 | a turn runs, for every action on its conversation but `send`, `stop`, `answer`, `pin` and `erase`; or `answer` while no such question stands |
 | 500 | a turn that does not start |
 
 Every refusal tells why in its body, one line of text. The log names each action and its
@@ -716,6 +718,15 @@ message a page sends, `POST /conversations/send`, starts a turn on its own threa
 round by round, each round reading the running configuration as it stands, until a round calls
 nothing or `tools max-rounds` is reached. The modules it reads are those of the page: `endpoints`,
 `chat`, `models` and `tools`, with the same keys.
+
+A message sent while a turn runs waits for it, and steers it: once the calls of a round ran, or the
+reply ends, the reply closes there with what it spent, the first message that waits enters after it,
+and the same turn answers it in a new reply, so the conversation holds a message, an answer, a
+message, an answer, as if each had been sent once the answer before it was over. One message enters
+at a time, in the order they came. Nothing is cut short for it: a stream and a call go to their end,
+and a question to the user stands until it is answered; Stop is what stops them. A turn that ends on
+what went wrong, a stop among it, drops the messages that waited: none enters. A line of the CLI is
+refused while a turn runs, and stays in the field of its page.
 
 It speaks three protocols, which the page speaks from the same sources, compiled to WebAssembly:
 `chat`, OpenAI chat completions, the open standard of llama.cpp, vLLM and Hugging Face;

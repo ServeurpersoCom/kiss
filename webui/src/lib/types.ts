@@ -102,6 +102,13 @@ export interface Run {
 	lines: string;
 }
 
+// a message of the user that waits for the turn of its conversation: the id
+// it enters under, and what it says
+export interface Waiting {
+	id: string;
+	text: string;
+}
+
 // a tree of entries, an edit opening a branch beside the entry it edits; the
 // path up from the leaf is the thread, and the history the model reads
 export interface Conversation {
@@ -117,10 +124,11 @@ export interface Conversation {
 	// in the page only, while a turn of the server answers in it, its pulse,
 	// what that turn asks under its number:
 	// a call to grant, a form of one of its tools to fill, or lines an
-	// attached page runs, and why the server does not write its file, while
-	// it does not
+	// attached page runs, the messages that wait for that turn, and why the
+	// server does not write its file, while it does not
 	turn?: Turn;
 	asking?: (Grant | Form | Run) & { question: number };
+	waiting?: Waiting[];
 	unwritten?: string;
 }
 

@@ -12,7 +12,10 @@
 // a turn stopped while its tool runs keeps the call as stopped, one stopped
 // while it asks withdraws its question and keeps no call; what the host
 // cannot do ends the turn on why; a stop that comes once the turn ended
-// changes nothing; an MCP server is asked its era, its handshake and its
+// changes nothing; a message sent while a turn goes waits for it and enters
+// once the calls of a round ran or the reply ends, one at a time, the turn
+// answering each in a new reply, a turn that ends on what went wrong
+// dropping them; an MCP server is asked its era, its handshake and its
 // tools exchange by exchange, once while its session stands, the servers one
 // after the other; a call of its tool is an exchange too, its answer entering
 // the call; a server that does not answer serves nothing and is asked again
@@ -435,6 +438,73 @@ int main() {
         turn_failed(t, t.awaited, START + TICK, "No endpoint yet");
         law(t.state == TURN_DONE && answer().error == std::optional<std::string>("No endpoint yet"),
             "what the host cannot do ends the turn on why");
+    }
+
+    // the messages the user sends while a turn goes
+    {
+        keychain_learn("sk-wait");
+        turn t;
+        open(t, START);
+        const std::string first = reply;
+        const std::string one   = random_uuid();
+        const std::string two   = random_uuid();
+        // the conversation as the library holds it
+        const auto        held  = [&] {
+            conversation out;
+            library_each([&](const conversation & c) {
+                if (c.id == id) {
+                    out = c;
+                }
+            });
+            return out;
+        };
+        const auto waiting = [&](const std::string & value) {
+            return told().find("{\"set\":[\"" + id + "\",\"waiting\"],\"value\":" + value) != std::string::npos;
+        };
+        const auto sends = [&](const std::string & text) {
+            return t.reply.sent.body.find(text) != std::string::npos;
+        };
+        told();
+        law(turn_waits(t, one, "left sk-wait") && turn_waits(t, two, "right") && t.state == TURN_STREAMING &&
+                t.entry == first && held().entries.size() == 2 &&
+                waiting("[{\"id\":\"" + one + "\",\"text\":\"left <removed>\"},{\"id\":\"" + two +
+                        "\",\"text\":\"right\"}]"),
+            "a message sent while a turn goes waits for it, the turn going as it went, every page told what waits, "
+            "its secrets sealed");
+
+        stream(t, START + TICK, CALL + DONE);
+        turn_kept(t, t.awaited, START + TICK);
+        law(t.state == TURN_RUNNING && t.entry == first, "a message that waits interrupts no call");
+        turn_ran(t, t.awaited, START + 2 * TICK, { true, "v1" });
+        const conversation       c      = held();
+        const conversation_entry closed = c.entries[1];
+        law(t.state == TURN_STREAMING && t.entry != first && closed.rounds.size() == 1 &&
+                closed.rounds[0].calls[0].result == "v1" && !closed.error && closed.stats && c.entries.size() == 4 &&
+                c.entries[2].id == one && c.entries[2].role == ROLE_USER && c.entries[2].text == "left sk-wait" &&
+                c.entries[2].parent == first && c.entries[3].id == t.entry && c.entries[3].parent == one &&
+                c.leaf == t.entry && sends("left") && !sends("right"),
+            "once the calls of a round ran, the reply closes there with what it spent, the first message that waits "
+            "enters after it under its id, and the turn answers it in a new reply");
+        law(waiting("[{\"id\":\"" + two + "\",\"text\":\"right\"}]"),
+            "one message enters at a time, the others waiting on");
+
+        stream(t, START + 3 * TICK, TEXT + DONE);
+        const std::string whole = "{\"set\":[\"" + id + "\"],\"value\":";
+        const std::string last  = told();
+        law(t.state == TURN_STREAMING && held().entries.size() == 6 && held().entries[4].id == two &&
+                held().entries[3].rounds[0].text == "done" && sends("right") && last.find(whole) == 0 &&
+                last.find(",\"waiting\"]") == std::string::npos,
+            "a reply that ends lets the next message in, the turn answering it, the conversation told whole with "
+            "none that waits");
+
+        const std::string three = random_uuid();
+        const bool        late  = turn_waits(t, three, "late") && waiting("[{\"id\":\"" + three);
+        turn_stopped(t, START + 4 * TICK);
+        const std::string stopped = told();
+        law(late && t.state == TURN_DONE && held().entries.size() == 6 && stopped.find(whole) == 0 &&
+                stopped.find(",\"waiting\"]") == std::string::npos && !turn_waits(t, three, "late"),
+            "a turn that ends on what went wrong drops the messages that waited, none entering, and a turn "
+            "done takes none");
     }
 
     // an MCP server of the 2025 era, old, whose url no client reaches, so

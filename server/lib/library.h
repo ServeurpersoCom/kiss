@@ -49,6 +49,10 @@ void library_turn(const std::string & id, const std::string & pulse);
 // every follower woken; held in memory only
 void library_asking(const std::string & id, const std::string & question);
 
+// the messages that wait for the turn of a conversation now, JSON, none when
+// empty, every follower woken; held in memory only
+void library_waiting(const std::string & id, const std::string & messages);
+
 // the file of a conversation written as it was taken, or why it was not,
 // which every follower is told while it stands, woken when it changes; held
 // in memory only; the file of a conversation gone erased, or why it was not,
@@ -77,10 +81,10 @@ struct library_took {
 // the file both knew, each while the entry it follows still stands, and the
 // reply this writer answers for as it grew here, the one the turn named
 // writes, none for a line that runs alone, or the last one written here
-// while its file is not stored. A turn named goes on, with its pulse and its
-// question, while its reply stands in what comes of it. A conversation owes
-// its file again when it holds more than the other writer stored, as a file
-// holds it, the secrets aside
+// while its file is not stored. A turn named goes on, with its pulse, its
+// question and the messages that wait for it, while its reply stands in what
+// comes of it. A conversation owes its file again when it holds more than
+// the other writer stored, as a file holds it, the secrets aside
 library_took library_taken(std::vector<conversation>                  found,
                            const words_t &                            gone,
                            const std::map<std::string, std::string> & growing,
@@ -126,12 +130,14 @@ struct library_shape {
 
 // what a follower holds of a conversation: the version it read, the version
 // of its last change other than a growth, what it was told of its turn, of
-// its question and of its file, and the entry a turn writes
+// its question, of the messages that wait and of its file, and the entry a
+// turn writes
 struct library_held {
     uint64_t      version   = 0;
     uint64_t      structure = 0;
     std::string   turn;
     std::string   asking;
+    std::string   waiting;
     std::string   unwritten;
     library_shape shape;
 };
@@ -154,7 +160,8 @@ constexpr int LIBRARY_PROTOCOL = 1;
 // the clock of the host, which the moments of a pulse read on; after it,
 // a conversation changed otherwise than by growth, whole, one gone, as null,
 // the turn that answers in it, its pulse or null, what it asks the user, the
-// question or null, why its file is not written, or null once it is, and
+// question or null, the messages that wait for it, or null once none does,
+// why its file is not written, or null once it is, and
 // what an entry a turn writes grew by: the text a string gained, a round or a
 // call that came, the items its protocol keeps, whole, a call whole once its
 // outcome came; it waits up to wait_ms for a change, a host with no thread

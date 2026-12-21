@@ -34,6 +34,11 @@ std::string turns_command(const std::string & id, const std::string & input, dou
     return "";
 }
 
+std::string turns_wait(const std::string & id, const std::string & entry, const std::string & text) {
+    const auto it = g_turns.find(id);
+    return it != g_turns.end() && turn_waits(*it->second, entry, text) ? "" : AGENT_BUSY;
+}
+
 std::string turns_answered(const std::string & id,
                            const std::string & kind,
                            uint64_t            question,

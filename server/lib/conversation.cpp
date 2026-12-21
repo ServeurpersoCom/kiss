@@ -603,6 +603,20 @@ size_t conversation_append(conversation &                     c,
     return c.entries.size() - 1;
 }
 
+size_t conversation_say(conversation &                     c,
+                        const std::optional<std::string> & parent,
+                        const std::string &                text,
+                        const std::string &                id,
+                        double                             now) {
+    if (c.title.empty()) {
+        c.title = conversation_cut(text, TITLE_LENGTH);
+    }
+    conversation_entry e;
+    e.role = ROLE_USER;
+    e.text = text;
+    return conversation_append(c, parent, std::move(e), id, now);
+}
+
 std::vector<conversation_entry> conversation_path(const conversation & c) {
     std::map<std::string, const conversation_entry *> by_id;
     for (const conversation_entry & e : c.entries) {

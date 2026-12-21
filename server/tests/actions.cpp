@@ -9,7 +9,8 @@
 // a version back; a retry answers again beside the answer; a line runs as the
 // config tool runs it, is kept without the value of a secret it writes, and
 // leaves with its conversation once dropped; a conversation takes one turn at
-// a time; pin, stop and erase apply
+// a time, a message sent while it goes waiting for it; pin, stop and erase
+// apply
 
 #include "lib/actions.h"
 
@@ -152,6 +153,31 @@ int main() {
             !held(typed.created),
         "a line is not answered again, a message is not dropped, and a line dropped leaves with its conversation "
         "once it was alone in it");
+
+    {
+        const action_done lined = run("command", "{\"input\":\"show version\"}");
+        uint64_t          next  = seed;
+        const std::string entry = conversation_next(next);
+        const action_done waits = run("send", "{\"text\":\"then this\",\"id\":" + quoted(lined.created) + "}");
+        const bool        alone = held(lined.created)->entries.empty();
+        // another writer of the same files stores the conversation meanwhile
+        library_follower  page;
+        library_follow(page, 0, {}, NOW);
+        conversation theirs = *held(lined.created);
+        theirs.pinned       = true;
+        actions_taken({ theirs }, {}, {}, NOW);
+        const bool still =
+            library_follow(page, 0, {}, NOW).find("\"waiting\"],\"value\":[{\"id\":\"" + entry) != std::string::npos;
+        settled(lined.created);
+        const auto after = held(lined.created);
+        law(waits.status == 0 && waits.created.empty() && alone && still && after->pinned &&
+                after->entries.size() == 3 && after->entries[0].role == ROLE_CLI && after->entries[1].id == entry &&
+                after->entries[1].text == "then this" && after->entries[2].role == ROLE_ASSISTANT &&
+                after->title == "then this",
+            "a message sent while a turn goes waits for it under the id its seed gives, on through what another "
+            "writer stored, and enters once the turn lets it in, a conversation with no title taking its own of "
+            "it");
+    }
 
     {
         // another writer of the same files, as a second tab of a browser is:

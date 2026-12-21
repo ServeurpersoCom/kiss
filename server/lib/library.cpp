@@ -16,8 +16,8 @@
 #include <set>
 
 // a conversation, the versions of the library it last changed and grew at,
-// the entry a turn grows, its pulse, what it asks, why its file is not
-// written, and whether its file is owed
+// the entry a turn grows, its pulse, what it asks, the messages that wait
+// for it, why its file is not written, and whether its file is owed
 struct held {
     conversation c;
     uint64_t     version   = 0;
@@ -25,6 +25,7 @@ struct held {
     std::string  live;
     std::string  turn;
     std::string  asking;
+    std::string  waiting;
     std::string  unwritten;
     bool         owed = false;
     // the entries of the file every writer of it knows: those it held when
@@ -170,6 +171,16 @@ void library_asking(const std::string & id, const std::string & question) {
     }
 }
 
+void library_waiting(const std::string & id, const std::string & messages) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    const auto                  it = find_held(id);
+    if (it != g_held.end()) {
+        it->waiting = messages;
+        it->version = ++g_version;
+        g_changed.notify_all();
+    }
+}
+
 void library_written(const std::string & id, const std::string & unwritten) {
     std::lock_guard<std::mutex> lock(g_mutex);
     const auto                  it = find_held(id);
@@ -272,8 +283,9 @@ library_took library_taken(std::vector<conversation>                  found,
         }
         h.live = it->live;
         if (turn != growing.end() && (turn->second.empty() || theirs.count(turn->second))) {
-            h.turn   = it->turn;
-            h.asking = it->asking;
+            h.turn    = it->turn;
+            h.asking  = it->asking;
+            h.waiting = it->waiting;
             took.going.push_back(h.c.id);
         }
         // owed only for what this writer holds that the other did not store,
@@ -435,7 +447,7 @@ static std::string grown(const conversation_entry & e,
 
 // what a follower holds of a conversation sent whole
 static library_held whole(const held & h) {
-    library_held out{ h.version, h.structure, "", "", "", {} };
+    library_held out{ h.version, h.structure, "", "", "", "", {} };
     for (const conversation_entry & e : h.c.entries) {
         if (e.id == h.live) {
             out.shape = shape_of(e);
@@ -446,7 +458,7 @@ static library_held whole(const held & h) {
 
 // what a follower is told of the turn of a conversation and of its file,
 // each part once it differs from what the follower holds: its pulse, what it
-// asks, why its file is not written
+// asks, the messages that wait for it, why its file is not written
 static std::string turn_of(const held & h, library_held & mine) {
     std::string out;
     if (mine.turn != h.turn) {
@@ -456,6 +468,10 @@ static std::string turn_of(const held & h, library_held & mine) {
     if (mine.asking != h.asking) {
         out += set_event(json_quote(h.c.id) + ",\"asking\"", h.asking.empty() ? "null" : h.asking);
         mine.asking = h.asking;
+    }
+    if (mine.waiting != h.waiting) {
+        out += set_event(json_quote(h.c.id) + ",\"waiting\"", h.waiting.empty() ? "null" : h.waiting);
+        mine.waiting = h.waiting;
     }
     if (mine.unwritten != h.unwritten) {
         out += set_event(json_quote(h.c.id) + ",\"unwritten\"", h.unwritten.empty() ? "null" : json_quote(h.unwritten));

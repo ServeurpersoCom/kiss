@@ -33,7 +33,8 @@ struct action_done {
 std::string actions_names();
 
 // an action of the user on conversations, its body JSON: send {text, id?}, a
-// message after the thread; command {input, id?}, a line the host runs as
+// message after the thread, which waits for the turn of its conversation
+// while one goes; command {input, id?}, a line the host runs as
 // its config tool does, its output after the thread once it ran; both open a
 // conversation without id; edit {id, entry, text}; retry {id, entry}; browse
 // {id, entry}; stop {id}; answer {id, verdict}, once, always or refuse to
