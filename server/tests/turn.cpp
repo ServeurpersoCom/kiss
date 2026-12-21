@@ -207,6 +207,10 @@ int main() {
         told();
         stream(t, START + 2 * TICK, CALL + DONE);
         const uint64_t question = t.question.number;
+        law(question >= static_cast<uint64_t>(START),
+            "a question bears the moment it is asked, or the next number free, which no question of a start before "
+            "bore: " +
+                std::to_string(question));
         law(t.state == TURN_GRANTING && told().find("\"kind\":\"call\",\"tool\":\"config\"") != std::string::npos,
             "a call of a tool in consent asks the user");
         law(turn_answered(t, ASK_CALL, question + 1, VERDICT_ONCE, START + 3 * TICK) ==

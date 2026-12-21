@@ -19,7 +19,9 @@
 #include <atomic>
 
 // the number of the last question asked, so every question of this server
-// has its own and an answer names the one it settles
+// has its own and an answer names the one it settles: the moment it is asked,
+// in milliseconds, or the next number free, so no question of a start
+// before bore it and a page that kept one takes no other for it
 static uint64_t g_asked = 0;
 
 // the pages attached to this server
@@ -123,7 +125,8 @@ static void logged(const std::string & id, const std::string & why) {
 // a question the turn asks the user, made its number and shown to every page
 // following the conversation while it stands
 static void ask(turn & t, double now, yyjson_mut_doc * made, const char * kind) {
-    t.question = { kind, ++g_asked, now };
+    g_asked    = std::max(g_asked + 1, static_cast<uint64_t>(now));
+    t.question = { kind, g_asked, now };
     yyjson_mut_obj_add_uint(made, yyjson_mut_doc_get_root(made), "question", t.question.number);
     library_asking(t.id, json_write(made));
 }
