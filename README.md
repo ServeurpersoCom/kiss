@@ -86,7 +86,8 @@ style all go through it, for the model as for you.
 ## Secure by design
 
 - **A way out asks every time**: a new endpoint or MCP address, a tool opened. No answer turns the
-  question off, and a key never follows a URL the model wrote.
+  question off, and a key follows a URL the model wrote only once the user said yes to the question
+  that names it.
 - **The firewall reads the effect**, not the command: whatever spells a change, the diff decides.
 - **Every MCP tool starts in consent**, each call shown with its real arguments.
 
