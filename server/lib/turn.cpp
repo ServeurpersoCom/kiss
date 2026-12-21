@@ -31,13 +31,13 @@ static std::atomic<size_t> g_pages{ 0 };
 // outcome as the keychain seals its secrets
 static words_t g_typed;
 
-// the models each endpoint listed, by the url of its list and the key that
-// asks it, kept for the life of the server
+// the models each endpoint listed, by the url of its list and what a request
+// to it goes with, kept for the life of the server
 static std::map<std::string, api_named> g_lists;
 
 // the models the endpoint of the round listed, none when it listed none yet
 static api_named & kept(const turn & t) {
-    return g_lists[t.models.sent.url + " " + t.set.e.server.value];
+    return g_lists[t.models.sent.url + "\n" + remote_signature(t.set.e.server)];
 }
 
 size_t turn_attached(int more) {

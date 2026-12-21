@@ -189,6 +189,19 @@ int main() {
     }
 
     {
+        // the models an endpoint listed are those of the endpoint as it is
+        // named: a header of it changed, it is asked again
+        engine_run("set endpoints headers e \"X-Org: other\"", ENGINE_ADMIN);
+        turn renamed;
+        open(renamed, START);
+        const bool again = renamed.state == TURN_PICKING;
+        engine_run("no endpoints headers e", ENGINE_ADMIN);
+        turn same;
+        open(same, START);
+        law(again && same.state == TURN_STREAMING,
+            "an endpoint named anew, a header of it changed, lists its models again");
+    }
+    {
         engine_run("set tools use config consent", ENGINE_ADMIN);
         turn              t;
         uint64_t          seed = SEED;
