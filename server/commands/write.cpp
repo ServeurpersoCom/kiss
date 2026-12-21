@@ -38,11 +38,16 @@ static void keep(context & ctx, const std::string & what, const layer & kept) {
 // leaves unsaved; write <module> <name> keeps an item of a collection whole,
 // every key of it in one write, a server with the key it just took
 static step_t compile_key(const words_t & args) {
-    if (args.size() == 2) {
-        const std::string module = schema_module(args[0]);
-        if (collection(module) && schema_key_after(module, args[1], false).empty()) {
+    const std::string module = schema_module(args[0]);
+    if (args.size() == 2 && collection(module)) {
+        // the word names an item, though it reads as a key of the module
+        // too: a server may be named key; such a key alone, which misses its
+        // name, keeps nothing
+        const std::string key   = schema_key_after(module, args[1], false);
+        const bool        named = !key.empty() && find_key(module + " " + key)->named;
+        if (key.empty() || named) {
             const std::string word = args[1];
-            return [module, word](context & ctx) {
+            return [module, word, key, named](context & ctx) {
                 // an item the running-config took back is still one the
                 // startup-config holds, which lets it go the same way
                 layer   kept  = startup_layer();
@@ -52,12 +57,16 @@ static step_t compile_key(const words_t & args) {
                         names.push_back(name);
                     }
                 }
-                const std::string     item = choose(word, names, module);
+                const bool is = std::find(names.begin(), names.end(), word) != names.end();
+                if (named && !is) {
+                    fail(module + " " + key + " misses its name");
+                }
+                const std::string     item = is ? word : choose(word, names, module);
                 std::set<std::string> keys;
                 for (const layer * l : { &ctx.draft, &kept }) {
                     for (const auto & kv : *l) {
-                        const auto [key, name] = unstore(kv.first);
-                        if (name == item && starts_with(key, module + " ")) {
+                        const auto [held, name] = unstore(kv.first);
+                        if (name == item && starts_with(held, module + " ")) {
                             keys.insert(kv.first);
                         }
                     }

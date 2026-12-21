@@ -125,6 +125,20 @@ int main() {
                 held.find("set mcp key whole secret\n") != std::string::npos &&
                 held.find("max-rounds") == std::string::npos && gone == item && read(conf) == before,
             "write keeps an item whole, its keys in one write, every other line as it was: " + item + " / " + held);
+        // an item named as a key of its module is kept as any other, and a
+        // key that misses its name keeps nothing
+        admin("set mcp url key http://127.0.0.1:9/mcp\nset mcp key key secret");
+        const std::string named = admin("write mcp key");
+        const std::string homed = read(conf);
+        admin("no mcp url key\nno mcp key key");
+        const std::string unnamed  = admin("write mcp key");
+        const std::string nameless = admin("write mcp timeout");
+        law(named == "! copied mcp key to startup-config" &&
+                homed.find("set mcp url key http://127.0.0.1:9/mcp\n") != std::string::npos &&
+                homed.find("set mcp key key secret\n") != std::string::npos && unnamed == named &&
+                nameless.rfind("% ", 0) == 0 && read(conf) == before,
+            "write keeps an item named as a key of its module, and nothing for a key that misses its name: " + named +
+                " / " + homed + " / " + nameless);
         admin("no tools max-rounds");
         const words_t first = engine_suggest("write ");
         const words_t after = engine_suggest("write server ");
