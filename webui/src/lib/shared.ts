@@ -504,13 +504,13 @@ export const host = {
 	},
 	// what another tab stored since the page read it, taken as it stands: the
 	// conversations it changed, each as the file of one, and those it erased;
-	// those that do not read, and why, and those whose turn goes on, which
-	// the page stores again with what that turn wrote
+	// those that do not read, and why, those whose turn goes on, and those
+	// that hold more than the other tab stored, which the page stores again
 	taken(
 		files: readonly string[],
 		gone: readonly string[],
 		now: number
-	): { skipped: string[]; going: string[] } {
+	): { skipped: string[]; going: string[]; owed: string[] } {
 		return JSON.parse(
 			call((at, size) => core.taken(now, at, size), JSON.stringify({ files, gone }))
 		);

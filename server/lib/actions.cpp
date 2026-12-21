@@ -164,34 +164,27 @@ void actions_erased(const words_t & ids, double now) {
     library_remove(gone);
 }
 
-words_t actions_taken(std::vector<conversation> found, const words_t & gone, const words_t & secrets, double now) {
+library_took actions_taken(std::vector<conversation> found, const words_t & gone, const words_t & secrets, double now) {
     std::map<std::string, std::string> growing;
     for (const std::shared_ptr<turn> & t : turns_all()) {
-        if (t->state == TURN_DONE) {
-            continue;
-        }
-        for (const conversation & c : found) {
-            const bool stands = t->entry.empty() || std::any_of(c.entries.begin(), c.entries.end(),
-                                                                [&](const auto & e) { return e.id == t->entry; });
-            if (c.id == t->id && stands) {
-                growing[c.id] = t->entry;
-            }
-        }
-    }
-    for (const conversation & c : found) {
-        if (!growing.count(c.id)) {
-            turns_stop(c.id, now);
+        if (t->state != TURN_DONE) {
+            growing[t->id] = t->entry;
         }
     }
     for (const std::string & id : gone) {
         turns_stop(id, now);
     }
-    words_t going;
-    for (const auto & g : growing) {
-        going.push_back(g.first);
+    std::vector<std::string> taken;
+    for (const conversation & c : found) {
+        taken.push_back(c.id);
     }
-    library_taken(std::move(found), gone, growing, secrets);
-    return going;
+    const library_took took = library_taken(std::move(found), gone, growing, secrets);
+    for (const std::string & id : taken) {
+        if (std::find(took.going.begin(), took.going.end(), id) == took.going.end()) {
+            turns_stop(id, now);
+        }
+    }
+    return took;
 }
 
 static refusal erase(acting & a) {

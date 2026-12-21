@@ -489,6 +489,138 @@ int main() {
         law(library_follow(f, 0, secrets, NOW) == "{\"set\":[\"fresh\"],\"value\":null}\n" &&
                 library_owed(secrets).empty(),
             "one erased elsewhere is let go, its erase owed to no one");
+        // two writers of one conversation, each holding what the other does
+        // not know: a message and its reply, the file stored
+        const auto entry = [](const char * id, const char * parent, conversation_role role) {
+            conversation_entry e;
+            e.id   = id;
+            e.role = role;
+            if (*parent) {
+                e.parent = parent;
+            }
+            return e;
+        };
+        const auto said = [](const char * text) {
+            conversation_round r;
+            r.text = text;
+            return r;
+        };
+        const auto holds = [&] {
+            std::string ids;
+            library_each([&](const conversation & c) {
+                for (const conversation_entry & e : c.entries) {
+                    if (c.id == "both") {
+                        ids += e.id + (e.rounds.empty() ? "" : "=" + e.rounds[0].text) + " ";
+                    }
+                }
+                ids += c.id == "both" ? "leaf " + c.leaf.value_or("") : "";
+            });
+            return ids;
+        };
+        const auto owes = [&] {
+            bool owed = false;
+            for (const library_file & f : library_owed(secrets)) {
+                owed = owed || f.id == "both";
+                library_written(f.id, "");
+            }
+            return owed;
+        };
+        conversation both;
+        both.id      = "both";
+        both.entries = { entry("u1", "", ROLE_USER), entry("r1", "u1", ROLE_ASSISTANT) };
+        both.leaf    = "r1";
+        library_create(both);
+        owes();
+        // the turn here ended, its reply whole, its file owed and not stored
+        // yet: the other writer stored the conversation with a message of
+        // its own meanwhile, knowing nothing of that reply
+        library_grow("both", "r1", [&](conversation_entry & e) { e.rounds = { said("mine") }; });
+        library_keep("both");
+        conversation other = both;
+        other.entries.push_back(entry("u2", "r1", ROLE_USER));
+        other.leaf                 = "u2";
+        const library_took settled = library_taken({ other }, {}, {}, secrets);
+        const std::string  reply   = holds();
+        law(reply == "u1 r1=mine u2 leaf u2" && settled.owed == words_t{ "both" } && settled.going.empty() && owes(),
+            "a reply written here whose file is not stored yet stays as it was written, over what another writer "
+            "stored of the conversation since, and is owed: " +
+                reply);
+        // a message and its reply entered here; the other writer stored one
+        // of its own, knowing neither
+        library_change("both", [&](conversation & c) {
+            c.entries.push_back(entry("u3", "r1", ROLE_USER));
+            c.entries.push_back(entry("r3", "u3", ROLE_ASSISTANT));
+            c.leaf = "r3";
+            return std::string();
+        });
+        conversation later;
+        library_each([&](const conversation & c) {
+            if (c.id == "both") {
+                later = c;
+            }
+        });
+        later.entries.resize(3);
+        later.entries.push_back(entry("u4", "u2", ROLE_USER));
+        later.leaf             = "u4";
+        const library_took met = library_taken(
+            {
+                later
+        },
+            {}, { { "both", "r3" } }, secrets);
+        const std::string kept = holds();
+        const bool        once = owes();
+        conversation      same;
+        library_each([&](const conversation & c) {
+            if (c.id == "both") {
+                same = c;
+            }
+        });
+        const library_took again = library_taken(
+            {
+                same
+        },
+            {}, { { "both", "r3" } }, secrets);
+        law(kept == "u1 r1=mine u2 u4 u3 r3 leaf r3" && met.going == words_t{ "both" } && once && again.owed.empty() &&
+                !owes(),
+            "what entered here since the file both writers knew stays after what the other stored, the thread "
+            "ending where it ended here, its turn going on, owed once: " +
+                kept);
+        // the other writer took away the reply a message here follows, and a
+        // message both knew: neither comes back
+        owes();
+        library_change("both", [&](conversation & c) {
+            c.entries.push_back(entry("u5", "r3", ROLE_USER));
+            return std::string();
+        });
+        conversation cut = same;
+        cut.entries.resize(4);
+        cut.leaf                = "u4";
+        const library_took gone = library_taken(
+            {
+                cut
+        },
+            {}, { { "both", "r3" } }, secrets);
+        const std::string left = holds();
+        law(left == "u1 r1=mine u2 u4 leaf u4" && gone.going.empty(),
+            "an entry the other writer took away stays away, with what followed it here, and the turn that wrote "
+            "it goes on no more: " +
+                left);
+        library_taken({}, { "both" }, {}, secrets);
+        // every writer knows what a file stored holds: what the other takes
+        // away from it stays away
+        conversation filed;
+        filed.id      = "filed";
+        filed.entries = { entry("u1", "", ROLE_USER), entry("r1", "u1", ROLE_ASSISTANT) };
+        library_create(filed);
+        for (const library_file & f : library_owed(secrets)) {
+            library_written(f.id, "");
+        }
+        filed.entries.pop_back();
+        library_taken({ filed }, {}, {}, secrets);
+        size_t stand = 0;
+        library_each([&](const conversation & c) { stand += c.id == "filed" ? c.entries.size() : 0; });
+        law(stand == 1, "an entry of a file stored here that the other writer took away stays away");
+        library_taken({}, { "filed" }, {}, secrets);
     }
     {
         // a file the store cannot erase stays owed: the conversation would

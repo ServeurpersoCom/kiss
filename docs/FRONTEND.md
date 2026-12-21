@@ -873,17 +873,19 @@ a browser share that library: a tab tells the others which conversations it stor
 them as the browser holds them, so every tab shows what the last one did. A record counts how many
 times it was stored, and a tab stores a conversation only on the count it last read, within one
 transaction: a tab that missed what another stored neither brings back a conversation erased nor
-drops what was added, it takes the conversation as the other left it, which says so under its thread
-until that tab stores it again. A turn that runs in a conversation another tab stored goes on, a pin
-or a title elsewhere taking nothing from it: the reply it writes stays as it grew in its tab, over
-what the other stored, and the tab stores the two together before the turn runs its next call, as no
-call runs in a conversation that is not written, which a conversation another tab overtook is from
-then until it is stored. A tab stores again only what its turn wrote that the other did not store,
-so two tabs that each run a turn in one conversation settle on one record holding both replies. Only
-a turn whose reply is gone from what was stored, or whose conversation was erased, stops. A draft is
-what the field of a conversation holds, kept as it is typed; a line that does not go through, its
-server refusing it or not answering, comes back to its field as that draft, so nothing typed is
-lost.
+drops what was added. It takes the conversation as the other left it and keeps what it holds that
+the other could not know: the messages and replies that entered in it since the record both tabs
+knew, each while the entry it follows still stands, and the reply its turn writes, or wrote and has
+not stored yet, as it grew in this tab. A turn goes on through it, a pin or a title elsewhere taking
+nothing from it; only a turn whose reply is gone from what was stored, or whose conversation was
+erased, stops. The tab then stores the conversation again, only when it holds more than the other
+stored, so two tabs that each run a turn in one conversation settle on one record holding both,
+whenever their answers come. It does so before the turn runs its next call: a conversation another
+tab overtook is not written from then until it is stored, and no call runs in a conversation that is
+not written. One whose changes here were not kept, a pin under a pin, or that another tab stored
+three times over, says so under its thread until this tab stores it again. A draft is what the field
+of a conversation holds, kept as it is typed; a line that does not go through, its server refusing
+it or not answering, comes back to its field as that draft, so nothing typed is lost.
 
 ## Rendering
 

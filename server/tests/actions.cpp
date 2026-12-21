@@ -159,7 +159,7 @@ int main() {
         const std::string lined  = run("command", "{\"input\":\"show version\"}").created;
         conversation      theirs = *held(lined);
         theirs.title             = "theirs";
-        const words_t on         = actions_taken({ theirs }, {}, {}, NOW);
+        const words_t on         = actions_taken({ theirs }, {}, {}, NOW).going;
         settled(lined);
         const auto after = held(lined);
         law(on == words_t{ lined } && after && after->title == "theirs" && after->entries.size() == 1 &&
@@ -190,7 +190,7 @@ int main() {
                 e.rounds.clear();
             }
         }
-        const words_t     kept  = actions_taken({ titled }, {}, {}, NOW);
+        const words_t     kept  = actions_taken({ titled }, {}, {}, NOW).going;
         const auto        grown = held(id);
         library_follower  came;
         const std::string told  = library_follow(came, 0, {}, NOW);
@@ -222,7 +222,7 @@ int main() {
             "nothing when all of it was");
         conversation without = *held(id);
         without.entries.pop_back();
-        const words_t none = actions_taken({ without }, {}, {}, NOW);
+        const words_t none = actions_taken({ without }, {}, {}, NOW).going;
         law(goes && still && none.empty() && running()->state == TURN_DONE,
             "the turn of a conversation stored elsewhere goes on, its reply as it grew here, its pulse and its "
             "question told as before, while that reply stands in what was stored, and stops once it is gone");

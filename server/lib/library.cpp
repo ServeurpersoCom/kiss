@@ -27,7 +27,20 @@ struct held {
     std::string  asking;
     std::string  unwritten;
     bool         owed = false;
+    // the entries of the file every writer of it knows: those it held when
+    // it was last read, stored or taken, and those of the file being stored
+    words_t      known;
+    words_t      storing;
 };
+
+// the ids of the entries of a conversation
+static words_t entries_of(const conversation & c) {
+    words_t ids;
+    for (const conversation_entry & e : c.entries) {
+        ids.push_back(e.id);
+    }
+    return ids;
+}
 
 static std::mutex              g_mutex;
 static std::condition_variable g_changed;
@@ -56,7 +69,8 @@ void library_load(std::vector<conversation> found) {
     std::lock_guard<std::mutex> lock(g_mutex);
     for (conversation & c : found) {
         held h;
-        h.c = std::move(c);
+        h.c     = std::move(c);
+        h.known = entries_of(h.c);
         g_held.push_back(std::move(h));
     }
     sort_held();
@@ -166,6 +180,9 @@ void library_written(const std::string & id, const std::string & unwritten) {
         }
         return;
     }
+    if (unwritten.empty()) {
+        it->known = it->storing;
+    }
     if (it->unwritten != unwritten) {
         it->unwritten = unwritten;
         it->version   = ++g_version;
@@ -192,11 +209,12 @@ void library_remove(const words_t & ids) {
     }
 }
 
-void library_taken(std::vector<conversation>                  found,
-                   const words_t &                            gone,
-                   const std::map<std::string, std::string> & growing,
-                   const words_t &                            secrets) {
+library_took library_taken(std::vector<conversation>                  found,
+                           const words_t &                            gone,
+                           const std::map<std::string, std::string> & growing,
+                           const words_t &                            secrets) {
     std::lock_guard<std::mutex> lock(g_mutex);
+    library_took                took;
     for (const std::string & id : gone) {
         g_held.erase(std::remove_if(g_held.begin(), g_held.end(), [&](const held & h) { return h.c.id == id; }),
                      g_held.end());
@@ -209,39 +227,70 @@ void library_taken(std::vector<conversation>                  found,
         // a follower that holds the one it replaces gets this one whole
         h.structure = it == g_held.end() ? 0 : it->structure + 1;
         h.c         = std::move(c);
+        h.known     = entries_of(h.c);
         log_info("Library", "Took %s, stored elsewhere", h.c.id.c_str());
-        const auto turn = growing.find(h.c.id);
-        if (it != g_held.end() && turn != growing.end()) {
-            h.turn           = it->turn;
-            h.asking         = it->asking;
-            h.live           = it->live;
-            // owed only for what the turn wrote that the other writer did not
-            // store, as its file would hold it: two writers that owed each
-            // other what both hold would store it forever
-            const auto filed = [&] {
-                return conversation_file({ conversation_stored(h.c) }, secrets);
-            };
-            const std::string stored = filed();
-            for (conversation_entry & theirs : h.c.entries) {
-                for (conversation_entry & mine : it->c.entries) {
-                    if (theirs.id == turn->second && mine.id == turn->second) {
-                        theirs = std::move(mine);
-                    }
-                }
-            }
-            h.owed      = filed() != stored;
-            // what is owed is not written yet, as its host said before
-            h.unwritten = h.owed ? it->unwritten : "";
-        }
         if (it == g_held.end()) {
             g_held.push_back(std::move(h));
-        } else {
-            *it = std::move(h);
+            continue;
         }
+        const auto filed = [&] {
+            return conversation_file({ conversation_stored(h.c) }, secrets);
+        };
+        const std::string             stored = filed();
+        const std::set<std::string>   known(it->known.begin(), it->known.end());
+        std::map<std::string, size_t> theirs;
+        for (size_t i = 0; i < h.c.entries.size(); i++) {
+            theirs[h.c.entries[i].id] = i;
+        }
+        // the reply this writer answers for: the one its turn writes, or the
+        // last one a turn wrote here while its file is not stored
+        const auto        turn     = growing.find(h.c.id);
+        const bool        unstored = it->owed || !it->unwritten.empty();
+        const std::string reply    = turn != growing.end() ? turn->second : unstored ? it->live : "";
+        bool              added    = false;
+        for (conversation_entry & mine : it->c.entries) {
+            const auto there = theirs.find(mine.id);
+            if (there != theirs.end()) {
+                if (mine.id == reply) {
+                    h.c.entries[there->second] = std::move(mine);
+                }
+            } else if (!known.count(mine.id) && (!mine.parent || theirs.count(*mine.parent))) {
+                // an entry that entered here since the file both knew, the
+                // one it follows still standing: one the other writer took
+                // away was known, and stays away
+                theirs[mine.id] = h.c.entries.size();
+                h.c.entries.push_back(std::move(mine));
+                added = true;
+            }
+        }
+        if (added) {
+            // the thread ends where it ended here, on what entered here
+            if (it->c.leaf && theirs.count(*it->c.leaf)) {
+                h.c.leaf = it->c.leaf;
+            }
+            h.c.updated = std::max(h.c.updated, it->c.updated);
+        }
+        h.live = it->live;
+        if (turn != growing.end() && (turn->second.empty() || theirs.count(turn->second))) {
+            h.turn   = it->turn;
+            h.asking = it->asking;
+            took.going.push_back(h.c.id);
+        }
+        // owed only for what this writer holds that the other did not store,
+        // as its file would hold it: two writers that owed each other what
+        // both hold would store it forever; what is owed is not written yet,
+        // as its host said before
+        h.owed      = filed() != stored;
+        h.unwritten = h.owed ? it->unwritten : "";
+        if (h.owed) {
+            took.owed.push_back(h.c.id);
+        }
+        *it = std::move(h);
     }
     sort_held();
     ++g_version;
     g_changed.notify_all();
+    return took;
 }
 
 // whether a file is owed, under the lock
@@ -275,7 +324,8 @@ std::vector<library_file> library_owed(const words_t & secrets) {
     for (held & h : g_held) {
         if (h.owed) {
             out.push_back({ h.c.id, conversation_file({ conversation_stored(h.c) }, secrets) });
-            h.owed = false;
+            h.owed    = false;
+            h.storing = entries_of(h.c);
         }
     }
     return out;

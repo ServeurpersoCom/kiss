@@ -107,22 +107,24 @@ if (tabs) tabs.onmessage = (e: MessageEvent<string[]>) => void take(e.data);
 export const OVERTAKEN =
 	'another tab stored this conversation since: what this one did is not in it';
 
-// the conversations another tab stored, taken as the browser holds them; one
-// taken over what this tab did since says so until this tab stores it again,
-// unless a turn goes on in it: the core keeps the reply of that turn as it
-// grew here, and owes the conversation again when the other tab stored less
-// of it; returns those
+// the conversations another tab stored, taken as the browser holds them, the
+// core keeping what this tab holds that the other could not know: what
+// entered here since, and the reply its turn writes. One taken over what
+// this tab did since, with nothing of it kept, says so until this tab stores
+// it again; returns those that hold more than the other tab stored, owed
+// again
 async function taking(ids: readonly string[], over: boolean): Promise<string[]> {
 	const { files, gone } = await takeConversations(ids).catch((e: Error) => {
 		console.error(`the conversations another tab stored are not read: ${e?.message}`);
 		return { files: [], gone: [] };
 	});
 	if (!files.length && !gone.length) return [];
-	const { skipped, going } = host.taken(files, gone, now());
+	const { skipped, going, owed } = host.taken(files, gone, now());
 	for (const why of skipped) console.error(`conversation: ${why}`);
-	if (over) for (const id of ids) if (!going.includes(id)) host.written(id, OVERTAKEN);
+	const kept = new Set([...going, ...owed]);
+	if (over) for (const id of ids) if (!kept.has(id)) host.written(id, OVERTAKEN);
 	tend();
-	return going;
+	return owed;
 }
 
 // what another tab says it stored is taken in its turn among the writes, so
@@ -139,7 +141,10 @@ function take(ids: readonly string[]): Promise<void> {
 // it back, so no call of its turn runs meanwhile; one this tab erased is
 // erased no more, the other tab having it
 async function store(retry: boolean): Promise<string[]> {
-	const owed = host.owed().filter((f) => retry || f.text !== null || !refused.has(f.id));
+	const owed = host
+		.owed()
+		.filter((f) => retry || f.text !== null || !refused.has(f.id))
+		.filter((f) => !spent.delete(f.id));
 	if (!owed.length) return [];
 	let left: string[] = [];
 	const why = await keepConversations(owed).then(
@@ -168,18 +173,23 @@ async function store(retry: boolean): Promise<string[]> {
 }
 
 // how many times a conversation is taken from another tab and stored again
-// under the turn that goes on in it
+// with what this tab holds more, and those that spent them: another tab
+// stored them each time, so the file they owe is let go once, and they stay
+// not written until something changes in them here
 const KEEP_TRIES = 3;
+const spent = new Set<string>();
 
 // a conversation another tab stored since this one read it is taken as that
-// tab left it, and stored again when a turn goes on in it, before anything
-// that waits for this write goes on: the core runs no call of a conversation
-// that is not written, which one never stored stays
+// tab left it, and stored again with what this tab holds more, before
+// anything that waits for this write goes on: the core runs no call of a
+// conversation that is not written, which one never stored stays
 function keep(retry = false): Promise<void> {
 	writing = writing.then(async () => {
-		for (let tries = 1; tries <= KEEP_TRIES; tries++) {
+		for (let tries = 1; ; tries++) {
 			const left = await store(retry && tries === 1);
-			if (!left.length || !(await taking(left, true)).length) break;
+			const more = left.length ? await taking(left, true) : [];
+			if (tries === KEEP_TRIES) for (const id of more) spent.add(id);
+			if (!more.length || tries === KEEP_TRIES) break;
 		}
 		told();
 	});

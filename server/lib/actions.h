@@ -5,6 +5,7 @@
 // start, stop and answer are those of the agent of that host
 
 #include "conversation.h"
+#include "library.h"
 
 #include <cstdint>
 #include <string>
@@ -48,14 +49,13 @@ action_done actions_run(const std::string & name, const std::string & body, doub
 // others back, where the erase action of the user refuses them all
 void actions_erased(const std::vector<std::string> & ids, double now);
 
-// what another writer of the same files stored is taken as it stands. The
-// turn of a conversation it changed goes on while the reply it writes still
-// stands in what was stored, a pin or a title taking nothing from it, and
-// that reply stays as it grew here; a turn whose reply is gone, or whose
-// conversation was erased, is stopped first, having no place left to write.
-// Returns the conversations whose turn goes on. The secrets are those a file
-// holds none of
-std::vector<std::string> actions_taken(std::vector<conversation>        found,
-                                       const std::vector<std::string> & gone,
-                                       const std::vector<std::string> & secrets,
-                                       double                           now);
+// what another writer of the same files stored is taken, what this one
+// holds that the other could not know kept, as the library says. The turn of
+// a conversation it changed goes on while the reply it writes stands in what
+// comes of it, a pin or a title taking nothing from it; a turn whose reply
+// is gone, or whose conversation was erased, is stopped, having no place
+// left to write. The secrets are those a file holds none of
+library_took actions_taken(std::vector<conversation>        found,
+                           const std::vector<std::string> & gone,
+                           const std::vector<std::string> & secrets,
+                           double                           now);

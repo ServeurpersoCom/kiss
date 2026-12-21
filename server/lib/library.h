@@ -63,18 +63,28 @@ std::string library_unwritten(const std::string & id);
 // woken
 void library_remove(const words_t & ids);
 
+// what came of taking what another writer stored: the conversations whose
+// turn goes on, and those that owe their file again
+struct library_took {
+    words_t going;
+    words_t owed;
+};
+
 // what another writer of the same files stored: the conversations found
 // stand as their files hold them, in place of those held, the ones gone
-// leave, no file owed for any, every follower woken and told each whole. A
-// conversation a turn goes on in, named with the reply that turn writes,
-// none for a line that runs alone, keeps what the turn holds of it, its
-// pulse, its question and its reply as it grew here, and owes its file again
-// when that reply holds more than the other writer stored of it, the secrets
-// aside as a file holds none
-void library_taken(std::vector<conversation>                  found,
-                   const words_t &                            gone,
-                   const std::map<std::string, std::string> & growing,
-                   const words_t &                            secrets);
+// leave, every follower woken and told each whole. What this writer holds
+// that the other could not know stays: the entries that entered here since
+// the file both knew, each while the entry it follows still stands, and the
+// reply this writer answers for as it grew here, the one the turn named
+// writes, none for a line that runs alone, or the last one written here
+// while its file is not stored. A turn named goes on, with its pulse and its
+// question, while its reply stands in what comes of it. A conversation owes
+// its file again when it holds more than the other writer stored, as a file
+// holds it, the secrets aside
+library_took library_taken(std::vector<conversation>                  found,
+                           const words_t &                            gone,
+                           const std::map<std::string, std::string> & growing,
+                           const words_t &                            secrets);
 
 // a file the library owes: the conversation it holds, and the text it is to
 // hold, none once the conversation is gone
