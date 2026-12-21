@@ -899,19 +899,17 @@ __attribute__((export_name("ask"))) int ask(const char * text, size_t size) {
     });
 }
 
-// a text with every secret it is given read <removed>, {"text", "secrets"},
-// as the seal of the keychain writes it
+// a text with every secret the page has known read <removed>, as the seal of
+// the keychain writes it
 __attribute__((export_name("seal"))) int sealed(const char * text, size_t size) {
-    return answering(text, size, [](const std::string & input) {
-        const json_doc doc = json_read(input);
-        yyjson_val *   v   = yyjson_doc_get_root(doc.get());
-        words_t        secrets;
-        size_t         i, n;
-        yyjson_val *   one;
-        yyjson_arr_foreach(yyjson_obj_get(v, "secrets"), i, n, one) {
-            secrets.push_back(json_text(one));
-        }
-        return seal_text(json_text(yyjson_obj_get(v, "text")), secrets);
+    return answering(text, size, [](const std::string & input) { return seal_text(input, keychain_known()); });
+}
+
+// a secret the page knows from now on, one the user typed for a server
+__attribute__((export_name("learn"))) int learn(const char * text, size_t size) {
+    return answering(text, size, [](const std::string & secret) {
+        keychain_learn(secret);
+        return std::string();
     });
 }
 
@@ -1253,6 +1251,9 @@ __attribute__((export_name("reach"))) int reach(const char * text, size_t size) 
         const json_doc    doc  = json_read(input);
         const std::string name = json_text(yyjson_obj_get(yyjson_doc_get_root(doc.get()), "name"));
         std::string       out  = "null";
+        // the key a request is about to carry is known from now on, so it
+        // stays sealed once the configuration names another
+        keychain_known();
         engine_with([&](const engine_reader & config) {
             const words_t names = config.names("mcp");
             if (std::find(names.begin(), names.end(), name) == names.end()) {

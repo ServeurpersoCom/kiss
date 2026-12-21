@@ -15,7 +15,6 @@ import { ERROR_PREFIX, REMOVED, RUNNING_CONFIG, STARTUP_CONFIG, beyond, comment 
 import { FACTORY_FILE, NEWLINE, SITE_CONFIG_URL, SPACE, storeName } from '../lib/config.js';
 import factoryText from '../../client.conf?raw';
 import { commands, modules } from './registry.js';
-import { hold } from './keychain.js';
 import { erase } from '../lib/local.js';
 import {
 	engine,
@@ -118,14 +117,6 @@ function reading(of: () => Snapshot, asked?: number): ConfigReader {
 
 // the running configuration, read only, for the rest of the page
 export const settings: ConfigReader = reading(() => now);
-
-// the values of every secret the running configuration holds, the ones the
-// keychain filters from every answer of the network
-hold(() =>
-	Object.entries(now.values)
-		.filter(([k]) => secret.has(k.split(SPACE).slice(0, 2).join(SPACE)))
-		.map(([, value]) => value)
-);
 
 // the modules of the page mirror the running configuration, those named, into
 // the page

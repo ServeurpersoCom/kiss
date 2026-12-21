@@ -39,3 +39,7 @@ words_t keychain_secrets(const engine_reader & config);
 // every secret this server has known since it started, those of the running
 // configuration among them, the longest first: the list a seal reads
 words_t keychain_known();
+
+// a secret known from now on that no configuration holds: one the user typed
+// for a server, in a form it asked
+void keychain_learn(const std::string & secret);

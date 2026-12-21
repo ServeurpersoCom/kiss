@@ -5,7 +5,6 @@ import { app, last, pose, withdraw, type Asking } from './app.svelte.js';
 import { keep } from './drafts.js';
 import { fill } from './form.js';
 import { pulse, type Pulse } from './pulse.js';
-import { secrets } from '../engine/keychain.js';
 import { newest } from './conversation.js';
 import * as local from './local.js';
 import { engine, host } from './shared.js';
@@ -144,7 +143,7 @@ function run(id: string, request: Run & { question: number }): void {
 			const body = {
 				id,
 				question: request.question,
-				output: engine.seal(out.text, secrets()),
+				output: engine.seal(out.text),
 				ok: out.ok
 			};
 			while (!stop.signal.aborted) {
@@ -308,10 +307,9 @@ class ProtocolError extends Error {}
 // what a request to the server followed carries, its headers then its key, as
 // the core reads them when the request leaves, so the page holds no key; the
 // page follows the server anew as soon as the configuration names it
-// otherwise, so they are those of the url the request goes to, and every
-// secret the page knows by then stays sealed in what it answers
+// otherwise, so they are those of the url the request goes to, the core
+// keeping every secret it knows by then sealed in what the page answers
 function headers(): Record<string, string> {
-	secrets();
 	return host.reach(BACKEND)?.headers ?? {};
 }
 

@@ -1,19 +1,17 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { hold, secrets } from '../src/engine/keychain.js';
-import { engine } from '../src/lib/shared.js';
+import { describe, expect, it } from 'vitest';
+import { engine, type Given } from '../src/lib/shared.js';
 
-// a text sealed with every secret the keychain knows, as the page seals what
-// it answers a server
-const seal = (text: string): string => engine.seal(text, secrets());
+const nothing: Given = { kept: {} };
 
-afterEach(() => hold(() => []));
-
+// the keychain of the core, which the page seals with what it answers a
+// server
 describe('the keychain', () => {
 	it('keeps a secret it has known, a key replaced since included', () => {
-		hold(() => ['sk-old-0003']);
-		seal('');
-		hold(() => ['sk-new-0004']);
-		expect(seal('sk-old-0003 sk-new-0004')).toBe('<removed> <removed>');
+		engine.boot('', '', 'test', nothing);
+		engine.attempt('set mcp url a http://a/mcp\nset mcp key a sk-old-0003', 'admin', nothing);
+		engine.seal('');
+		engine.attempt('set mcp key a sk-new-0004', 'admin', nothing);
+		expect(engine.seal('sk-old-0003 sk-new-0004')).toBe('<removed> <removed>');
 	});
 
 	it('leaves the value of a key to the engine that holds it and to the commands that write a file of it', () => {
@@ -26,8 +24,9 @@ describe('the keychain', () => {
 		expect(readers.filter((f) => !/\/(engine|commands)\//.test(f))).toEqual([]);
 	});
 
-	it('takes a secret that holds another whole', () => {
-		hold(() => ['sk-1', 'sk-1-long']);
-		expect(seal('a sk-1-long b sk-1')).toBe('a <removed> b <removed>');
+	it('takes a secret that holds another whole, one the user typed for a server as one of a key', () => {
+		engine.learn('sk-1');
+		engine.learn('sk-1-long');
+		expect(engine.seal('a sk-1-long b sk-1')).toBe('a <removed> b <removed>');
 	});
 });

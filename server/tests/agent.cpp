@@ -1030,6 +1030,10 @@ int main() {
     engine_run("no endpoints t9", ENGINE_ADMIN);
     law(held && !engine_get("endpoints key", "t9") && known("sk-dropped-1234"),
         "a secret the configuration drops stays sealed in what still holds it");
+    keychain_learn("typed-for-a-server");
+    keychain_learn("");
+    law(known("typed-for-a-server") && !known(""),
+        "a secret the user typed for a server is known from then on, as one of the configuration");
 
     conversation gone;
     gone.id = random_uuid();

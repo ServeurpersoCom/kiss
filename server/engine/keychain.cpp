@@ -93,6 +93,13 @@ words_t keychain_secrets(const engine_reader & config) {
 static std::mutex g_known_mutex;
 static words_t    g_known;
 
+void keychain_learn(const std::string & secret) {
+    if (!secret.empty()) {
+        std::lock_guard<std::mutex> lock(g_known_mutex);
+        g_known.push_back(secret);
+    }
+}
+
 words_t keychain_known() {
     words_t now;
     engine_with([&](const engine_reader & config) { now = keychain_secrets(config); });

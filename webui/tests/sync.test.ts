@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { learn } from '../src/engine/keychain.js';
+import { engine } from '../src/lib/shared.js';
 import { ATTACHED_STORAGE_KEY, NEWLINE, storeName } from '../src/lib/config.js';
 import { app } from '../src/lib/app.svelte.js';
 import { restore } from '../src/lib/state.svelte.js';
@@ -440,7 +440,7 @@ describe('the conversations of a KiSS server', () => {
 
 	it('run the lines the server asks of the pages, what they answer going to the server with the secrets of the page sealed', async () => {
 		const s = server();
-		learn('sk-page-only');
+		engine.learn('sk-page-only');
 		const ran: string[] = [];
 		serve({
 			run: async (id, lines) => (
