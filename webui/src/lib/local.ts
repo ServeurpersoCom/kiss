@@ -213,6 +213,18 @@ export function act(name: string, body: object): { id?: string } {
 	return done.created ? { id: done.created } : {};
 }
 
+// the conversations a batch erased go, each alone: one another hand erased
+// since is gone as the batch said, and holds none of the others back
+export function erase(ids: readonly string[]): void {
+	for (const id of ids) {
+		try {
+			act('erase', { ids: [id] });
+		} catch (e) {
+			console.debug((e as Error).message);
+		}
+	}
+}
+
 // whether a turn runs on the page, in a conversation other than the one given
 export const busy = (but?: string): boolean => host.turns().some((t) => t.id !== but);
 

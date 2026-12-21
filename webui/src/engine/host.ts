@@ -25,7 +25,7 @@ import { FACTORY_FILE, NEWLINE, SITE_CONFIG_URL, SPACE, storeName } from '../lib
 import factoryText from '../../client.conf?raw';
 import { commands, modules } from './registry.js';
 import { hold } from './keychain.js';
-import { act as acting } from '../lib/local.js';
+import { erase } from '../lib/local.js';
 import {
 	engine,
 	type Ask,
@@ -324,11 +324,6 @@ function kept(attempt: Attempt): void {
 			throw new Error('the browser refuses to store the configurations');
 		}
 	}
-}
-
-// the conversations go, as the erase action lets them go
-function erase(ids: readonly string[]): void {
-	acting('erase', { ids });
 }
 
 // one batch: every attempt runs whole inside the engine, and between two of

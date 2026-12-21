@@ -499,6 +499,20 @@ describe('a detached page', () => {
 		expect(host.owed()).toEqual([]);
 	});
 
+	it('lets go a conversation a batch erased though another it erased went since', async () => {
+		const k = await page();
+		const local = await import('../src/lib/local.js');
+		network(endpoint([{ content: 'hello' }, { content: 'hello' }]));
+		await k.run(WITH_E, 'user');
+		const one = await k.say('one');
+		await k.over(one);
+		const two = await k.say('two');
+		await k.over(two);
+		await k.remove([one]);
+		local.erase([one, two]);
+		expect(k.app.conversations).toEqual([]);
+	});
+
 	it('lets a conversation go from the page, the browser and the URL, its draft with it', async () => {
 		const k = await page();
 		const { draftOf, keep } = await import('../src/lib/drafts.js');

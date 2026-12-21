@@ -231,14 +231,11 @@ void agent_quit() {
 }
 
 void agent_erase(const std::vector<std::string> & ids) {
-    const json_mut   made = json_new();
-    yyjson_mut_val * body = yyjson_mut_obj(made.get());
-    yyjson_mut_doc_set_root(made.get(), body);
-    yyjson_mut_val * list = yyjson_mut_obj_add_arr(made.get(), body, "ids");
+    // each alone: one another hand erased since is gone as the batch said,
+    // and holds none of the others back
     for (const std::string & id : ids) {
-        yyjson_mut_arr_add_strcpy(made.get(), list, id.c_str());
+        agent_act("erase", "{\"ids\":[" + json_quote(id) + "]}");
     }
-    agent_act("erase", json_write(made));
 }
 
 action_done agent_act(const std::string & name, const std::string & body) {

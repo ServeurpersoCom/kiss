@@ -636,6 +636,13 @@ int main() {
         when([&] { return !agent_busy(waiting.id); });
         law(started && erased.find("- waiting-") == 0 && free,
             "a conversation a line erases while its turn waits for the user takes its turn with it: " + erased);
+        // a batch that erased two, one gone since by another hand: the other
+        // goes all the same
+        agent_erase({ "gone-since", waiting.id });
+        library_follower look;
+        library_follow(look, 0, {}, clock_now());
+        law(look.held.find(waiting.id) == look.held.end(),
+            "a conversation a batch erased goes though another it erased went since");
     }
     library_follower page;
     agent_attach();
