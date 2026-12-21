@@ -197,6 +197,37 @@ int main() {
                             "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}",
                         "application/json");
     });
+    // a server of the 2026-07-28 era whose calls answer what is no result
+    server.Post("/resultless", [](const httplib::Request & req, httplib::Response & res) {
+        const std::shared_ptr<yyjson_doc> doc(yyjson_read(req.body.data(), req.body.size(), 0), yyjson_doc_free);
+        const std::string method = yyjson_get_str(yyjson_obj_get(yyjson_doc_get_root(doc.get()), "method"));
+        const std::string how    = req.get_header_value("X-Answer");
+        const std::string done   = "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[]}}";
+        if (method == "server/discover") {
+            res.set_content(
+                "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"resultType\":\"complete\","
+                "\"supportedVersions\":[\"2026-07-28\"]}}",
+                "application/json");
+        } else if (method == "tools/list") {
+            res.set_content("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"tools\":[{\"name\":\"s\"}]}}",
+                            "application/json");
+        } else if (how == "absent") {
+            res.set_content("{\"jsonrpc\":\"2.0\",\"id\":1}", "application/json");
+        } else if (how == "null") {
+            res.set_content("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":null}", "application/json");
+        } else if (how == "other") {
+            res.set_content("{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[]}}", "application/json");
+        } else if (how == "refused") {
+            res.status = 503;
+            res.set_content(event(done), "text/event-stream");
+        } else if (how == "after") {
+            // the answer to another request, then the one to this one
+            res.set_content(event("{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"isError\":true}}") + event(done),
+                            "text/event-stream");
+        } else {
+            res.set_content(done, "application/json");
+        }
+    });
     // a server of the 2026-07-28 era that lists its tool once the law lets it
     server.Post("/gated", [](const httplib::Request & req, httplib::Response & res) {
         const std::shared_ptr<yyjson_doc> doc(yyjson_read(req.body.data(), req.body.size(), 0), yyjson_doc_free);
@@ -278,6 +309,23 @@ int main() {
     }
     law(threw, "a server that answers what does not read serves nothing");
     law(mcp_kept(bad).empty(), "a server never listed keeps no tools");
+    {
+        // a call holds once its server answers its result, an object under
+        // the number of the request, whatever the status it answers with
+        remote resultless = r;
+        resultless.name   = "resultless";
+        resultless.url    = "http://127.0.0.1:" + std::to_string(port) + "/resultless";
+        std::string held;
+        for (const char * how : { "whole", "after", "absent", "null", "other", "refused" }) {
+            resultless.headers = std::string("X-Answer: ") + how;
+            try {
+                held += mcp_call(resultless, "s", "{}", stop, none, nullptr).ok ? "+" : "-";
+            } catch (const std::exception &) {
+                held += "!";
+            }
+        }
+        law(held == "++!!!!", "a call that answers no result of its own fails: " + held);
+    }
     {
         // a server named anew while it lists: what the old one answers, late,
         // takes nothing from the one named now, whether it lists or fails

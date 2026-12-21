@@ -30,6 +30,16 @@ static const char * const CLIENT_NAME      = "kiss";
 // the first status of an answer that did not go
 static const int HTTP_REFUSED = 300;
 
+// the number of every request, one at a time on its own exchange: the answer
+// to it bears that number
+static const int REQUEST_ID = 1;
+
+// whether a message a server sent answers the request of the exchange
+static bool answers(yyjson_val * root) {
+    yyjson_val * id = yyjson_obj_get(root, "id");
+    return yyjson_is_int(id) && yyjson_get_int(id) == REQUEST_ID;
+}
+
 // the token of the partial results of the last call
 static std::atomic<uint64_t> g_partials{ 0 };
 
@@ -97,7 +107,7 @@ static void request(mcp_asked &         m,
     yyjson_mut_val * root = yyjson_mut_obj(doc.get());
     yyjson_mut_doc_set_root(doc.get(), root);
     yyjson_mut_obj_add_str(doc.get(), root, "jsonrpc", "2.0");
-    yyjson_mut_obj_add_int(doc.get(), root, "id", 1);
+    yyjson_mut_obj_add_int(doc.get(), root, "id", REQUEST_ID);
     json_put(doc.get(), root, "method", method);
     yyjson_mut_val * p = json_value(doc.get(), params);
     yyjson_mut_obj_add_val(doc.get(), root, "params", p);
@@ -127,11 +137,12 @@ static json_doc answer(const mcp_asked & m, const std::string & unanswered) {
     if (x.notification && x.status < HTTP_REFUSED) {
         return nullptr;
     }
-    if (x.found) {
-        return x.found;
-    }
+    // a status that refuses holds no result, whatever its body says
     if (x.status >= HTTP_REFUSED) {
         throw api_error(url + " answers " + std::to_string(x.status) + " " + trim(x.all));
+    }
+    if (x.found) {
+        return x.found;
     }
     json_doc d = json_read(x.all);
     if (!d) {
@@ -141,14 +152,19 @@ static json_doc answer(const mcp_asked & m, const std::string & unanswered) {
 }
 
 // the result of the request that ended, by its method; throws the error the
-// server answers
+// server answers, and an answer that holds no result of that request, an
+// object under its number, as no call went well that told nothing of it
 static json_doc result(const mcp_asked & m, const std::string & method, const std::string & unanswered) {
-    json_doc     d   = answer(m, unanswered);
-    yyjson_val * err = yyjson_obj_get(yyjson_doc_get_root(d.get()), "error");
+    json_doc     d    = answer(m, unanswered);
+    yyjson_val * root = yyjson_doc_get_root(d.get());
+    yyjson_val * err  = yyjson_obj_get(root, "error");
     if (err) {
         yyjson_val * message = yyjson_obj_get(err, "message");
         throw api_error(m.server.url + " " + method + ": " +
                         (yyjson_is_str(message) ? yyjson_get_str(message) : "error"));
+    }
+    if (!answers(root) || !yyjson_is_obj(yyjson_obj_get(root, "result"))) {
+        throw api_error(m.server.url + " " + method + ": answers no result of the request");
     }
     return d;
 }
@@ -527,7 +543,7 @@ bool mcp_piece(mcp_asked & m, const char * piece, size_t n, const tool_partial &
         json_doc     d      = json_read(event);
         yyjson_val * root   = d ? yyjson_doc_get_root(d.get()) : nullptr;
         yyjson_val * method = yyjson_obj_get(root, "method");
-        if (yyjson_obj_get(root, "result") || yyjson_obj_get(root, "error")) {
+        if (answers(root) && (yyjson_obj_get(root, "result") || yyjson_obj_get(root, "error"))) {
             x.found = d;
         } else if (m.state == MCP_CALLING && yyjson_is_str(method) && !yyjson_obj_get(root, "id")) {
             heard(m, yyjson_get_str(method), yyjson_obj_get(root, "params"), partial);
