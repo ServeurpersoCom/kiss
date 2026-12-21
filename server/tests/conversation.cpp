@@ -465,6 +465,8 @@ int main() {
         "an erased conversation goes at once, its file alone once the store keeps it");
     law(library_follow(f, 10, secrets, NOW) == "{\"set\":[\"one\"],\"value\":null}\n",
         "a follower gets an erased conversation as null");
+    law(library_follow(f, 0, secrets, NOW).empty() && library_follow(f, 0, secrets, NOW).empty(),
+        "a follower is told nothing while nothing changed");
     {
         // a file the store cannot erase stays owed: the conversation would
         // come back at the next start

@@ -13,6 +13,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <mutex>
+#include <set>
 
 // a conversation, the versions of the library it last changed and grew at,
 // the entry a turn grows, its pulse, what it asks, why its file is not
@@ -32,6 +33,9 @@ static std::mutex              g_mutex;
 static std::condition_variable g_changed;
 static std::vector<held>       g_held;
 static uint64_t                g_version = 0;
+// how many times conversations went, so a follower looks for those gone only
+// when some did
+static uint64_t                g_went    = 0;
 // the conversations gone whose file is still to remove
 static words_t                 g_gone;
 // the conversations gone whose file a host took to erase and has not told
@@ -56,6 +60,9 @@ void library_load(std::vector<conversation> found) {
         g_held.push_back(std::move(h));
     }
     sort_held();
+    // those that came are told to whoever follows already
+    ++g_version;
+    g_changed.notify_all();
 }
 
 void library_each(const std::function<void(const conversation &)> & read_one) {
@@ -178,6 +185,7 @@ void library_remove(const words_t & ids) {
         g_held.erase(std::remove_if(g_held.begin(), g_held.end(), [&](const held & h) { return h.c.id == id; }),
                      g_held.end());
         g_gone.push_back(id);
+        ++g_went;
         ++g_version;
         g_changed.notify_all();
         log_info("Library", "Erased %s", id.c_str());
@@ -359,6 +367,11 @@ std::string library_follow(library_follower & f, int wait_ms, const words_t & se
     if (f.started && wait_ms > 0) {
         g_changed.wait_for(lock, std::chrono::milliseconds(wait_ms), [&] { return g_version != f.seen; });
     }
+    // nothing changed since the follower last asked: nothing to tell, whatever
+    // the library holds
+    if (f.started && f.seen == g_version) {
+        return "";
+    }
     f.seen = g_version;
     if (!f.started) {
         f.started = true;
@@ -394,13 +407,22 @@ std::string library_follow(library_follower & f, int wait_ms, const words_t & se
             }
         }
     }
-    for (auto it = f.held.begin(); it != f.held.end();) {
-        if (find_held(it->first) != g_held.end()) {
-            ++it;
-            continue;
+    // the conversations gone, looked for only once one went since the follower
+    // last asked, each found by its id among those held
+    if (f.gone != g_went) {
+        f.gone = g_went;
+        std::set<std::string> here;
+        for (const held & h : g_held) {
+            here.insert(h.c.id);
         }
-        out += set_event(json_quote(it->first), "null");
-        it = f.held.erase(it);
+        for (auto it = f.held.begin(); it != f.held.end();) {
+            if (here.count(it->first)) {
+                ++it;
+                continue;
+            }
+            out += set_event(json_quote(it->first), "null");
+            it = f.held.erase(it);
+        }
     }
     return out;
 }

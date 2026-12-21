@@ -119,6 +119,8 @@ struct library_follower {
     bool                                started = false;
     std::map<std::string, library_held> held;
     uint64_t                            seen = 0;
+    // how many times conversations had gone when it last asked
+    uint64_t                            gone = 0;
 };
 
 // the version of the protocol of the events, which the first one names
