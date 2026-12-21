@@ -166,6 +166,16 @@ int main() {
                 !has(after, "memory"),
             "write completes with memory, erase, or the words of a key");
     }
+    {
+        // a line of the startup-config that stays out leaves its tool no more
+        // open than the user asked: the factory opens bash, the line closed it
+        const std::string saved = read(conf);
+        std::ofstream(conf, std::ios::binary) << saved << "set tools use bash closed\n";
+        engine_start(configs.u8string(), "test");
+        const std::string held = engine_get("tools use", "bash").value_or("");
+        std::ofstream(conf, std::ios::binary) << saved;
+        law(held == "never", "a tool whose line of the startup-config stays out is used never: " + held);
+    }
     engine_start(configs.u8string(), "test");
     law(!shell("zsh") && !shell("powershell") && shell("bash"), "the boot reads the no lines back");
     law(admin("show diff running-config startup-config") == "! no difference",

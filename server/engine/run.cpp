@@ -510,9 +510,33 @@ static std::string refusal(const std::string & text) {
     return join(out, "; ");
 }
 
+// a line that stays out and sets a guarded register of several values, the
+// use of a tool, leaves it no more open than whoever wrote the line asked:
+// the layer below may open it, so the register takes its most closed value
+// until the line is fixed; what this adds to what the line is told with
+static std::string closed(layer & target, const std::string & line) {
+    try {
+        const words_t words = tokenize(line);
+        if (words.size() < 2 || words[0] != "set") {
+            return "";
+        }
+        const key_words kw = schema_read(words_t(words.begin() + 1, words.end()));
+        if (!kw.def->guard || kw.def->kind != ENGINE_ENUM) {
+            return "";
+        }
+        const std::string & least       = kw.def->values.front();
+        target[stored(kw.key, kw.item)] = least;
+        return "; " + kw.key + (kw.item.empty() ? "" : " " + kw.item) + " is " + least + " until the line is fixed";
+    } catch (const std::exception &) {
+        return "";
+    } catch (const incomplete &) {
+        return "";
+    }
+}
+
 // a configuration enters a layer as IOS runs one at boot: a line the parser
 // refuses stays out, named by its number, never by its text, which may hold a
-// secret; then the rest goes block by block, a block its batch refuses staying
+// secret, a guarded register it sets closed meanwhile; then the rest goes block by block, a block its batch refuses staying
 // out, tried again once others entered, as one item may name another; returns
 // each line and block that stays out and why
 static words_t enter(layer & target, const std::string & text) {
@@ -527,7 +551,7 @@ static words_t enter(layer & target, const std::string & text) {
         try {
             compile(line, false, target);
         } catch (const std::runtime_error & e) {
-            out.push_back("line " + std::to_string(i + 1) + ": " + e.what());
+            out.push_back("line " + std::to_string(i + 1) + ": " + e.what() + closed(target, line));
             continue;
         }
         const std::string b  = block_of(line);

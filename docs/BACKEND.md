@@ -328,7 +328,11 @@ start the file runs as IOS boots: a line the parser refuses stays out, then the 
 block, an item with all its lines, a block a rule refuses staying out and tried again once others
 entered, as one item may name another. The log tells each one, `startup-config skips shells z:
 shells: shells command z is not set`, and the server starts on the rest, never stopped by a bad
-line. The factory configuration holds the rules of every module, or the binary does not start. The
+line. A line that would have set a guarded register, `tools use`, and stays out for its value leaves
+that item on the least open value, never on what the factory configuration gives it:
+`startup-config skips line 3: tools use: "off" is not one of never ask always; tools use bash is
+never until the line is fixed`, so a file written for another version opens no tool it meant to
+close. The factory configuration holds the rules of every module, or the binary does not start. The
 result is the running configuration, in memory; `copy running-config startup-config` writes it back
 to the file whole. A server that finds no folder but a `server.conf`, where the startup-config lived
 before, says where to move it and stops.
