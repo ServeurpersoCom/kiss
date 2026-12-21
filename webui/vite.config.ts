@@ -76,7 +76,8 @@ const layers: CssPlugin = {
 
 export default defineConfig({
 	plugins: [
-		svelte({ compilerOptions: { cssHash: scope } }),
+		// the page holds its Svelte options here, in no file of its own
+		svelte({ configFile: false, compilerOptions: { cssHash: scope } }),
 		viteSingleFile(),
 		katexWoff2Only(),
 		kissGzip()
@@ -104,6 +105,9 @@ export default defineConfig({
 		// a time zone ahead of UTC, so a law tells local time from UTC
 		env: { TZ: 'Europe/Paris' },
 		include: ['tests/*.test.ts'],
+		// a law that holds tells one line: what it writes to the console is
+		// told only when it breaks, as the laws of the server tell their log
+		silent: 'passed-only',
 		setupFiles: ['tests/setup.ts'],
 		// the tokens of the page, which the style module reads as its keys
 		css: { include: [/tokens\.css/] }
