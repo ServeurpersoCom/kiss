@@ -3,11 +3,13 @@ import type { Assistant, Conversation } from '../src/lib/types.js';
 import { ALWAYS, ONCE } from '../src/engine/engine.js';
 import { calling, listed, mcp, streamed } from './servers.js';
 
-// what the browser keeps of the conversations, by id, and the text of a
-// conversation it takes no write of, none when it takes them all
+// what the browser keeps of the conversations, by id, the text of a
+// conversation it takes no write of, none when it takes them all, and whether
+// it lets none go
 const browser = vi.hoisted(() => ({
 	kept: new Map<string, object>(),
-	full: null as string | null
+	full: null as string | null,
+	stuck: false
 }));
 
 vi.mock('../src/lib/db.js', () => ({
@@ -18,6 +20,8 @@ vi.mock('../src/lib/db.js', () => ({
 	keepConversations: async (owed: { id: string; text: string | null }[]) => {
 		if (owed.some((f) => browser.full !== null && f.text?.includes(browser.full)))
 			throw new Error('the quota is spent');
+		if (browser.stuck && owed.some((f) => f.text === null))
+			throw new Error('the browser lets nothing go');
 		for (const f of owed) {
 			if (f.text === null) browser.kept.delete(f.id);
 			else browser.kept.set(f.id, JSON.parse(f.text).conversations[0]);
@@ -81,6 +85,7 @@ beforeEach(() => {
 	localStorage.clear();
 	browser.kept.clear();
 	browser.full = null;
+	browser.stuck = false;
 	vi.unstubAllGlobals();
 	history.pushState(null, '', location.pathname);
 });
@@ -403,6 +408,27 @@ describe('a detached page', () => {
 		await vi.waitFor(() => expect(local.busy()).toBe(false));
 		expect(k.app.conversations).toEqual([]);
 		expect(k.app.asks).toEqual([]);
+	});
+
+	it('owes the browser a conversation it could not let go, until it lets it go', async () => {
+		const k = await page();
+		const local = await import('../src/lib/local.js');
+		network(endpoint([{ content: 'hello' }]));
+		await k.run(WITH_E, 'user');
+		const id = await k.say('one');
+		await k.over(id);
+		await vi.waitFor(() => expect(browser.kept.has(id)).toBe(true));
+		browser.stuck = true;
+		await k.remove([id]);
+		await local.tend();
+		expect(browser.kept.has(id)).toBe(true);
+		browser.stuck = false;
+		await local.tend();
+		await vi.waitFor(() => expect(browser.kept.has(id)).toBe(false));
+		// and owes it no more: nothing is asked of the browser again
+		const { host } = await import('../src/lib/shared.js');
+		await vi.waitFor(() => expect(host.owed()).toEqual([]));
+		expect(host.owed()).toEqual([]);
 	});
 
 	it('lets a conversation go from the page, the browser and the URL, its draft with it', async () => {

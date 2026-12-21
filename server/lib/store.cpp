@@ -65,11 +65,11 @@ void store_keep(const words_t & secrets) {
         std::error_code ec;
         if (f.text) {
             why = file_replace(path, *f.text);
-            library_written(f.id, why);
         } else {
             fs::remove(path, ec);
             why = ec ? "cannot erase: " + ec.message() : "";
         }
+        library_written(f.id, why);
         if (!why.empty()) {
             log_error("Library", "%s: %s", path.u8string().c_str(), why.c_str());
         }

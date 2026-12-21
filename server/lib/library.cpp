@@ -34,6 +34,9 @@ static std::vector<held>       g_held;
 static uint64_t                g_version = 0;
 // the conversations gone whose file is still to remove
 static words_t                 g_gone;
+// the conversations gone whose file a host took to erase and has not told
+// erased yet: owed again with whatever the library owes next
+static words_t                 g_erasing;
 
 static std::vector<held>::iterator find_held(const std::string & id) {
     return std::find_if(g_held.begin(), g_held.end(), [&](const held & h) { return h.c.id == id; });
@@ -149,7 +152,14 @@ void library_asking(const std::string & id, const std::string & question) {
 void library_written(const std::string & id, const std::string & unwritten) {
     std::lock_guard<std::mutex> lock(g_mutex);
     const auto                  it = find_held(id);
-    if (it != g_held.end() && it->unwritten != unwritten) {
+    if (it == g_held.end()) {
+        // the file of a conversation gone is erased: no more owed
+        if (unwritten.empty()) {
+            g_erasing.erase(std::remove(g_erasing.begin(), g_erasing.end(), id), g_erasing.end());
+        }
+        return;
+    }
+    if (it->unwritten != unwritten) {
         it->unwritten = unwritten;
         it->version   = ++g_version;
         g_changed.notify_all();
@@ -187,11 +197,18 @@ bool library_owing(int wait_ms) {
 std::vector<library_file> library_owed(const words_t & secrets) {
     std::lock_guard<std::mutex> lock(g_mutex);
     std::vector<library_file>   out;
-    for (const std::string & id : g_gone) {
-        if (find_held(id) == g_held.end()) {
-            out.push_back({ id, std::nullopt });
+    // a conversation gone is owed until its host tells its file erased; one
+    // that came back under its id is written instead
+    words_t                     erasing;
+    for (const words_t * gone : { &g_erasing, &g_gone }) {
+        for (const std::string & id : *gone) {
+            if (find_held(id) == g_held.end() && std::find(erasing.begin(), erasing.end(), id) == erasing.end()) {
+                erasing.push_back(id);
+                out.push_back({ id, std::nullopt });
+            }
         }
     }
+    g_erasing = erasing;
     g_gone.clear();
     for (held & h : g_held) {
         if (h.owed) {

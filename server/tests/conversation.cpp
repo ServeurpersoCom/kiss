@@ -466,6 +466,26 @@ int main() {
         "an erased conversation goes at once, its file alone once the store keeps it");
     law(library_follow(f, 10, secrets, NOW) == "{\"set\":[\"one\"],\"value\":null}\n",
         "a follower gets an erased conversation as null");
+    {
+        // a file the store cannot erase stays owed: the conversation would
+        // come back at the next start
+        conversation stuck;
+        stuck.id = "stuck";
+        library_create(stuck);
+        store_keep(secrets);
+        fs::remove(root / "stuck.json");
+        fs::create_directories(root / "stuck.json" / "held");
+        library_remove({ "stuck" });
+        log_level_set(LOG_ERROR);
+        store_keep(secrets);
+        const bool kept = fs::exists(root / "stuck.json");
+        fs::remove_all(root / "stuck.json" / "held");
+        store_keep(secrets);
+        log_level_set(LOG_INFO);
+        law(kept && !fs::exists(root / "stuck.json") && library_owed(secrets).empty(),
+            "a file the store could not erase is owed until it erases it");
+        library_follow(f, 10, secrets, NOW);
+    }
 
     {
         // random changes of every kind, read by followers at three paces;

@@ -51,7 +51,8 @@ void library_asking(const std::string & id, const std::string & question);
 
 // the file of a conversation written as it was taken, or why it was not,
 // which every follower is told while it stands, woken when it changes; held
-// in memory only
+// in memory only; the file of a conversation gone erased, or why it was not,
+// which keeps it owed
 void library_written(const std::string & id, const std::string & unwritten);
 
 // why the file of a conversation does not hold it as it was last taken, empty
@@ -73,7 +74,8 @@ struct library_file {
 bool library_owing(int wait_ms);
 
 // the files the library owes, each as it stands now, taken: what it owes
-// from then on is what changes after
+// from then on is what changes after, and the files of the conversations
+// gone that no host told erased, owed with it again
 std::vector<library_file> library_owed(const words_t & secrets);
 
 // what a follower holds of an entry a turn writes: the length of every string,

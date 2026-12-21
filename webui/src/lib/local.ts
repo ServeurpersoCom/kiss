@@ -83,7 +83,7 @@ function told(): void {
 
 // the files the core owes stored in the browser, one writer at a time, so a
 // conversation always ends on the last state taken, the core told how each
-// write went
+// went, a write as an erase, which it owes again while the browser refuses it
 let writing: Promise<void> = Promise.resolve();
 
 function keep(): Promise<void> {
@@ -94,7 +94,7 @@ function keep(): Promise<void> {
 			() => '',
 			(e: Error) => e?.message ?? 'the browser refuses to store the conversations'
 		);
-		for (const f of owed) if (f.text !== null) host.written(f.id, why);
+		for (const f of owed) host.written(f.id, why);
 		told();
 	});
 	return writing;
