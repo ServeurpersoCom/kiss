@@ -226,12 +226,14 @@ async function sending(id: string | undefined, text: string): Promise<boolean> {
 // with the key typed, the item written whole and alone to the startup-config,
 // its url and its key in one write, whatever else the running configuration
 // leaves unsaved, so a key is typed once; a server that fails otherwise took
-// no key, and none is kept for it
+// no key, and none is kept for it, and one named anew while it answered is
+// asked again as it is named now
 export async function unlock(): Promise<void> {
 	const given = new Set<string>();
 	const typed = new Set<string>();
 	for (;;) {
-		const { locked, open } = await doors(settings);
+		const { locked, open, moved } = await doors(settings);
+		if (moved) continue;
 		const name = locked.find((n) => !given.has(n));
 		if (name === undefined) {
 			for (const taken of [...typed].filter((n) => open.includes(n)))

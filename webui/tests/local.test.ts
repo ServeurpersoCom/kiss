@@ -419,6 +419,28 @@ describe('a detached page', () => {
 		expect(kept).toContain('mcp key l');
 	});
 
+	it('keeps no server named anew while it answered for the one it was', async () => {
+		const k = await page();
+		const locked = mcp({ key: 'right' });
+		network({
+			'http://l/mcp': async (req) => {
+				// its url changes while it lists its tools with the key typed
+				const { method } = await req.clone().json();
+				if (req.headers.get('authorization') && method === 'tools/list')
+					await k.run('set mcp url l http://other/mcp', 'user');
+				return locked.answer(req);
+			}
+		});
+		await k.run('set mcp url l http://l/mcp', 'user');
+		const unlocking = k.unlock();
+		await vi.waitFor(() => expect(k.app.asks).toHaveLength(1));
+		const [ask] = k.app.asks;
+		if (ask.kind !== 'secret') throw new Error('no key asked');
+		ask.settle('right');
+		await unlocking;
+		expect((await k.run('show startup-config', 'user')).text).not.toContain('mcp');
+	});
+
 	it('keeps no key its server did not take', async () => {
 		const k = await page();
 		const locked = mcp({ key: 'right' });

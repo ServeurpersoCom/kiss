@@ -69,12 +69,20 @@ export function served(
 // how the servers stand to their keys, by name: those that take no request
 // without the right one, and those that serve their tools, which alone took
 // the key they were sent; one that fails otherwise, down or refusing for
-// another reason, is neither
-export async function doors(config: ConfigReader): Promise<{ locked: string[]; open: string[] }> {
+// another reason, is neither; and whether a server was named anew while it
+// answered, its url, its key or a header of it changed: what it answered then
+// tells nothing of the server named now
+export async function doors(
+	config: ConfigReader
+): Promise<{ locked: string[]; open: string[]; moved: boolean }> {
+	const named = (): string =>
+		JSON.stringify(config.names('mcp').map((name) => [name, host.reach(name)]));
+	const asked = named();
 	const all = await served(config);
 	return {
 		locked: all.filter((s) => s.status === UNAUTHORIZED).map((s) => s.server),
-		open: all.filter((s) => !s.error).map((s) => s.server)
+		open: all.filter((s) => !s.error).map((s) => s.server),
+		moved: named() !== asked
 	};
 }
 
