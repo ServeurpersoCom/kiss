@@ -32,6 +32,45 @@ KiSS    set endpoints url hf https://router.huggingface.co/v1
         + set style fg #141413
 ```
 
+## Architecture
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/user-attachments/assets/700127b7-bff9-4b69-9528-b29082e8114c">
+  <source media="(prefers-color-scheme: light)" srcset="https://github.com/user-attachments/assets/1601b9f4-138e-423e-9a7e-1b454e87c43b">
+  <img alt="KiSS: one core, thin hosts" src="https://github.com/user-attachments/assets/1601b9f4-138e-423e-9a7e-1b454e87c43b">
+</picture>
+
+KiSS is also a research project in agentic architecture: what an agent harness becomes when every
+rule of it is written once, as a machine that starts no thread and reaches no socket, clock or file.
+
+- **One core.** `core/` holds what KiSS does: the CLI and its engine, the protocols of the
+  endpoints, the MCP client, the conversations, the turn of the agent and the compaction of its
+  history. A turn is a state machine: it takes what happened and names the one thing it awaits
+  next, a request sent, a pause, a file written, a tool run, an answer of the user.
+- **Thin hosts.** A host does that one thing and hands the result back, holding no rule of its
+  own. The server links the core natively and does it with threads, sockets and files; the page
+  runs the same core compiled to WebAssembly and does it with `fetch` and IndexedDB. A page
+  detached from its server is a server of its own.
+- **The build holds the line.** `core/` builds on its own directory alone: a file of it that
+  reaches for a socket or a thread fails the build of the server and of the page alike.
+
+```
+core/      the core, written once, with its laws
+server/    its host on a machine: the agent, HTTP, the tools, the console
+webui/     its host in a browser, and the page
+```
+
+### Where it goes
+
+A goal to explore: a core that waits on nothing should run wherever a host can send a request and
+keep a file, down to a microcontroller. The board in view is an ESP32-P4, two RISC-V cores at
+400 MHz and 32 MB of PSRAM on 5 x 5 cm, holding the whole harness, its CLI, its MCP client, its
+conversations and its page, the model answering over the network.
+
+Such a target is a measure as much as a host: every byte the core holds shows there. What it
+frees there, it frees on the server and in the page too, with the same features and code as simple
+as before.
+
 ## Endpoints
 
 KiSS speaks the OpenAI compatible chat completions for now, plus the Anthropic Messages API and the
@@ -102,7 +141,8 @@ build/server
 ```
 
 The server serves the page on http://127.0.0.1:8089/ and the MCP of the machine beside it, as
-`docs/BACKEND.md` describes. `./buildwebui.sh` rebuilds the page first, when it changes.
+`docs/BACKEND.md` describes. `./buildwebui.sh` rebuilds the page first, when it changes, compiling
+`core/` to WebAssembly with the WASI SDK.
 
 It starts on `configs/startup-config.conf` of the directory it starts in, keeps its conversations in
 `conversations/` there, and serves `client.conf` of that directory to the page when there is one;
@@ -116,8 +156,8 @@ KiSS is developed with KiSS, by a variety of models, Claude, GPT, Qwen, GLM and 
 rootless container they reach through MCP.
 
 [docs/FRONTEND.md](docs/FRONTEND.md): the page, its engine, the grammar, the firewall, and every
-law the tests hold. [docs/BACKEND.md](docs/BACKEND.md): the server, its configuration, its tools and
-its MCP.
+law the tests hold. [docs/BACKEND.md](docs/BACKEND.md): the core and the server, the configuration,
+the tools and the MCP.
 
 ## License
 
