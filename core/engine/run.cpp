@@ -438,11 +438,14 @@ static engine_result batch(layer &                target,
         if (ctx.title) {
             // told as a key that changes is: the title it had, the one it takes
             std::string       before;
-            const std::string why = library_change(ctx.conversation, [&](::conversation & c) {
-                before  = c.title;
-                c.title = *ctx.title;
-                return std::string();
-            });
+            const std::string why = library_change(
+                ctx.conversation,
+                [&](::conversation & c) {
+                    before  = c.title;
+                    c.title = *ctx.title;
+                    return std::string();
+                },
+                LIBRARY_UPDATE);
             if (!why.empty()) {
                 return failed(std::nullopt, alone, why);
             }

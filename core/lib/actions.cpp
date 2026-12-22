@@ -55,12 +55,17 @@ static bool known(const std::string & id) {
 
 // a conversation changed as change says, change refusing with its own status;
 // one gone is unknown
-static refusal changed(const std::string & id, const std::function<refusal(conversation &)> & change) {
+static refusal changed(const std::string &                            id,
+                       library_edit                                   edit,
+                       const std::function<refusal(conversation &)> & change) {
     refusal           r;
-    const std::string why = library_change(id, [&](conversation & c) {
-        r = change(c);
-        return r.why;
-    });
+    const std::string why = library_change(
+        id,
+        [&](conversation & c) {
+            r = change(c);
+            return r.why;
+        },
+        edit);
     if (why.empty()) {
         return {};
     }
@@ -246,7 +251,7 @@ static refusal pin(acting & a) {
     if (!yyjson_is_bool(pinned)) {
         return { MALFORMED, "the body holds no pinned" };
     }
-    return changed(a.id, [&](conversation & c) {
+    return changed(a.id, LIBRARY_UPDATE, [&](conversation & c) {
         c.pinned = yyjson_get_bool(pinned);
         return refusal{};
     });
@@ -308,20 +313,35 @@ static refusal retry(acting & a) {
 // a change of the tree: a turn taken before it refuses it, one taken after
 // it starts from it, as a turn is taken before it writes its entry, under
 // the lock of the change
-static refusal moved(const acting & a, const std::function<void(conversation &)> & move) {
-    return changed(a.id, [&](conversation & c) {
+static refusal moved(const acting & a, bool dropping) {
+    bool          empty = false;
+    const refusal r     = changed(a.id, dropping ? LIBRARY_CHANGE : LIBRARY_UPDATE, [&](conversation & c) {
+        const conversation_entry * e = entry_of(c, a.entry);
+        if (!e) {
+            return refusal{ UNKNOWN, "unknown entry \"" + a.entry + "\"" };
+        }
+        if (dropping && e->role != ROLE_CLI) {
+            return refusal{ MALFORMED, "\"" + a.entry + "\" is not a command" };
+        }
         if (turns_busy(a.id)) {
             return refusal{ CONFLICT, AGENT_BUSY };
         }
-        move(c);
+        if (dropping) {
+            conversation_drop(c, a.entry);
+            empty = c.entries.empty();
+        } else {
+            c.leaf = conversation_latest(c, a.entry);
+        }
         return refusal{};
     });
+    if (!r.status && empty) {
+        library_remove({ a.id });
+    }
+    return r;
 }
 
 static refusal browse(acting & a) {
-    conversation_entry e;
-    const refusal      r = held(a, e);
-    return r.status ? r : moved(a, [&](conversation & c) { c.leaf = conversation_latest(c, a.entry); });
+    return moved(a, false);
 }
 
 // a message that waits for the turn leaves it; a command leaves its
@@ -330,23 +350,7 @@ static refusal drop(acting & a) {
     if (!a.target.empty()) {
         return turns_unwait(a.id, a.entry) ? refusal{} : refusal{ CONFLICT, "the message no longer waits" };
     }
-    conversation_entry e;
-    refusal            r = held(a, e);
-    if (r.status) {
-        return r;
-    }
-    if (e.role != ROLE_CLI) {
-        return { MALFORMED, "\"" + a.entry + "\" is not a command" };
-    }
-    bool empty = false;
-    r          = moved(a, [&](conversation & c) {
-        conversation_drop(c, a.entry);
-        empty = c.entries.empty();
-    });
-    if (!r.status && empty) {
-        library_remove({ a.id });
-    }
-    return r;
+    return moved(a, true);
 }
 
 // an action a page sends: its name, what it does, and what its body names, a

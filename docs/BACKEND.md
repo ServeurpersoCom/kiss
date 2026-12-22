@@ -503,10 +503,11 @@ indices of the file format:
 | `{"set":["<id>"],"value":{...}}` | a conversation that came or changed, whole |
 | `{"set":["<id>"],"value":null}` | a conversation gone |
 | `{"add":[...],"text":"..."}` | the text a string of a turn gained |
-| `{"add":[...],"value":{...}}` | an entry, a round or a call that came to a turn |
+| `{"add":[...],"value":{...}}` | a new entry (including a CLI line), round or call |
 | `{"set":["<id>","entries",<n>],"value":{...}}` | the reply whole once it ends |
 | `{"set":["<id>","leaf"],"value":"..."}` | the entry the thread ends on |
 | `{"set":["<id>","title"],"value":"..."}` | the title the conversation takes |
+| `{"set":["<id>","pinned"],"value":true}` | pin the conversation, `null` to remove the pin |
 | `{"set":["<id>","updated"],"value":<n>}` | the moment the reply entered, which orders the conversations |
 | `{"set":[...,"calls",<n>],"value":{...}}` | a call whole, once its outcome came |
 | `{"set":[...,"rounds",<n>,"opaque"],"value":{...}}` | the items the protocol of a round keeps, whole, as one more came |
@@ -515,11 +516,15 @@ indices of the file format:
 | `{"set":["<id>","waiting"],"value":[{id, text}]}` | the messages that wait for the turn, `null` once none does |
 | `{"set":["<id>","unwritten"],"value":"..."}` | why the file of the conversation is not written, `null` once it is |
 
-A reply brings its entry and the message it answers when that too enters, then the leaf, title
-and time of the conversation. As the reply grows it sends what it gains. Once it ends, its entry
-comes whole, with the calls that stand, its stats and any error. Other changes send the
-conversation whole, with its turn, its question, the messages that wait and why its file is not
-written after it.
+A page gets new entries in order, then the fields that changed since it last read. A CLI line
+adds its entry and moves the leaf. Browsing moves only the leaf, even when the branch is long.
+A pin or a title can change while a reply grows. Only a new answer changes the time that orders
+the conversations.
+
+A reply brings its entry and the message it answers when that too enters. As the reply grows it
+sends what it gains. Once it ends, its entry comes whole, with the calls that stand, its stats and
+any error. Removing a command or taking a tree from another writer sends the conversation whole,
+followed by its turn, question, waiting messages and any error writing its file.
 
 ```
 {"add":["<id>","entries",3,"rounds",0,"text"],"text":"Hel"}

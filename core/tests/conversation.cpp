@@ -4,7 +4,7 @@
 // back to a branch as it was last written in and closes over an entry that
 // leaves; the library holds one conversation per file named by its id, leaves
 // out a file that does not read, writes a change whole, never a secret, and
-// tells a follower every conversation, then each change, whole, and each one
+// tells a follower every conversation, then what changed and each one
 // gone; every follower, through any run of changes, read at any pace, holds
 // what a new follower gets
 
@@ -374,16 +374,19 @@ int main() {
             first.find(",\"conversations\":[{\"id\":\"one\"") != std::string::npos,
         "a follower first gets every conversation, with the protocol and the moment of the server");
     law(library_follow(f, 10, NOW).empty(), "a follower gets nothing while nothing changes");
-    const std::string pinned  = library_change("one", [](conversation & c) {
-        c.pinned = false;
-        c.title  = "key sk-secret-0001";
-        return std::string();
-    });
+    const std::string pinned = library_change(
+        "one",
+        [](conversation & c) {
+            c.pinned = false;
+            c.title  = "key sk-secret-0001";
+            return std::string();
+        },
+        LIBRARY_UPDATE);
     const std::string changed = library_follow(f, 10, NOW);
-    law(pinned.empty() &&
-            changed.rfind("{\"set\":[\"one\"],\"value\":{\"id\":\"one\",\"title\":\"key <removed>\"", 0) == 0 &&
-            changed.find("pinned") == std::string::npos,
-        "a follower gets a changed conversation whole, its secrets sealed");
+    law(pinned.empty() && changed ==
+                              "{\"set\":[\"one\",\"title\"],\"value\":\"key <removed>\"}\n"
+                              "{\"set\":[\"one\",\"pinned\"],\"value\":null}\n",
+        "only the changed fields reach a follower, the title sealed and the pin gone");
     std::string kept;
     file_load(root / "one.json", SIZE_MAX, kept);
     const bool later = kept.find("key <removed>") == std::string::npos;
@@ -409,6 +412,7 @@ int main() {
             [&](conversation & c) {
                 conversation_say(c, c.leaf, "new", "pending", NOW);
                 c.title   = "new";
+                c.pinned  = true;
                 c.updated = NOW;
                 return std::string("no");
             },
@@ -432,7 +436,7 @@ int main() {
         const std::string appended = library_follow(f, 10, NOW);
         law(appended.find("{\"add\":[\"one\",\"entries\"],") == 0 &&
                 appended.find("{\"set\":[\"one\",\"leaf\"],\"value\":\"live\"}") != std::string::npos &&
-                appended.find("{\"set\":[\"one\",\"title\"],\"value\":\"key <removed>\"}") != std::string::npos &&
+                appended.find("\"title\"") == std::string::npos &&
                 appended.find("{\"set\":[\"one\"],") == std::string::npos,
             "a reply brings the entries it appends and selects its branch");
         law(appended.find("\"time\":1000,") != std::string::npos ||
@@ -858,20 +862,26 @@ int main() {
                     }
                     break;
                 case 1:
-                    library_change(id, [&](conversation & c) {
-                        conversation_entry e;
-                        e.text = word();
-                        conversation_append(c, c.leaf, e, "e" + std::to_string(step), NOW);
-                        c.updated = step;
-                        return std::string();
-                    });
+                    library_change(
+                        id,
+                        [&](conversation & c) {
+                            conversation_entry e;
+                            e.text = word();
+                            conversation_append(c, c.leaf, e, "e" + std::to_string(step), NOW);
+                            c.updated = step;
+                            return std::string();
+                        },
+                        LIBRARY_UPDATE);
                     break;
                 case 2:
-                    library_change(id, [&](conversation & c) {
-                        c.pinned = !c.pinned;
-                        c.title += word();
-                        return std::string();
-                    });
+                    library_change(
+                        id,
+                        [&](conversation & c) {
+                            c.pinned = !c.pinned;
+                            c.title += word();
+                            return std::string();
+                        },
+                        LIBRARY_UPDATE);
                     break;
                 case 3:
                     library_change(

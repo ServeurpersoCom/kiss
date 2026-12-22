@@ -237,10 +237,13 @@ static void lined(turn & t, double now, const std::string & output, bool ok, boo
     e.input  = engine_redact(t.line);
     e.output = output;
     e.ok     = ok;
-    logged(t.id, library_change(t.id, [&](conversation & c) {
-               conversation_append(c, c.leaf, std::move(e), t.first, now);
-               return std::string();
-           }));
+    logged(t.id, library_change(
+                     t.id,
+                     [&](conversation & c) {
+                         conversation_append(c, c.leaf, std::move(e), t.first, now);
+                         return std::string();
+                     },
+                     LIBRARY_UPDATE));
     log_info("Agent", "%s ran %s", conversation_shown(t.id).c_str(), ok ? "a line" : "a line that failed");
     t.lining  = false;
     t.compact = compact && !t.stopped;

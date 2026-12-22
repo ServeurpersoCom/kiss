@@ -23,6 +23,11 @@ struct held {
     conversation              c;
     uint64_t                  version   = 0;
     uint64_t                  structure = 0;
+    // Last change of each field, shared by every follower.
+    uint64_t                  leaf      = 0;
+    uint64_t                  title     = 0;
+    uint64_t                  updated   = 0;
+    uint64_t                  pinned    = 0;
     std::string               live;
     std::string               turn;
     std::string               asking;
@@ -144,27 +149,44 @@ std::string library_change(const std::string &                                id
     if (it == g_held.end()) {
         return "unknown conversation \"" + id + "\"";
     }
-    conversation & c     = it->c;
-    // A reply only appends entries and sets the title, leaf and time.
-    // Keep what a refusal restores. A finish settles in place.
-    const size_t   count = c.entries.size();
+    conversation & c      = it->c;
+    const size_t   count  = c.entries.size();
+    const bool     update = edit == LIBRARY_UPDATE || edit == LIBRARY_REPLY;
     conversation   saved;
     if (edit == LIBRARY_CHANGE) {
         saved = c;
-    } else if (edit == LIBRARY_REPLY) {
+    } else if (update) {
         saved.title   = c.title;
         saved.leaf    = c.leaf;
         saved.updated = c.updated;
+        saved.pinned  = c.pinned;
     }
     const std::string refused = change(edit == LIBRARY_CHANGE ? saved : c);
     if (!refused.empty()) {
-        if (edit == LIBRARY_REPLY) {
+        if (update) {
             c.entries.resize(count);
             c.title   = std::move(saved.title);
             c.leaf    = std::move(saved.leaf);
             c.updated = saved.updated;
+            c.pinned  = saved.pinned;
         }
         return refused;
+    }
+    if (update) {
+        bool       changed = count != c.entries.size();
+        const auto mark    = [&](uint64_t & version, bool differs) {
+            if (differs) {
+                version = g_version + 1;
+                changed = true;
+            }
+        };
+        mark(it->leaf, saved.leaf != c.leaf);
+        mark(it->title, saved.title != c.title);
+        mark(it->updated, saved.updated != c.updated);
+        mark(it->pinned, saved.pinned != c.pinned);
+        if (!changed) {
+            return "";
+        }
     }
     it->version = ++g_version;
     if (edit == LIBRARY_REPLY) {
@@ -172,13 +194,15 @@ std::string library_change(const std::string &                                id
         it->filed = 0;
     } else if (edit == LIBRARY_FINISH) {
         it->live.clear();
-    } else {
+    } else if (edit == LIBRARY_CHANGE) {
         c             = std::move(saved);
         it->structure = it->version;
     }
     it->owed  = true;
     it->whole = true;
-    sort_held();
+    if (edit == LIBRARY_CHANGE || it->updated == it->version) {
+        sort_held();
+    }
     g_changed.notify_all();
     return "";
 }
@@ -548,8 +572,8 @@ static library_held whole(const held & h) {
     return out;
 }
 
-// what a follower is told of the turn of a conversation and of its file,
-// A page sees the waiting messages with the secrets configured when it reads.
+// the messages that wait for a turn as a page reads them, sealed with the
+// secrets configured when it does
 static std::string waiting_json(const held & h) {
     if (h.waiting.empty()) {
         return "null";
@@ -565,6 +589,7 @@ static std::string waiting_json(const held & h) {
     return json_write(made);
 }
 
+// what a follower is told of the turn of a conversation and of its file,
 // each part once it differs from what the follower holds: its pulse, what it
 // asks, the messages that wait for it, why its file is not written
 static std::string turn_of(const held & h, library_held & mine) {
@@ -636,7 +661,8 @@ std::string library_follow(library_follower & f, int wait_ms, double now) {
         if (mine.version == h.version) {
             continue;
         }
-        mine.version = h.version;
+        const uint64_t seen = mine.version;
+        mine.version        = h.version;
         out += turn_of(h, mine);
         // A reply may have ended and another begun since the page read.
         // Its index stands until a change that sends the conversation whole.
@@ -660,9 +686,18 @@ std::string library_follow(library_follower & f, int wait_ms, double now) {
                     mine.shape = shape_of(e, mine.entries);
                 }
             }
-            out += set_event(id + ",\"leaf\"", json_quote(seal_text(*h.c.leaf, secrets)));
-            out += set_event(id + ",\"title\"", json_quote(seal_text(h.c.title, secrets)));
-            out += set_event(id + ",\"updated\"", std::to_string((int64_t) h.c.updated));
+        }
+        if (h.leaf > seen && h.c.leaf) {
+            out += set_event(json_quote(h.c.id) + ",\"leaf\"", json_quote(seal_text(*h.c.leaf, secrets)));
+        }
+        if (h.title > seen) {
+            out += set_event(json_quote(h.c.id) + ",\"title\"", json_quote(seal_text(h.c.title, secrets)));
+        }
+        if (h.updated > seen) {
+            out += set_event(json_quote(h.c.id) + ",\"updated\"", std::to_string((int64_t) h.c.updated));
+        }
+        if (h.pinned > seen) {
+            out += set_event(json_quote(h.c.id) + ",\"pinned\"", h.c.pinned ? "true" : "null");
         }
     }
     // the conversations gone, looked for only once one went since the follower

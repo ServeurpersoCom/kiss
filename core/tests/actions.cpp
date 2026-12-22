@@ -93,7 +93,15 @@ int main() {
         "a body that does not hold, a conversation unknown and an action unknown are refused each by its status, "
         "changing nothing");
 
+    library_follower watching;
+    const auto       events = [&] {
+        return library_follow(watching, 0, NOW);
+    };
+    events();
     const bool pinned = run("pin", "{\"id\":" + quoted(id) + ",\"pinned\":true}").status == 0 && held(id)->pinned;
+    law(events() == "{\"set\":[" + quoted(id) + ",\"pinned\"],\"value\":true}\n" &&
+            run("pin", "{\"id\":" + quoted(id) + ",\"pinned\":true}").status == 0 && events().empty(),
+        "a pin sends just the pin, and repeating it sends nothing");
     law(pinned && run("pin", "{\"id\":" + quoted(id) + ",\"pinned\":false}").status == 0 && !held(id)->pinned,
         "pin pins a conversation, and lets it go");
 
@@ -111,8 +119,12 @@ int main() {
         "an edit enters beside the message it edits, a turn answering it, the same text entering nothing, an "
         "answer and an entry unknown refused");
 
+    events();
     law(run("browse", named + "}").status == 0 && held(id)->leaf == std::optional<std::string>(forked->entries[1].id),
         "browse brings back a version, the thread ending where that version last ended");
+    law(events() == "{\"set\":[" + quoted(id) + ",\"leaf\"],\"value\":" + quoted(forked->entries[1].id) + "}\n" &&
+            run("browse", named + "}").status == 0 && events().empty(),
+        "browsing changes the leaf alone, and staying on that branch sends nothing");
 
     const action_done again =
         run("retry", "{\"id\":" + quoted(id) + ",\"entry\":" + quoted(forked->entries[1].id) + "}");
@@ -130,6 +142,16 @@ int main() {
             run("answer", "{\"id\":" + quoted(id) + "}").status == ACTION_MALFORMED,
         "an answer to a question that does not stand is a conflict, one that is no answer does not hold");
 
+    events();
+    const action_done title = run("command", "{\"id\":" + quoted(id) + ",\"input\":\"title Demo\"}");
+    settled(id);
+    const std::string written = events();
+    law(title.status == 0 && written.find("{\"add\":[" + quoted(id) + ",\"entries\"],") != std::string::npos &&
+            written.find(",\"title\"],\"value\":\"Demo\"}") != std::string::npos &&
+            written.find(",\"leaf\"],\"value\":") != std::string::npos &&
+            written.find("\"updated\"") == std::string::npos &&
+            written.find("{\"set\":[" + quoted(id) + "],") == std::string::npos,
+        "a command appends its line and sends the new leaf and title without the rest of the tree");
     const action_done typed = run("command", "{\"input\":\"show version\"}");
     turns_leave(typed.created);
     law(run("command", "{\"input\":\"show version\",\"id\":" + quoted(typed.created) + "}").status == ACTION_CONFLICT &&
@@ -236,6 +258,11 @@ int main() {
             e.rounds.back().text = "grown here";
         });
         library_asking(id, "{\"kind\":\"call\"}");
+        events();
+        law(run("pin", "{\"id\":" + quoted(id) + ",\"pinned\":true}").status == 0 &&
+                run("browse", named + "}").status == ACTION_CONFLICT &&
+                events() == "{\"set\":[" + quoted(id) + ",\"pinned\"],\"value\":true}\n",
+            "a pin during a reply leaves its question and branch in place, browsing still refused");
         conversation titled = *held(id);
         titled.title        = "titled";
         for (conversation_entry & e : titled.entries) {

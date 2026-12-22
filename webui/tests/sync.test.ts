@@ -164,10 +164,13 @@ describe('the conversations of a KiSS server', () => {
 		s.push({ set: ['a', 'turn'], value: null });
 		await vi.waitFor(() => expect('a' in app.replies).toBe(false));
 		expect(turnOf('a')).toBeUndefined();
-		s.push({ set: ['a'], value: { ...conversation('a', 'A2', 3), pinned: true } });
+		s.push({ set: ['a', 'title'], value: 'A2' });
+		s.push({ set: ['a', 'pinned'], value: true });
 		await vi.waitFor(() =>
 			expect(app.conversations[0]).toMatchObject({ id: 'a', title: 'A2', pinned: true })
 		);
+		s.push({ set: ['a', 'pinned'], value: null });
+		await vi.waitFor(() => expect('pinned' in app.conversations[0]).toBe(false));
 		s.push({ set: ['b'], value: null });
 		await vi.waitFor(() => expect(app.conversations.map((c) => c.id)).toEqual(['a']));
 	});
@@ -294,7 +297,9 @@ describe('the conversations of a KiSS server', () => {
 		await vi.waitFor(() => expect(app.asks).toHaveLength(1));
 		const [shown] = app.asks;
 		const said = (events: object[]) => s.say(events.map((e) => JSON.stringify(e)).join('\n'));
-		// pinned, it comes whole, then its question, in one message
+		// a pin leaves the question in place, as does a replacement tree
+		s.push({ set: ['a', 'pinned'], value: true });
+		expect(app.asks[0]).toBe(shown);
 		said([
 			{ set: ['a'], value: conversation('a', 'A', 1) },
 			{ set: ['a', 'asking'], value: request }
