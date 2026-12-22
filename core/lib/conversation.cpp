@@ -575,6 +575,11 @@ std::string conversation_json(const conversation & c, const words_t & secrets) {
     return sealed(doc.get(), conversation_val(doc.get(), c, FOLLOWED), secrets);
 }
 
+std::string conversation_entry_json(const conversation_entry & e, const words_t & secrets) {
+    const json_mut doc = json_new();
+    return sealed(doc.get(), entry_val(doc.get(), e, FOLLOWED), secrets);
+}
+
 std::string conversation_round_json(const conversation_round & r, const words_t & secrets) {
     const json_mut doc = json_new();
     return sealed(doc.get(), round_val(doc.get(), r, FOLLOWED), secrets);

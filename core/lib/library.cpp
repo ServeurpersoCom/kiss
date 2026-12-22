@@ -1,6 +1,6 @@
 // library.cpp: the conversations of the server, held under one lock, each
 // with the version of the library it last changed at, the version of its
-// last change other than a growth, and whether its file is owed
+// last change a page needs whole, and whether its file is owed
 
 #include "lib/library.h"
 
@@ -131,15 +131,16 @@ std::string library_change(const std::string &                                id
     if (!refused.empty()) {
         return refused;
     }
+    it->version = ++g_version;
     if (edit == LIBRARY_REPLY) {
         it->live  = changed.entries.back().id;
         it->filed = 0;
+    } else {
+        it->structure = it->version;
     }
-    it->c         = std::move(changed);
-    it->version   = ++g_version;
-    it->structure = it->version;
-    it->owed      = true;
-    it->whole     = true;
+    it->c     = std::move(changed);
+    it->owed  = true;
+    it->whole = true;
     sort_held();
     g_changed.notify_all();
     return "";
@@ -497,7 +498,7 @@ static std::string grown(const conversation_entry & e,
 
 // what a follower holds of a conversation sent whole
 static library_held whole(const held & h) {
-    library_held out{ h.version, h.structure, "", "", "", "", {} };
+    library_held out{ h.version, h.structure, h.c.entries.size(), "", "", "", "", {} };
     for (const conversation_entry & e : h.c.entries) {
         if (e.id == h.live) {
             out.shape = shape_of(e);
@@ -570,14 +571,29 @@ std::string library_follow(library_follower & f, int wait_ms, const words_t & se
             out += turn_of(h, f.held[h.c.id]);
             continue;
         }
-        out += turn_of(h, it->second);
-        if (it->second.version == h.version) {
+        library_held & mine = it->second;
+        if (mine.version == h.version) {
             continue;
         }
-        it->second.version = h.version;
+        mine.version = h.version;
+        out += turn_of(h, mine);
+        if (mine.entries < h.c.entries.size()) {
+            const std::string id = json_quote(h.c.id);
+            for (; mine.entries < h.c.entries.size(); ++mine.entries) {
+                const conversation_entry & e = h.c.entries[mine.entries];
+                out += add_value(id + ",\"entries\"", conversation_entry_json(e, secrets));
+                if (e.id == h.live) {
+                    mine.shape = shape_of(e);
+                }
+            }
+            out += set_event(id + ",\"leaf\"", json_quote(seal_text(*h.c.leaf, secrets)));
+            out += set_event(id + ",\"title\"", json_quote(seal_text(h.c.title, secrets)));
+            out += set_event(id + ",\"updated\"", std::to_string((int64_t) h.c.updated));
+            continue;
+        }
         for (size_t i = 0; i < h.c.entries.size(); i++) {
             if (h.c.entries[i].id == h.live) {
-                out += grown(h.c.entries[i], it->second.shape, json_quote(h.c.id) + ",\"entries\"," + std::to_string(i),
+                out += grown(h.c.entries[i], mine.shape, json_quote(h.c.id) + ",\"entries\"," + std::to_string(i),
                              secrets);
             }
         }

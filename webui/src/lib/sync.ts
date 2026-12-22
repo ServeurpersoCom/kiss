@@ -295,6 +295,7 @@ function apply(e: Event): void {
 		if (e.value === null) delete node[last];
 		else node[last] = e.value;
 		if (path.length === 2 && last === 'turn') turned(id, e.value as Turn | null);
+		if (path.length === 2 && last === 'updated') sorted();
 	} else if (e.text !== undefined) node[last] = String(node[last] ?? '') + e.text;
 	else (node[last] as unknown[]).push(e.value);
 	written.add(id);

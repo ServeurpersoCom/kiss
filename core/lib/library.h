@@ -142,12 +142,13 @@ struct library_shape {
 };
 
 // what a follower holds of a conversation: the version it read, the version
-// of its last change other than a growth, what it was told of its turn, of
+// that last required it whole, how many entries it holds, its turn,
 // its question, of the messages that wait and of its file, and the entry a
 // turn writes
 struct library_held {
     uint64_t      version   = 0;
     uint64_t      structure = 0;
+    size_t        entries   = 0;
     std::string   turn;
     std::string   asking;
     std::string   waiting;
@@ -171,7 +172,8 @@ constexpr int LIBRARY_PROTOCOL = 2;
 // what a follower is to apply, as events, one JSON object per line: every
 // conversation at its first call, with the protocol and now, the moment on
 // the clock of the host, which the moments of a pulse read on; after it,
-// a conversation changed otherwise than by growth, whole, one gone, as null,
+// the entries a reply appended, the title, leaf and time of the conversation,
+// a conversation otherwise changed, whole, one gone, as null,
 // the turn that answers in it, its pulse or null, what it asks the user, the
 // question or null, the messages that wait for it, or null once none does,
 // why its file is not written, or null once it is, and

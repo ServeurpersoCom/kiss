@@ -498,7 +498,10 @@ indices of the file format:
 | `{"set":["<id>"],"value":{...}}` | a conversation that came or changed, whole |
 | `{"set":["<id>"],"value":null}` | a conversation gone |
 | `{"add":[...],"text":"..."}` | the text a string of a turn gained |
-| `{"add":[...],"value":{...}}` | a round or a call that came to a turn |
+| `{"add":[...],"value":{...}}` | an entry, a round or a call that came to a turn |
+| `{"set":["<id>","leaf"],"value":"..."}` | the entry the thread ends on |
+| `{"set":["<id>","title"],"value":"..."}` | the title the conversation takes |
+| `{"set":["<id>","updated"],"value":<n>}` | the moment the reply entered, which orders the conversations |
 | `{"set":[...,"calls",<n>],"value":{...}}` | a call whole, once its outcome came |
 | `{"set":[...,"rounds",<n>,"opaque"],"value":{...}}` | the items the protocol of a round keeps, whole, as one more came |
 | `{"set":["<id>","turn"],"value":{...}}` | the pulse of the turn that answers, `null` once it ended |
@@ -506,7 +509,8 @@ indices of the file format:
 | `{"set":["<id>","waiting"],"value":[{id, text}]}` | the messages that wait for the turn, `null` once none does |
 | `{"set":["<id>","unwritten"],"value":"..."}` | why the file of the conversation is not written, `null` once it is |
 
-A turn sends what it gains, never the conversation again; a change of anything else sends the
+A reply brings its entry and the message it answers when that too enters, then the leaf, title
+and time of the conversation. As the reply grows it sends what it gains. Other changes send the
 conversation whole, with its turn, its question, the messages that wait and why its file is not
 written after it.
 

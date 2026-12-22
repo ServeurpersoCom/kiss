@@ -410,6 +410,10 @@ int main() {
             },
             LIBRARY_REPLY);
         const std::string appended = library_follow(f, 10, secrets, NOW);
+        law(appended.find("{\"add\":[\"one\",\"entries\"],") == 0 &&
+                appended.find("{\"set\":[\"one\",\"leaf\"],\"value\":\"live\"}") != std::string::npos &&
+                appended.find("{\"set\":[\"one\"],") == std::string::npos,
+            "a reply brings the entries it appends and selects its branch");
         law(appended.find("\"time\":1000,") != std::string::npos ||
                 appended.find("\"time\":1000}") != std::string::npos,
             "an entry enters at the moment its host gives, in whole milliseconds");

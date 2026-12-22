@@ -135,6 +135,8 @@ describe('the conversations of a KiSS server', () => {
 		});
 		await vi.waitFor(() => expect(app.conversations.map((c) => c.id)).toEqual(['b', 'a']));
 		expect(attached()).toBe(true);
+		s.push({ set: ['a', 'updated'], value: 3 });
+		await vi.waitFor(() => expect(app.conversations.map((c) => c.id)).toEqual(['a', 'b']));
 
 		s.push({ set: ['a', 'turn'], value: turn });
 		s.push({ add: ['a', 'entries', 1, 'rounds'], value: { reasoning: '', text: '', calls: [] } });
