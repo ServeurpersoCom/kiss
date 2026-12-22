@@ -210,6 +210,23 @@ int main() {
             "an endpoint named anew, a header of it changed, lists its models again");
     }
     {
+        engine_run("set endpoints key e temporary", ENGINE_ADMIN);
+        turn keyed;
+        open(keyed, START);
+        const bool changed = keyed.state == TURN_PICKING;
+        answered(keyed, START, HTTP_OK, JSON_TYPE, LIST);
+        turn_stopped(keyed, START);
+        engine_run("no endpoints key e", ENGINE_ADMIN);
+        turn back;
+        open(back, START);
+        law(changed && back.state == TURN_PICKING,
+            "a new list replaces the old one, even when the endpoint returns to its former key");
+        if (back.state == TURN_PICKING) {
+            answered(back, START, HTTP_OK, JSON_TYPE, LIST);
+        }
+        turn_stopped(back, START);
+    }
+    {
         turn empty;
         open(empty, START);
         stream(empty, START + TICK, DONE);

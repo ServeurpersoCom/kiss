@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <iterator>
 
 // the number of the last question asked, so every question of this server
 // has its own and an answer names the one it settles: the moment it is asked,
@@ -27,13 +28,25 @@ static uint64_t g_asked = 0;
 // the pages attached to this server
 static std::atomic<size_t> g_pages{ 0 };
 
-// the models each endpoint listed, by the url of its list and what a request
-// to it goes with, kept for the life of the server
-static std::map<std::string, api_named> g_lists;
+// One signature per endpoint, with a list for each path its protocols
+// ask. The signature holds the key, so a new one replaces it.
+struct model_lists {
+    std::string                      signature;
+    std::map<std::string, api_named> paths;
+};
 
-// the models the endpoint of the round listed, none when it listed none yet
-static api_named & kept(const turn & t) {
-    return g_lists[t.models.sent.url + "\n" + remote_signature(t.set.e.server)];
+static std::map<std::string, model_lists> g_lists;
+
+static const api_named & kept(const turn & t) {
+    static const api_named none;
+    const remote &         server = t.set.e.server;
+    const auto             it     = g_lists.find(server.name);
+    if (it == g_lists.end() || it->second.signature != remote_signature(server)) {
+        return none;
+    }
+    const auto & paths = it->second.paths;
+    const auto   list  = paths.find(t.set.e.speaks->models);
+    return list == paths.end() ? none : list->second;
 }
 
 size_t turn_attached(int more) {
@@ -345,6 +358,12 @@ static void configure(turn & t) {
         }
         set.pages = turn_attached() > 0 && config.get("tools use", AGENT_CLIENT_TOOL).value_or(USE_NEVER) != USE_NEVER;
     });
+    for (auto it = g_lists.begin(); it != g_lists.end();) {
+        const auto names = [&](const endpoint & e) {
+            return e.server.name == it->first;
+        };
+        it = std::none_of(set.endpoints.begin(), set.endpoints.end(), names) ? g_lists.erase(it) : std::next(it);
+    }
     mcp_forget(named);
 }
 
@@ -529,10 +548,17 @@ static void pick(turn & t, double now) {
     compose(t, now);
 }
 
-// the models the endpoint lists came, kept from then on: the one it lists is
+// the models the endpoint lists came: the one it lists is
 // the model of a round chat model names none for
 static void picked(turn & t, double now, const std::string & unanswered) {
-    kept(t) = models_end(t.models, unanswered);
+    api_named         models    = models_end(t.models, unanswered);
+    const remote &    server    = t.set.e.server;
+    model_lists &     lists     = g_lists[server.name];
+    const std::string signature = remote_signature(server);
+    if (lists.signature != signature) {
+        lists = { signature, {} };
+    }
+    lists.paths[t.set.e.speaks->models] = std::move(models);
     if (t.set.model.empty()) {
         t.set.model = models_only(kept(t));
     }
