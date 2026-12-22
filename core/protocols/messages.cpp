@@ -122,7 +122,7 @@ static void history(yyjson_mut_doc *                        d,
     }
 }
 
-static std::string body(const api_request & r) {
+static json_mut body(const api_request & r) {
     std::string max = api_parameter(r, MAX_TOKENS);
     if (max.empty()) {
         const json_doc info   = json_read(r.info);
@@ -171,7 +171,7 @@ static std::string body(const api_request & r) {
         }
     }
     yyjson_mut_obj_add_true(d, root, "stream");
-    return json_write(d);
+    return doc;
 }
 
 // the betas of the endpoint join the one the binding of thinking needs, as

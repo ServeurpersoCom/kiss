@@ -106,9 +106,11 @@ reply_asked reply_ask(const endpoint & e, const api_request & r, const words_t &
     a.sent.url     = reply_url(e, e.speaks->path);
     a.sent.headers = reply_headers(e);
     a.sent.headers.emplace(TYPE_HEADER, JSON_TYPE);
-    a.sent.timeout = e.server.timeout;
-    seal_json(e.speaks->body(r), secrets, a.sent.body);
-    a.read = e.speaks->reader();
+    a.sent.timeout      = e.server.timeout;
+    const json_mut body = e.speaks->body(r);
+    seal_doc(body.get(), secrets);
+    a.sent.body = json_write(body);
+    a.read      = e.speaks->reader();
     return a;
 }
 

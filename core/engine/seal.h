@@ -5,11 +5,16 @@
 // event
 
 #include "engine/text.h"
+#include "yyjson.h"
 
 #include <string>
 
 // a text with every secret replaced by <removed>, written as it is
 std::string seal_text(const std::string & text, const words_t & secrets);
+
+// a document about to be written, every string and every name of a property
+// sealed where it stands
+void seal_doc(yyjson_mut_doc * doc, const words_t & secrets);
 
 // a JSON text written again with every string and every name of a property
 // sealed as decoded, a number as it was written; false when the text is no

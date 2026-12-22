@@ -361,9 +361,7 @@ static std::string add_value(const std::string & path, const std::string & value
 }
 
 static std::string add_text(const std::string & path, const std::string & text, const words_t & secrets) {
-    std::string sealed;
-    seal_json(json_quote(text), secrets, sealed);
-    return "{\"add\":[" + path + "],\"text\":" + sealed + "}\n";
+    return "{\"add\":[" + path + "],\"text\":" + json_quote(seal_text(text, secrets)) + "}\n";
 }
 
 // the items the protocol of a round keeps, as the round writes them

@@ -2,11 +2,10 @@
 
 #include "engine/seal.h"
 
-#include "yyjson.h"
-
 #include <algorithm>
 #include <cstring>
 #include <memory>
+#include <string_view>
 
 std::string seal_text(const std::string & text, const words_t & secrets) {
     std::string out = text;
@@ -18,33 +17,38 @@ std::string seal_text(const std::string & text, const words_t & secrets) {
     return out;
 }
 
-// a JSON value copied into doc, every string and every name of a property
-// filtered as decoded, a number kept as it was written
-static yyjson_mut_val * sealed(yyjson_mut_doc * doc, yyjson_val * v, const words_t & secrets) {
-    if (yyjson_is_str(v)) {
-        const std::string t = seal_text(std::string(yyjson_get_str(v), yyjson_get_len(v)), secrets);
-        return yyjson_mut_strncpy(doc, t.data(), t.size());
+// a string or a name of a property sealed where it stands, its text rewritten
+// only when it holds a secret
+static void seal_string(yyjson_mut_doc * doc, yyjson_mut_val * v, const words_t & secrets) {
+    const std::string_view text(yyjson_mut_get_str(v), yyjson_mut_get_len(v));
+    if (std::none_of(secrets.begin(), secrets.end(),
+                     [&](const std::string & s) { return text.find(s) != std::string_view::npos; })) {
+        return;
     }
-    if (yyjson_is_arr(v)) {
-        yyjson_mut_val * out = yyjson_mut_arr(doc);
-        size_t           i, n;
-        yyjson_val *     x;
-        yyjson_arr_foreach(v, i, n, x) {
-            yyjson_mut_arr_append(out, sealed(doc, x, secrets));
+    const std::string sealed = seal_text(std::string(text), secrets);
+    yyjson_mut_set_strn(v, yyjson_mut_get_str(yyjson_mut_strncpy(doc, sealed.data(), sealed.size())), sealed.size());
+}
+
+static void seal_value(yyjson_mut_doc * doc, yyjson_mut_val * v, const words_t & secrets) {
+    size_t           i, n;
+    yyjson_mut_val * k;
+    yyjson_mut_val * x;
+    if (yyjson_mut_is_str(v)) {
+        seal_string(doc, v, secrets);
+    } else if (yyjson_mut_is_arr(v)) {
+        yyjson_mut_arr_foreach(v, i, n, x) {
+            seal_value(doc, x, secrets);
         }
-        return out;
-    }
-    if (yyjson_is_obj(v)) {
-        yyjson_mut_val * out = yyjson_mut_obj(doc);
-        size_t           i, n;
-        yyjson_val *     k;
-        yyjson_val *     x;
-        yyjson_obj_foreach(v, i, n, k, x) {
-            yyjson_mut_obj_add(out, sealed(doc, k, secrets), sealed(doc, x, secrets));
+    } else if (yyjson_mut_is_obj(v)) {
+        yyjson_mut_obj_foreach(v, i, n, k, x) {
+            seal_string(doc, k, secrets);
+            seal_value(doc, x, secrets);
         }
-        return out;
     }
-    return yyjson_val_mut_copy(doc, v);
+}
+
+void seal_doc(yyjson_mut_doc * doc, const words_t & secrets) {
+    seal_value(doc, yyjson_mut_doc_get_root(doc), secrets);
 }
 
 bool seal_json(const std::string & text, const words_t & secrets, std::string & out) {
@@ -53,8 +57,8 @@ bool seal_json(const std::string & text, const words_t & secrets, std::string & 
     if (!in) {
         return false;
     }
-    const std::shared_ptr<yyjson_mut_doc> doc(yyjson_mut_doc_new(nullptr), yyjson_mut_doc_free);
-    yyjson_mut_doc_set_root(doc.get(), sealed(doc.get(), yyjson_doc_get_root(in.get()), secrets));
+    const std::shared_ptr<yyjson_mut_doc> doc(yyjson_doc_mut_copy(in.get(), nullptr), yyjson_mut_doc_free);
+    seal_doc(doc.get(), secrets);
     size_t                      len = 0;
     const std::shared_ptr<char> json(yyjson_mut_write(doc.get(), 0, &len), free);
     if (!json) {

@@ -63,7 +63,7 @@ int main() {
         { "view", "views", "{\"type\":\"object\"}" }
     };
 
-    const std::string body = chat.body(r);
+    const std::string body = json_write(chat.body(r));
     law(body.find("\"temperature\":0.2,\"reasoning_effort\":\"low\",\"model\":\"m\"") != std::string::npos,
         "the parameters of the model go as they are typed");
     law(messages(body) ==
@@ -81,9 +81,11 @@ int main() {
             std::string::npos,
         "the tools as functions, the stream counting its tokens");
     r.info = "{\"id\":\"m\",\"architecture\":{\"input_modalities\":[\"text\"]}}";
-    law(messages(chat.body(r)).find("image_url") == std::string::npos, "a model that sees no image gets none");
+    law(messages(json_write(chat.body(r))).find("image_url") == std::string::npos,
+        "a model that sees no image gets none");
     r.info = "{\"id\":\"m\",\"architecture\":{\"input_modalities\":[\"text\",\"image\"]}}";
-    law(messages(chat.body(r)).find("image_url") != std::string::npos, "a model that sees images gets them");
+    law(messages(json_write(chat.body(r))).find("image_url") != std::string::npos,
+        "a model that sees images gets them");
 
     const auto read = chat.reader();
     const auto d    = read(
@@ -150,8 +152,8 @@ int main() {
         }
         law(bodies.size() == 4, "bodies.jsonl holds four bodies");
         bodies.resize(4);
-        law(protocol_chat().body(m) == bodies[3], "chat writes what the page writes of the same history");
-        law(protocol_messages().body(m) == bodies[0],
+        law(json_write(protocol_chat().body(m)) == bodies[3], "chat writes what the page writes of the same history");
+        law(json_write(protocol_messages().body(m)) == bodies[0],
             "messages writes what the page writes: thinking first, merged turns, results with images, an error");
         api_request o = with("responses",
                              "[{\"type\":\"reasoning\",\"id\":\"r1\",\"encrypted_content\":\"x\","
@@ -161,14 +163,14 @@ int main() {
             { "max_tokens",       "1024"    },
             { "reasoning_effort", "\"low\"" }
         };
-        law(protocol_responses().body(o) == bodies[1],
+        law(json_write(protocol_responses().body(o)) == bodies[1],
             "responses writes what the page writes: reasoning kept, the phase of the text, calls and outputs");
         api_request blind = with("responses", "[]");
         blind.parameters  = {};
         blind.info =
             "{\"id\":\"m\",\"max_tokens\":64000,\"capabilities\":{\"image_input\":{\"supported\":false},"
             "\"thinking\":{\"types\":{\"adaptive\":{\"supported\":false}}}}}";
-        law(protocol_messages().body(blind) == bodies[2],
+        law(json_write(protocol_messages().body(blind)) == bodies[2],
             "messages sends no image and no thinking to a model whose list says it takes none, its tokens from it");
         blind.info = "{}";
         bool needs = false;

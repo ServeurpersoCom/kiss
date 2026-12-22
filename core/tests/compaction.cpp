@@ -72,7 +72,7 @@ static std::vector<std::string> sent(const std::vector<conversation_entry> & mes
     r.model                                = "m";
     r.system                               = "s";
     r.messages                             = messages;
-    const std::string                 body = protocol_chat().body(r);
+    const std::string                 body = json_write(protocol_chat().body(r));
     const std::shared_ptr<yyjson_doc> doc(yyjson_read(body.data(), body.size(), 0), yyjson_doc_free);
     std::vector<std::string>          out;
     size_t                            i, n;

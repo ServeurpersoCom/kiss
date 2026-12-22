@@ -4,6 +4,7 @@
 // reads it, nothing of it reaching a socket, a file or a clock
 
 #include "lib/conversation.h"
+#include "lib/json.h"
 
 #include <functional>
 #include <map>
@@ -129,7 +130,7 @@ struct protocol {
     void (*headers)(api_headers & h);
     api_named                browser;
     std::vector<std::string> drops;
-    std::string (*body)(const api_request & r);
+    json_mut (*body)(const api_request & r);
     std::function<std::optional<api_delta>(const std::string & data)> (*reader)();
     const char * last;
 };

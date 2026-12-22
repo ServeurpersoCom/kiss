@@ -92,7 +92,7 @@ static void history(yyjson_mut_doc *                        d,
 }
 
 // one system message, first, as every template takes it
-static std::string body(const api_request & r) {
+static json_mut body(const api_request & r) {
     const json_mut   doc  = json_new();
     yyjson_mut_doc * d    = doc.get();
     yyjson_mut_val * root = yyjson_mut_obj(d);
@@ -117,7 +117,7 @@ static std::string body(const api_request & r) {
     }
     yyjson_mut_obj_add_true(d, root, "stream");
     yyjson_mut_obj_add_true(d, yyjson_mut_obj_add_obj(d, root, "stream_options"), "include_usage");
-    return json_write(d);
+    return doc;
 }
 
 static std::optional<api_delta> read_event(const std::string & data) {

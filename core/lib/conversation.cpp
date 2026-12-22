@@ -488,10 +488,8 @@ static yyjson_mut_val * conversation_val(yyjson_mut_doc * d, const conversation 
 // a value written as JSON, every secret sealed as decoded
 static std::string sealed(yyjson_mut_doc * d, yyjson_mut_val * root, const words_t & secrets) {
     yyjson_mut_doc_set_root(d, root);
-    const std::string text = json_write(d);
-    std::string       out;
-    seal_json(text, secrets, out);
-    return out;
+    seal_doc(d, secrets);
+    return json_write(d);
 }
 
 std::string conversation_json(const conversation & c, const words_t & secrets) {
