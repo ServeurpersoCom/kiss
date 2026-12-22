@@ -98,8 +98,11 @@ struct api_delta {
     // the endpoint tells that the model begins to generate, before any piece
     // of what it writes
     bool                        begun = false;
-    bool                        cut   = false;
-    bool                        end   = false;
+    // the reason the stream stopped, or a piece of the refusal it ended on
+    std::string                 stop;
+    bool                        refused = false;
+    bool                        cut     = false;
+    bool                        end     = false;
     std::optional<std::string>  error;
 };
 

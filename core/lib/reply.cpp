@@ -128,7 +128,7 @@ bool reply_head(reply_asked & a, int status, const std::string & said, const api
 
 bool reply_piece(reply_asked & a, const char * piece, size_t n, const std::function<void(const api_delta &)> & delta) {
     if (a.status != HTTP_OK) {
-        a.refused.append(piece, n);
+        a.http_body.append(piece, n);
         return true;
     }
     const std::string & url = a.asked.server.url;
@@ -146,6 +146,11 @@ bool reply_piece(reply_asked & a, const char * piece, size_t n, const std::funct
                 throw api_error(d->error->empty() ? url + " broke the stream" : *d->error);
             }
             if (d) {
+                if (d->refused) {
+                    a.refusal += d->stop;
+                } else if (!d->stop.empty()) {
+                    a.stop = d->stop;
+                }
                 delta(*d);
                 a.ended = d->end;
             }
@@ -175,11 +180,11 @@ std::optional<reply_again> reply_end(reply_asked & a, const std::string & unansw
         throw api_error(std::string("the stream ended before ") + e.speaks->last);
     }
     if (!among(TRANSIENT, a.status) || a.attempt > e.retries) {
-        throw reply_failure(e, a.status, a.said, a.type, a.refused);
+        throw reply_failure(e, a.status, a.said, a.type, a.http_body);
     }
     const reply_again again{ a.status, a.attempt, e.retries, e.pause };
     a.attempt++;
     a.status = 0;
-    a.refused.clear();
+    a.http_body.clear();
     return again;
 }

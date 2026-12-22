@@ -223,6 +223,14 @@ int main() {
                 mr("{\"type\":\"message_stop\"}")->end && !mr("{\"type\":\"ping\"}"),
             "messages reads thinking kept whole with its signature, a call by its index, the count and the end");
 
+        const auto denied =
+            mr(R"({"type":"message_delta","delta":{"stop_reason":"refusal","stop_details":{"category":"cyber"}}})");
+        const auto silent =
+            mr(R"({"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":0}})");
+        law(denied && denied->refused && denied->stop == "Messages refusal (cyber)" && silent && !silent->refused &&
+                silent->stop == "end_turn" && silent->usage == 0,
+            "messages reports a refusal without usage and distinguishes an ordinary stop with zero tokens");
+
         const auto rr = protocol_responses().reader();
         const auto add =
             rr("{\"type\":\"response.output_item.added\",\"output_index\":2,\"item\":{\"type\":"
@@ -312,7 +320,7 @@ int main() {
             "a status that passes is read");
         const auto again = reply_end(a, "");
         law(again && again->status == 503 && again->attempt == 1 && again->attempts == 2 && again->pause == 0.5 &&
-                a.attempt == 2 && a.status == 0 && a.refused.empty(),
+                a.attempt == 2 && a.status == 0 && a.http_body.empty(),
             "a status that passes asks the endpoint again after its pause");
 
         law(reply_head(a, 200, "OK", typed(EVENTS_TYPE)) && piece(a, hello.substr(0, 9)) && piece(a, hello.substr(9)) &&

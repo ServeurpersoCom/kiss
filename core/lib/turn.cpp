@@ -292,6 +292,10 @@ static void finish(turn & t, double now, const std::optional<std::string> & erro
                                }
                            }
                        }
+                       // a refusal drops this round alone, earlier calls stand
+                       if (t.state == TURN_STREAMING && !t.reply.refusal.empty()) {
+                           e.rounds.pop_back();
+                       }
                        e.rounds = conversation_settled(e.rounds);
                        e.error  = error;
                        if (spent) {
@@ -782,6 +786,9 @@ static void replied(turn & t, double now, const std::string & unanswered) {
     pulse_close(t.p, t.usage);
     // the request holds the whole history: it leaves once answered
     std::string().swap(t.reply.sent.body);
+    if (!t.reply.refusal.empty()) {
+        throw api_error(t.reply.refusal);
+    }
     if (t.summary) {
         // a summary runs no call, and one the output limit cuts, or that
         // writes nothing, fails the turn
@@ -797,7 +804,13 @@ static void replied(turn & t, double now, const std::string & unanswered) {
         stream(t, now);
         return;
     }
-    round_read(t, [&](const conversation_round & r) { t.count = r.calls.size(); });
+    round_read(t, [&](const conversation_round & r) {
+        t.count = r.calls.size();
+        if (!t.count && r.text.empty()) {
+            const std::string why = t.reply.stop.empty() ? "" : " (" + t.reply.stop + ")";
+            throw api_error("Endpoint " + e.server.name + " wrote no text or tool call" + why);
+        }
+    });
     t.call = 0;
     next_call(t, now);
 }

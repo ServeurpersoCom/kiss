@@ -77,7 +77,10 @@ struct reply_asked {
     int                                                               status  = 0;
     std::string                                                       said;
     std::string                                                       type;
-    std::string                                                       refused;
+    std::string                                                       http_body;
+    // what stopped the stream, and the refusal it may carry even on HTTP 200
+    std::string                                                       stop;
+    std::string                                                       refusal;
     api_events                                                        events;
     bool                                                              ended = false;
     std::exception_ptr                                                broke;

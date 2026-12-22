@@ -50,7 +50,7 @@ static std::string random_uuid() {
 
 // the models the endpoint of the test lists, and the events of its stream: a
 // call of the config tool, a text, the end
-static const std::string LIST = "{\"data\":[{\"id\":\"m\"}]}";
+static const std::string LIST = R"({"data":[{"id":"m","max_tokens":1024}]})";
 static const std::string CALL =
     "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"function\":{\"name\":\"config\","
     "\"arguments\":\"{\\\"description\\\":\\\"d\\\",\\\"lines\\\":\\\"show version\\\"}\"}}]}}]}\n\n";
@@ -208,6 +208,33 @@ int main() {
         open(same, START);
         law(again && same.state == TURN_STREAMING,
             "an endpoint named anew, a header of it changed, lists its models again");
+    }
+    {
+        turn empty;
+        open(empty, START);
+        stream(empty, START + TICK, DONE);
+        law(empty.state == TURN_DONE && answer().error == "Endpoint e wrote no text or tool call",
+            "a stream ending without text or a call tells the user");
+
+        engine_run("set endpoints protocol e messages", ENGINE_ADMIN);
+        turn t;
+        open(t, START);
+        if (t.state == TURN_PICKING) {
+            answered(t, START, HTTP_OK, JSON_TYPE, LIST);
+        }
+        stream(t, START + TICK,
+               "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":8}}}\n\n"
+               "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"partial\"}}\n\n"
+               "data: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\","
+               "\"id\":\"u\",\"name\":\"config\"}}\n\n"
+               "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"refusal\","
+               "\"stop_details\":{\"category\":\"cyber\"}},\"usage\":{\"output_tokens\":7}}\n\n"
+               "data: {\"type\":\"message_stop\"}\n\n");
+        const auto denied = answer();
+        law(t.state == TURN_DONE && denied.error == "Messages refusal (cyber)" && denied.rounds.empty() &&
+                denied.stats && denied.stats->tokens == 7 && denied.stats->context == 15,
+            "a refusal discards the partial round before a call runs and keeps the final counts");
+        engine_run("no endpoints protocol e", ENGINE_ADMIN);
     }
     {
         engine_run("set tools use config ask", ENGINE_ADMIN);

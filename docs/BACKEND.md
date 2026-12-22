@@ -758,6 +758,12 @@ it. A model holds no parameter its protocol never sends, `models top_k` for `res
 `messages` takes its tokens from `models max_tokens`, else from what the endpoint lists of the
 model, else asks for it.
 
+A round ending without text or a tool call reports an error. A refusal can arrive after text or
+a call has started. The turn drops that round from the conversation before running any of its
+calls, keeps earlier rounds and reports the refusal with the final token counts when supplied.
+For `messages`, `message_delta` carries `stop_reason: "refusal"` and, when given, the category
+in `stop_details`. The stream still closes with `message_stop`.
+
 It compacts a history from the `compaction` texts of the prompts.json of the page, which it embeds:
 once a request held `models compaction-trigger-tokens`, the steps but the last
 `compaction-preserve-steps` fold into a summary round of the turn before the next request, the

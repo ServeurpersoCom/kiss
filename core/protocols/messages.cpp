@@ -10,7 +10,6 @@
 #include "lib/protocol.h"
 
 #include <map>
-#include <memory>
 
 static const char * const NAME      = "messages";
 static const char * const VERSION   = "2023-06-01";
@@ -199,9 +198,8 @@ struct thought {
 // written to it or neither, come as the message starts, those generated so
 // far with every change of the message
 static std::function<std::optional<api_delta>(const std::string &)> reader() {
-    auto thinking = std::make_shared<std::map<int, thought>>();
-    auto prompt   = std::make_shared<std::optional<double>>();
-    return [thinking, prompt](const std::string & data) -> std::optional<api_delta> {
+    return [thinking = std::map<int, thought>{},
+            prompt   = std::optional<double>{}](const std::string & data) mutable -> std::optional<api_delta> {
         const json_doc doc = json_read(data);
         if (!doc) {
             throw std::runtime_error("not JSON");
@@ -215,7 +213,7 @@ static std::function<std::optional<api_delta>(const std::string &)> reader() {
             for (const char * count : { "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens" }) {
                 yyjson_val * n = yyjson_obj_get(u, count);
                 if (yyjson_is_num(n)) {
-                    *prompt = prompt->value_or(0) + yyjson_get_num(n);
+                    prompt = prompt.value_or(0) + yyjson_get_num(n);
                 }
             }
             out.begun = true;
@@ -225,7 +223,7 @@ static std::function<std::optional<api_delta>(const std::string &)> reader() {
             yyjson_val *      b    = yyjson_obj_get(e, "content_block");
             const std::string kind = json_text(yyjson_obj_get(b, "type"));
             if (kind == "thinking") {
-                (*thinking)[index] = {};
+                thinking[index] = {};
             }
             if (kind == "redacted_thinking") {
                 out.opaque = json_write(b);
@@ -253,20 +251,20 @@ static std::function<std::optional<api_delta>(const std::string &)> reader() {
                 out.calls.push_back({ index, "", "", json_text(yyjson_obj_get(delta, "partial_json")) });
                 return out;
             }
-            const auto block = thinking->find(index);
-            if (block != thinking->end() && kind == "thinking_delta") {
+            const auto block = thinking.find(index);
+            if (block != thinking.end() && kind == "thinking_delta") {
                 out.reasoning = json_text(yyjson_obj_get(delta, "thinking"));
                 block->second.thinking += out.reasoning;
                 return out;
             }
-            if (block != thinking->end() && kind == "signature_delta") {
+            if (block != thinking.end() && kind == "signature_delta") {
                 block->second.signature += json_text(yyjson_obj_get(delta, "signature"));
             }
             return std::nullopt;
         }
         if (type == "content_block_stop") {
-            const auto block = thinking->find(index);
-            if (block == thinking->end()) {
+            const auto block = thinking.find(index);
+            if (block == thinking.end()) {
                 return std::nullopt;
             }
             const json_mut   made = json_new();
@@ -280,13 +278,21 @@ static std::function<std::optional<api_delta>(const std::string &)> reader() {
         }
         if (type == "message_delta") {
             yyjson_val * usage = yyjson_obj_get(yyjson_obj_get(e, "usage"), "output_tokens");
-            out.cut            = json_text(yyjson_obj_get(yyjson_obj_get(e, "delta"), "stop_reason")) == "max_tokens";
+            yyjson_val * delta = yyjson_obj_get(e, "delta");
+            out.stop           = json_text(yyjson_obj_get(delta, "stop_reason"));
+            out.cut            = out.stop == "max_tokens";
+            if (out.stop == "refusal") {
+                const std::string category =
+                    json_text(yyjson_obj_get(yyjson_obj_get(delta, "stop_details"), "category"));
+                out.refused = true;
+                out.stop    = category.empty() ? "Messages refusal" : "Messages refusal (" + category + ")";
+            }
             if (!yyjson_is_num(usage)) {
-                return out.cut ? std::optional<api_delta>(out) : std::nullopt;
+                return out.stop.empty() ? std::nullopt : std::optional<api_delta>(out);
             }
             out.usage = yyjson_get_num(usage);
-            if (*prompt) {
-                out.context = **prompt + *out.usage;
+            if (prompt) {
+                out.context = *prompt + *out.usage;
             }
             return out;
         }
