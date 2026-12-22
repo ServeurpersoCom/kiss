@@ -1245,12 +1245,14 @@ __attribute__((export_name("conversations"))) int conversations(const char * tex
 // sealed: what export offers
 __attribute__((export_name("pack"))) int pack(const char * text, size_t size) {
     return answering(text, size, [](const std::string & input) {
-        const json_doc            doc = json_read(input);
-        const words_t             ids = words_of(yyjson_doc_get_root(doc.get()));
-        std::vector<conversation> packed;
+        const json_doc                    doc = json_read(input);
+        const words_t                     ids = words_of(yyjson_doc_get_root(doc.get()));
+        // a page has no thread: what the library holds stands until the file
+        // is written
+        std::vector<const conversation *> packed;
         library_each([&](const conversation & c) {
             if (std::find(ids.begin(), ids.end(), c.id) != ids.end()) {
-                packed.push_back(conversation_stored(c));
+                packed.push_back(&c);
             }
         });
         return conversation_file(packed, keychain_known());

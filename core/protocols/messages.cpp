@@ -68,7 +68,7 @@ static void history(yyjson_mut_doc *                          d,
                     bool                                      images) {
     for (const conversation_message & e : messages) {
         if (e.role == ROLE_USER) {
-            json_put(d, block(d, turn(d, list, "user"), "text"), "text", e.text);
+            json_ref(d, block(d, turn(d, list, "user"), "text"), "text", e.text);
         }
         if (e.role != ROLE_ASSISTANT) {
             continue;
@@ -87,7 +87,7 @@ static void history(yyjson_mut_doc *                          d,
                     }
                 }
                 if (!r.text.empty()) {
-                    json_put(d, block(d, content, "text"), "text", r.text);
+                    json_ref(d, block(d, content, "text"), "text", r.text);
                 }
                 for (const conversation_call & c : r.calls) {
                     yyjson_mut_val * b = block(d, content, "tool_use");
@@ -105,15 +105,15 @@ static void history(yyjson_mut_doc *                          d,
                 json_put(d, b, "tool_use_id", c.id);
                 if (images && !c.images.empty()) {
                     yyjson_mut_val * parts = yyjson_mut_obj_add_arr(d, b, "content");
-                    json_put(d, block(d, parts, "text"), "text", c.result);
+                    json_ref(d, block(d, parts, "text"), "text", c.result);
                     for (const conversation_image & i : c.images) {
                         yyjson_mut_val * source = yyjson_mut_obj_add_obj(d, block(d, parts, "image"), "source");
                         yyjson_mut_obj_add_str(d, source, "type", "base64");
                         json_put(d, source, "media_type", i.mime);
-                        json_put(d, source, "data", i.data);
+                        json_ref(d, source, "data", i.data);
                     }
                 } else {
-                    json_put(d, b, "content", c.result);
+                    json_ref(d, b, "content", c.result);
                 }
                 if (c.ok == false) {
                     yyjson_mut_obj_add_true(d, b, "is_error");

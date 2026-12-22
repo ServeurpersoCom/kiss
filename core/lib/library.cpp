@@ -261,7 +261,7 @@ library_took library_taken(std::vector<conversation>                  found,
             continue;
         }
         const auto filed = [&] {
-            return conversation_file({ conversation_stored(h.c) }, secrets);
+            return conversation_file({ &h.c }, secrets);
         };
         const std::string             stored = filed();
         const std::set<std::string>   known(it->known.begin(), it->known.end());
@@ -354,7 +354,7 @@ std::vector<library_file> library_owed(const words_t & secrets) {
     g_gone.clear();
     for (held & h : g_held) {
         if (h.owed) {
-            out.push_back({ h.c.id, conversation_file({ conversation_stored(h.c) }, secrets) });
+            out.push_back({ h.c.id, conversation_file({ &h.c }, secrets) });
             h.owed    = false;
             h.storing = entries_of(h.c);
         }

@@ -47,7 +47,7 @@ static void history(yyjson_mut_doc *                          d,
                     bool                                      images) {
     for (const conversation_message & e : messages) {
         if (e.role == ROLE_USER) {
-            json_put(d, message(d, list, "user"), "content", e.text);
+            json_ref(d, message(d, list, "user"), "content", e.text);
         }
         if (e.role != ROLE_ASSISTANT) {
             continue;
@@ -55,9 +55,9 @@ static void history(yyjson_mut_doc *                          d,
         for (const conversation_round * each : e.rounds) {
             const conversation_round & r = *each;
             yyjson_mut_val *           a = message(d, list, "assistant");
-            json_put(d, a, "content", r.text);
+            json_ref(d, a, "content", r.text);
             if (!r.reasoning.empty()) {
-                json_put(d, a, "reasoning_content", r.reasoning);
+                json_ref(d, a, "reasoning_content", r.reasoning);
             }
             if (!r.calls.empty()) {
                 yyjson_mut_val * calls = yyjson_mut_obj_add_arr(d, a, "tool_calls");
@@ -67,14 +67,14 @@ static void history(yyjson_mut_doc *                          d,
                     yyjson_mut_obj_add_str(d, call, "type", "function");
                     yyjson_mut_val * f = yyjson_mut_obj_add_obj(d, call, "function");
                     json_put(d, f, "name", c.name);
-                    json_put(d, f, "arguments", c.args);
+                    json_ref(d, f, "arguments", c.args);
                 }
             }
             std::vector<const conversation_image *> seen;
             for (const conversation_call & c : r.calls) {
                 yyjson_mut_val * t = message(d, list, "tool");
                 json_put(d, t, "tool_call_id", c.id);
-                json_put(d, t, "content", c.result);
+                json_ref(d, t, "content", c.result);
                 for (const conversation_image & i : c.images) {
                     seen.push_back(&i);
                 }

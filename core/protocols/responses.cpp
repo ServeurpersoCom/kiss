@@ -31,7 +31,7 @@ static void history(yyjson_mut_doc * d, yyjson_mut_val * list, const std::vector
         if (e.role == ROLE_USER) {
             yyjson_mut_val * m = yyjson_mut_arr_add_obj(d, list);
             yyjson_mut_obj_add_str(d, m, "role", "user");
-            json_put(d, m, "content", e.text);
+            json_ref(d, m, "content", e.text);
         }
         if (e.role != ROLE_ASSISTANT) {
             continue;
@@ -56,7 +56,7 @@ static void history(yyjson_mut_doc * d, yyjson_mut_val * list, const std::vector
             if (!r.text.empty()) {
                 yyjson_mut_val * m = yyjson_mut_arr_add_obj(d, list);
                 yyjson_mut_obj_add_str(d, m, "role", "assistant");
-                json_put(d, m, "content", r.text);
+                json_ref(d, m, "content", r.text);
                 if (!phase.empty()) {
                     json_put(d, m, "phase", phase);
                 }
@@ -65,17 +65,17 @@ static void history(yyjson_mut_doc * d, yyjson_mut_val * list, const std::vector
                 yyjson_mut_val * call = item(d, list, "function_call");
                 json_put(d, call, "call_id", c.id);
                 json_put(d, call, "name", c.name);
-                json_put(d, call, "arguments", c.args);
+                json_ref(d, call, "arguments", c.args);
             }
             for (const conversation_call & c : r.calls) {
                 yyjson_mut_val * out = item(d, list, "function_call_output");
                 json_put(d, out, "call_id", c.id);
                 if (c.images.empty()) {
-                    json_put(d, out, "output", c.result);
+                    json_ref(d, out, "output", c.result);
                     continue;
                 }
                 yyjson_mut_val * parts = yyjson_mut_obj_add_arr(d, out, "output");
-                json_put(d, item(d, parts, "input_text"), "text", c.result);
+                json_ref(d, item(d, parts, "input_text"), "text", c.result);
                 for (const conversation_image & image : c.images) {
                     json_put(d, item(d, parts, "input_image"), "image_url", api_data_url(image));
                 }

@@ -35,6 +35,13 @@ inline void json_put(yyjson_mut_doc * d, yyjson_mut_val * o, const char * key, c
     yyjson_mut_obj_add_strncpy(d, o, key, text.data(), text.size());
 }
 
+// a text the same way, read where it stands: it outlives the document
+inline void json_ref(yyjson_mut_doc * d, yyjson_mut_val * o, const char * key, const std::string & text) {
+    yyjson_mut_obj_add_strn(d, o, key, text.data(), text.size());
+}
+
+void json_ref(yyjson_mut_doc * d, yyjson_mut_val * o, const char * key, std::string && text) = delete;
+
 // a JSON text as a value of a document being built, null when it reads as none
 inline yyjson_mut_val * json_value(yyjson_mut_doc * d, const std::string & text) {
     const json_doc v = json_read(text);

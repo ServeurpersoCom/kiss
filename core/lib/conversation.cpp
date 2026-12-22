@@ -374,14 +374,33 @@ static void add_link(yyjson_mut_doc * d, yyjson_mut_val * o, const char * key, c
     }
 }
 
+// what a round holds once its turn stops: whether it streamed something, or
+// wrote its summary whole, and the calls that ran or were sent
+static bool settles(const conversation_call & c) {
+    return c.ok || c.sent;
+}
+
+static bool settles(const conversation_round & r) {
+    return r.kept ?
+               !r.folding && !r.text.empty() :
+               !r.reasoning.empty() || !r.text.empty() ||
+                   std::any_of(r.calls.begin(), r.calls.end(), [](const conversation_call & c) { return settles(c); });
+}
+
+// a conversation as a page follows it, or as it settled, as a file holds it
+enum form_t { FOLLOWED, SETTLED };
+
 // a call, its outcome once it ran, the output it gave so far while it runs
-static yyjson_mut_val * call_val(yyjson_mut_doc * d, const conversation_call & c) {
+static yyjson_mut_val * call_val(yyjson_mut_doc * d, const conversation_call & c, form_t form) {
     yyjson_mut_val * call = yyjson_mut_obj(d);
-    json_put(d, call, "id", c.id);
-    json_put(d, call, "name", c.name);
-    json_put(d, call, "args", c.args);
-    if (c.ok || !c.result.empty()) {
-        json_put(d, call, "result", c.result);
+    json_ref(d, call, "id", c.id);
+    json_ref(d, call, "name", c.name);
+    json_ref(d, call, "args", c.args);
+    if (!c.ok && form == SETTLED) {
+        json_put(d, call, "result", conversation_stopped(c.result));
+        yyjson_mut_obj_add_false(d, call, "ok");
+    } else if (c.ok || !c.result.empty()) {
+        json_ref(d, call, "result", c.result);
     }
     if (c.ok) {
         yyjson_mut_obj_add_bool(d, call, "ok", *c.ok);
@@ -390,24 +409,26 @@ static yyjson_mut_val * call_val(yyjson_mut_doc * d, const conversation_call & c
         yyjson_mut_val * images = yyjson_mut_obj_add_arr(d, call, "images");
         for (const conversation_image & i : c.images) {
             yyjson_mut_val * image = yyjson_mut_arr_add_obj(d, images);
-            json_put(d, image, "mime", i.mime);
-            json_put(d, image, "data", i.data);
+            json_ref(d, image, "mime", i.mime);
+            json_ref(d, image, "data", i.data);
         }
     }
     return call;
 }
 
-static yyjson_mut_val * round_val(yyjson_mut_doc * d, const conversation_round & r) {
+static yyjson_mut_val * round_val(yyjson_mut_doc * d, const conversation_round & r, form_t form) {
     yyjson_mut_val * o = yyjson_mut_obj(d);
-    json_put(d, o, "reasoning", r.reasoning);
-    json_put(d, o, "text", r.text);
+    json_ref(d, o, "reasoning", r.reasoning);
+    json_ref(d, o, "text", r.text);
     yyjson_mut_val * calls = yyjson_mut_obj_add_arr(d, o, "calls");
     for (const conversation_call & c : r.calls) {
-        yyjson_mut_arr_append(calls, call_val(d, c));
+        if (form == FOLLOWED || settles(c)) {
+            yyjson_mut_arr_append(calls, call_val(d, c, form));
+        }
     }
     if (r.opaque) {
         yyjson_mut_val * opaque = yyjson_mut_obj_add_obj(d, o, "opaque");
-        json_put(d, opaque, "protocol", r.opaque->protocol);
+        json_ref(d, opaque, "protocol", r.opaque->protocol);
         const json_doc items = json_read(r.opaque->items);
         yyjson_mut_obj_add_val(d, opaque, "items", yyjson_val_mut_copy(d, yyjson_doc_get_root(items.get())));
     }
@@ -418,22 +439,24 @@ static yyjson_mut_val * round_val(yyjson_mut_doc * d, const conversation_round &
 }
 
 // a message, the fields of its role
-static yyjson_mut_val * message_val(yyjson_mut_doc * d, const conversation_entry & e) {
+static yyjson_mut_val * message_val(yyjson_mut_doc * d, const conversation_entry & e, form_t form) {
     yyjson_mut_val * o = yyjson_mut_obj(d);
     switch (e.role) {
         case ROLE_USER:
             yyjson_mut_obj_add_str(d, o, "role", USER);
-            json_put(d, o, "text", e.text);
+            json_ref(d, o, "text", e.text);
             break;
         case ROLE_ASSISTANT:
             {
                 yyjson_mut_obj_add_str(d, o, "role", ASSISTANT);
                 yyjson_mut_val * rounds = yyjson_mut_obj_add_arr(d, o, "rounds");
                 for (const conversation_round & r : e.rounds) {
-                    yyjson_mut_arr_append(rounds, round_val(d, r));
+                    if (form == FOLLOWED || settles(r)) {
+                        yyjson_mut_arr_append(rounds, round_val(d, r, form));
+                    }
                 }
                 if (e.error) {
-                    json_put(d, o, "error", *e.error);
+                    json_ref(d, o, "error", *e.error);
                 }
                 if (e.compaction) {
                     yyjson_mut_obj_add_true(d, o, "compaction");
@@ -451,8 +474,8 @@ static yyjson_mut_val * message_val(yyjson_mut_doc * d, const conversation_entry
             }
         case ROLE_CLI:
             yyjson_mut_obj_add_str(d, o, "role", CLI);
-            json_put(d, o, "input", e.input);
-            json_put(d, o, "output", e.output);
+            json_ref(d, o, "input", e.input);
+            json_ref(d, o, "output", e.output);
             yyjson_mut_obj_add_bool(d, o, "ok", e.ok);
             break;
     }
@@ -460,18 +483,18 @@ static yyjson_mut_val * message_val(yyjson_mut_doc * d, const conversation_entry
 }
 
 // an entry, its message then where it sits in the tree
-static yyjson_mut_val * entry_val(yyjson_mut_doc * d, const conversation_entry & e) {
-    yyjson_mut_val * o = message_val(d, e);
-    json_put(d, o, "id", e.id);
+static yyjson_mut_val * entry_val(yyjson_mut_doc * d, const conversation_entry & e, form_t form) {
+    yyjson_mut_val * o = message_val(d, e, form);
+    json_ref(d, o, "id", e.id);
     add_link(d, o, "parent", e.parent);
     yyjson_mut_obj_add_val(d, o, "time", number_val(d, e.time));
     return o;
 }
 
-static yyjson_mut_val * conversation_val(yyjson_mut_doc * d, const conversation & c) {
+static yyjson_mut_val * conversation_val(yyjson_mut_doc * d, const conversation & c, form_t form) {
     yyjson_mut_val * o = yyjson_mut_obj(d);
-    json_put(d, o, "id", c.id);
-    json_put(d, o, "title", c.title);
+    json_ref(d, o, "id", c.id);
+    json_ref(d, o, "title", c.title);
     yyjson_mut_obj_add_val(d, o, "updated", number_val(d, c.updated));
     if (c.pinned) {
         yyjson_mut_obj_add_true(d, o, "pinned");
@@ -479,7 +502,7 @@ static yyjson_mut_val * conversation_val(yyjson_mut_doc * d, const conversation 
     add_link(d, o, "leaf", c.leaf);
     yyjson_mut_val * entries = yyjson_mut_obj_add_arr(d, o, "entries");
     for (const conversation_entry & e : c.entries) {
-        yyjson_mut_arr_append(entries, entry_val(d, e));
+        yyjson_mut_arr_append(entries, entry_val(d, e, form));
     }
     return o;
 }
@@ -493,26 +516,26 @@ static std::string sealed(yyjson_mut_doc * d, yyjson_mut_val * root, const words
 
 std::string conversation_json(const conversation & c, const words_t & secrets) {
     const json_mut doc = json_new();
-    return sealed(doc.get(), conversation_val(doc.get(), c), secrets);
+    return sealed(doc.get(), conversation_val(doc.get(), c, FOLLOWED), secrets);
 }
 
 std::string conversation_round_json(const conversation_round & r, const words_t & secrets) {
     const json_mut doc = json_new();
-    return sealed(doc.get(), round_val(doc.get(), r), secrets);
+    return sealed(doc.get(), round_val(doc.get(), r, FOLLOWED), secrets);
 }
 
 std::string conversation_call_json(const conversation_call & c, const words_t & secrets) {
     const json_mut doc = json_new();
-    return sealed(doc.get(), call_val(doc.get(), c), secrets);
+    return sealed(doc.get(), call_val(doc.get(), c, FOLLOWED), secrets);
 }
 
-std::string conversation_file(const std::vector<conversation> & conversations, const words_t & secrets) {
+std::string conversation_file(const std::vector<const conversation *> & conversations, const words_t & secrets) {
     const json_mut   doc  = json_new();
     yyjson_mut_val * root = yyjson_mut_obj(doc.get());
     yyjson_mut_obj_add_str(doc.get(), root, MARK, CONVERSATIONS);
     yyjson_mut_val * list = yyjson_mut_obj_add_arr(doc.get(), root, "conversations");
-    for (const conversation & c : conversations) {
-        yyjson_mut_arr_append(list, conversation_val(doc.get(), c));
+    for (const conversation * c : conversations) {
+        yyjson_mut_arr_append(list, conversation_val(doc.get(), *c, SETTLED));
     }
     return sealed(doc.get(), root, secrets) + "\n";
 }
@@ -523,31 +546,21 @@ std::string conversation_stopped(const std::string & output) {
 
 std::vector<conversation_round> conversation_settled(const std::vector<conversation_round> & rounds) {
     std::vector<conversation_round> out;
-    for (conversation_round r : rounds) {
-        std::vector<conversation_call> calls;
-        for (conversation_call c : r.calls) {
-            if (!c.ok && c.sent) {
+    for (const conversation_round & held : rounds) {
+        if (!settles(held)) {
+            continue;
+        }
+        conversation_round r = held;
+        r.calls.erase(
+            std::remove_if(r.calls.begin(), r.calls.end(), [](const conversation_call & c) { return !settles(c); }),
+            r.calls.end());
+        for (conversation_call & c : r.calls) {
+            if (!c.ok) {
                 c.result = conversation_stopped(c.result);
                 c.ok     = false;
             }
-            if (c.ok) {
-                calls.push_back(std::move(c));
-            }
         }
-        r.calls = std::move(calls);
-        if (r.kept ? !r.folding && !r.text.empty() : !r.reasoning.empty() || !r.text.empty() || !r.calls.empty()) {
-            out.push_back(std::move(r));
-        }
-    }
-    return out;
-}
-
-conversation conversation_stored(const conversation & c) {
-    conversation out = c;
-    for (conversation_entry & e : out.entries) {
-        if (e.role == ROLE_ASSISTANT) {
-            e.rounds = conversation_settled(e.rounds);
-        }
+        out.push_back(std::move(r));
     }
     return out;
 }

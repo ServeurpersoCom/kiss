@@ -116,8 +116,9 @@ std::string conversation_json(const conversation & c, const words_t & secrets);
 std::string conversation_round_json(const conversation_round & r, const words_t & secrets);
 std::string conversation_call_json(const conversation_call & c, const words_t & secrets);
 
-// a file holding conversations, every secret sealed
-std::string conversation_file(const std::vector<conversation> & conversations, const words_t & secrets);
+// a file holding conversations as they settled, even while the model answers,
+// every secret sealed
+std::string conversation_file(const std::vector<const conversation *> & conversations, const words_t & secrets);
 
 // the outcome of a call stopped once sent: its tool may have acted
 constexpr const char * STOPPED = "Stopped before it answered: the tool may have acted";
@@ -130,9 +131,6 @@ std::string conversation_stopped(const std::string & output);
 // stopped, the rounds that streamed something, and a summary once it
 // finished; a call never sent never ran
 std::vector<conversation_round> conversation_settled(const std::vector<conversation_round> & rounds);
-
-// the conversation as it settled, even while the model answers
-conversation conversation_stored(const conversation & c);
 
 // a UUID, version 4 of RFC 9562, of 128 bits, six of which it sets
 std::string conversation_uuid(uint64_t high, uint64_t low);

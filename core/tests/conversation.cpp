@@ -207,7 +207,7 @@ int main() {
     laws_of("conversation_test");
     const std::vector<conversation> read = conversation_parse(DEMO);
     {
-        const std::string                 back = conversation_file(read, {});
+        const std::string                 back = conversation_file({ &read[0] }, {});
         const std::shared_ptr<yyjson_doc> a(yyjson_read(DEMO, strlen(DEMO), 0), yyjson_doc_free);
         const std::shared_ptr<yyjson_doc> b(yyjson_read(back.data(), back.size(), 0), yyjson_doc_free);
         law(b && yyjson_equals(yyjson_doc_get_root(a.get()), yyjson_doc_get_root(b.get())),
@@ -305,13 +305,36 @@ int main() {
         law(stopped_with("").result == marker && stopped_with("1\n2\n").result == "1\n2\n" + marker &&
                 stopped_with("1\n2").result == "1\n2\n" + marker && stopped_with("1\n").ok == false,
             "a call stopped once sent keeps the output it gave, then the line that says it stopped");
+        // a turn in full swing: a round whole, a summary that streams, a
+        // round whose calls ran, was sent and never went, and one still empty
+        conversation live;
+        live.id = "live";
+        conversation_entry turn;
+        turn.id   = "e";
+        turn.role = ROLE_ASSISTANT;
+        conversation_round calls;
+        calls.calls.push_back({ "ran", "t", "{}", "out", true, {}, true });
+        calls.calls.push_back({ "sent", "t", "{}", "half", std::nullopt, {}, true });
+        calls.calls.push_back({ "never", "t", "{}", "", std::nullopt, {}, false });
+        turn.rounds             = { made("a"), folding, calls, made("") };
+        live.entries            = { turn };
+        live.leaf               = "e";
+        conversation still      = live;
+        still.entries[0].rounds = conversation_settled(turn.rounds);
+        const std::string filed = conversation_file({ &live }, {});
+        const auto        reads = conversation_parse(filed)[0].entries[0].rounds;
+        law(filed == conversation_file({ &still }, {}) && reads.size() == 2 && reads[1].calls.size() == 2 &&
+                reads[1].calls[0].result == "out" && reads[1].calls[1].result == "half\n" + marker &&
+                reads[1].calls[1].ok == false,
+            "a file holds a turn that goes as it would settle now: " + filed);
         const std::string text =
             R"({"kiss":"conversations","conversations":[{"id":"c","title":"t","updated":1,"leaf":"b","entries":[)"
             R"({"id":"a","parent":null,"time":1,"role":"user","text":"one"},{"id":"b","parent":"a","time":2,)"
             R"("role":"assistant","rounds":[{"reasoning":"","text":"a1","calls":[]},{"reasoning":"","text":"S",)"
             R"("calls":[],"kept":0},{"reasoning":"","text":"a2","calls":[]}],"stats":{"tokens":1,"generation":1,)"
             R"("system":1,"context":150},"compaction":true}]}]})";
-        const std::string                 back = conversation_file(conversation_parse(text), {});
+        const std::vector<conversation>   kept = conversation_parse(text);
+        const std::string                 back = conversation_file({ &kept[0] }, {});
         const std::shared_ptr<yyjson_doc> a(yyjson_read(text.data(), text.size(), 0), yyjson_doc_free);
         const std::shared_ptr<yyjson_doc> b(yyjson_read(back.data(), back.size(), 0), yyjson_doc_free);
         law(b && yyjson_equals(yyjson_doc_get_root(a.get()), yyjson_doc_get_root(b.get())),
