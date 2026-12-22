@@ -973,4 +973,4 @@ Then the page:
 
 It compiles `core/` into `webui/shared/shared.wasm` with the WASI SDK, in `/opt/wasi-sdk` unless
 `WASI_SDK_PATH` names it, installs, formats, type checks, runs the laws, then builds
-`webui/dist/index.html` and its gzip `tools/public/index.html.gz`, which the server embeds.
+`webui/dist/index.html` and its gzip `public/index.html.gz`, which the server embeds.

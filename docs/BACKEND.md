@@ -234,20 +234,20 @@ server/tests/http.cpp      the laws of the admission of a request, against the s
 server/server.conf         the factory configuration the binary embeds
 server/client.conf         the client.conf the server serves when its directory has none
 vendor/                    cpp-httplib, LibreSSL for the TLS of Windows, yyjson, stb
-tools/public/              index.html.gz, the page the binary embeds
-tools/xxd.cmake            embeds a file as a C array
-tools/version.cmake        the git commit of the build
+public/                    index.html.gz, the page the binary embeds
+cmake/xxd.cmake            embeds a file as a C array
+cmake/version.cmake        the git commit of the build
 CMakeLists.txt             the core and the server, built without npm, into build/server
 buildwebui.sh              builds the core as WebAssembly and the page in webui/, gzipped into
-                           tools/public/, optional, first
+                           public/, optional, first
 build.sh                   builds the server with CMake alone
 build.cmd                  the same on Windows, with Visual Studio Build Tools and Ninja
 format.sh                  clang-format over the C++, vendors excluded
 ```
 
 Every file has one source: the binary embeds `server/client.conf` and `server/server.conf` as
-they are. `tools/public/index.html.gz` is the one built file under git, so a C++ developer builds
-the server with CMake alone; the page build writes it, gzipped deterministically.
+they are. `public/index.html.gz` is the one built file under git, so a C++ developer builds the
+server with CMake alone; the page build writes it, gzipped deterministically.
 
 The stb headers of Sean Barrett, which llama.cpp uses as well, decode, resize and encode images;
 their implementations compile once in `vendor/stb/stb.c`, the decoder reading PNG, JPEG and GIF

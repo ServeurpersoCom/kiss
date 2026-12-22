@@ -8,7 +8,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(VERSION_OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/version.h")
 add_custom_target(version ALL
     COMMAND "${CMAKE_COMMAND}" "-DSRC_DIR=${CMAKE_CURRENT_SOURCE_DIR}" "-DOUTPUT=${VERSION_OUTPUT}"
-            -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/version.cmake"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/version.cmake"
     BYPRODUCTS "${VERSION_OUTPUT}"
     COMMENT "Checking git version"
 )
@@ -47,13 +47,13 @@ endif()
 # server/prompts.json as embedded/server/prompts.json.hpp holding
 # server_prompts_json
 set(EMBEDDED)
-foreach(input tools/public/index.html.gz server/client.conf server/server.conf server/prompts.json webui/src/prompts.json)
+foreach(input public/index.html.gz server/client.conf server/server.conf server/prompts.json webui/src/prompts.json)
     string(MAKE_C_IDENTIFIER "${input}" symbol)
     set(output "${CMAKE_CURRENT_BINARY_DIR}/embedded/${input}.hpp")
     add_custom_command(
         OUTPUT "${output}"
         COMMAND "${CMAKE_COMMAND}" "-DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/${input}" "-DOUTPUT=${output}" "-DNAME=${symbol}"
-                -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/xxd.cmake"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/xxd.cmake"
         DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${input}"
         COMMENT "Embedding ${input}"
     )

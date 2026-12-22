@@ -12,8 +12,8 @@
 #include "lib/proxy.h"
 #include "lib/sync.h"
 #include "mcp/mcp.h"
+#include "public/index.html.gz.hpp"
 #include "server/client.conf.hpp"
-#include "tools/public/index.html.gz.hpp"
 #include "version.h"
 
 #include <filesystem>
@@ -149,7 +149,7 @@ void http_routes(httplib::Server & server, const std::string & host, int port) {
             return;
         }
         res.set_header("Content-Encoding", "gzip");
-        res.set_content(reinterpret_cast<const char *>(tools_public_index_html_gz), tools_public_index_html_gz_len,
+        res.set_content(reinterpret_cast<const char *>(public_index_html_gz), public_index_html_gz_len,
                         "text/html; charset=utf-8");
     });
 
