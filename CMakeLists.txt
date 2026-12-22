@@ -4,6 +4,13 @@ project(kiss LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# optimized unless the build asks otherwise: a generator of one configuration
+# takes it here, one of several by --config
+get_property(MULTI_CONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+if(NOT MULTI_CONFIG AND NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Release)
+endif()
+
 # version.h: the git commit of the build, rewritten only when it changes
 set(VERSION_OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/version.h")
 add_custom_target(version ALL
@@ -66,6 +73,10 @@ if(MSVC)
 else()
     set(WARNINGS -Wall -Wextra -Wshadow -Wconversion
         -Wno-unused-parameter -Wno-unused-function -Wno-sign-conversion)
+endif()
+# GCC reads the text of an empty std::optional as used once it optimizes
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    list(APPEND WARNINGS -Wno-maybe-uninitialized)
 endif()
 
 # core: every source the server and the page share, compiled here for the
