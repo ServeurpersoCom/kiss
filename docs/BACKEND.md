@@ -499,6 +499,7 @@ indices of the file format:
 | `{"set":["<id>"],"value":null}` | a conversation gone |
 | `{"add":[...],"text":"..."}` | the text a string of a turn gained |
 | `{"add":[...],"value":{...}}` | an entry, a round or a call that came to a turn |
+| `{"set":["<id>","entries",<n>],"value":{...}}` | the reply whole once it ends |
 | `{"set":["<id>","leaf"],"value":"..."}` | the entry the thread ends on |
 | `{"set":["<id>","title"],"value":"..."}` | the title the conversation takes |
 | `{"set":["<id>","updated"],"value":<n>}` | the moment the reply entered, which orders the conversations |
@@ -510,7 +511,8 @@ indices of the file format:
 | `{"set":["<id>","unwritten"],"value":"..."}` | why the file of the conversation is not written, `null` once it is |
 
 A reply brings its entry and the message it answers when that too enters, then the leaf, title
-and time of the conversation. As the reply grows it sends what it gains. Other changes send the
+and time of the conversation. As the reply grows it sends what it gains. Once it ends, its entry
+comes whole, with the calls that stand, its stats and any error. Other changes send the
 conversation whole, with its turn, its question, the messages that wait and why its file is not
 written after it.
 

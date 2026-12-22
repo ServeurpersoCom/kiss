@@ -412,6 +412,7 @@ int main() {
         const std::string appended = library_follow(f, 10, secrets, NOW);
         law(appended.find("{\"add\":[\"one\",\"entries\"],") == 0 &&
                 appended.find("{\"set\":[\"one\",\"leaf\"],\"value\":\"live\"}") != std::string::npos &&
+                appended.find("{\"set\":[\"one\",\"title\"],\"value\":\"key <removed>\"}") != std::string::npos &&
                 appended.find("{\"set\":[\"one\"],") == std::string::npos,
             "a reply brings the entries it appends and selects its branch");
         law(appended.find("\"time\":1000,") != std::string::npos ||
@@ -846,12 +847,15 @@ int main() {
                     });
                     break;
                 case 3:
-                    library_change(id, [&](conversation & c) {
-                        conversation_entry e;
-                        e.role   = ROLE_ASSISTANT;
-                        live[id] = c.entries[conversation_append(c, c.leaf, e, "e" + std::to_string(step), NOW)].id;
-                        return std::string();
-                    });
+                    library_change(
+                        id,
+                        [&](conversation & c) {
+                            conversation_entry e;
+                            e.role   = ROLE_ASSISTANT;
+                            live[id] = c.entries[conversation_append(c, c.leaf, e, "e" + std::to_string(step), NOW)].id;
+                            return std::string();
+                        },
+                        LIBRARY_REPLY);
                     break;
                 case 4:
                 case 5:
@@ -918,7 +922,22 @@ int main() {
                         live.erase(id);
                     }
                     break;
-                default:
+                case 11:
+                    if (live.count(id)) {
+                        library_change(
+                            id,
+                            [&](conversation & c) {
+                                for (conversation_entry & e : c.entries) {
+                                    if (e.id == live[id]) {
+                                        e.rounds = conversation_settled(e.rounds);
+                                        e.error  = "stopped";
+                                    }
+                                }
+                                return std::string();
+                            },
+                            LIBRARY_FINISH);
+                        live.erase(id);
+                    }
                     break;
             }
             for (int k = 0; k < 3; k++) {

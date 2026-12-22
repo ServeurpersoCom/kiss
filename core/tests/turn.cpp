@@ -553,17 +553,18 @@ int main() {
         law(t.state == TURN_STREAMING && held().entries.size() == 6 && held().entries[4].id == two &&
                 t.first == first &&
                 last.find("\"id\":\"" + first + "\",\"entry\":\"" + t.entry + "\"") != std::string::npos &&
-                held().entries[3].rounds[0].text == "done" && sends("right") && last.find(whole) == 0 &&
-                last.find(",\"waiting\"]") == std::string::npos,
-            "a reply that ends lets the next message in, the turn answering it, the conversation told whole with "
-            "none that waits");
+                held().entries[3].rounds[0].text == "done" && sends("right") && last.find(whole) == std::string::npos &&
+                last.find(",\"entries\",3],\"value\":") != std::string::npos &&
+                last.find(",\"waiting\"],\"value\":null") != std::string::npos,
+            "a page gets the settled reply and the next message together, with none left waiting");
 
         const std::string three = random_uuid();
         const bool        late  = turn_waits(t, three, "late") && waiting("[{\"id\":\"" + three);
         turn_stopped(t, START + 4 * TICK);
         const std::string stopped = told();
-        law(late && t.state == TURN_DONE && held().entries.size() == 6 && stopped.find(whole) == 0 &&
-                stopped.find(",\"waiting\"]") == std::string::npos && !turn_waits(t, three, "late"),
+        law(late && t.state == TURN_DONE && held().entries.size() == 6 && stopped.find(whole) == std::string::npos &&
+                stopped.find(",\"entries\",5],\"value\":") != std::string::npos &&
+                stopped.find(",\"waiting\"],\"value\":null") != std::string::npos && !turn_waits(t, three, "late"),
             "a turn that ends on what went wrong drops the messages that waited, none entering, and a turn "
             "done takes none");
     }

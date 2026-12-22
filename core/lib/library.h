@@ -29,8 +29,8 @@ bool library_read(const std::string & id, const std::function<void(const convers
 void library_create(const conversation & c);
 
 // a reply appends the entry the turn grows, after the message it answers
-// when that too enters
-enum library_edit { LIBRARY_CHANGE, LIBRARY_REPLY };
+// when that too enters; a finish settles that entry alone
+enum library_edit { LIBRARY_CHANGE, LIBRARY_REPLY, LIBRARY_FINISH };
 
 // a conversation changed as change says, its file owed, every follower
 // woken; the message of what keeps it from changing, change's own or that no
@@ -137,14 +137,13 @@ struct library_shape {
         std::vector<call> calls;
     };
 
-    std::string        entry;
-    std::vector<round> rounds;
+    std::optional<size_t> entry;
+    std::vector<round>    rounds;
 };
 
 // what a follower holds of a conversation: the version it read, the version
 // that last required it whole, how many entries it holds, its turn,
-// its question, of the messages that wait and of its file, and the entry a
-// turn writes
+// its question, the messages that wait, its file and the entry a turn writes
 struct library_held {
     uint64_t      version   = 0;
     uint64_t      structure = 0;
@@ -173,6 +172,7 @@ constexpr int LIBRARY_PROTOCOL = 2;
 // conversation at its first call, with the protocol and now, the moment on
 // the clock of the host, which the moments of a pulse read on; after it,
 // the entries a reply appended, the title, leaf and time of the conversation,
+// the reply whole once it ends,
 // a conversation otherwise changed, whole, one gone, as null,
 // the turn that answers in it, its pulse or null, what it asks the user, the
 // question or null, the messages that wait for it, or null once none does,

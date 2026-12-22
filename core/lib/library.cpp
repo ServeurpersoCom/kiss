@@ -79,8 +79,9 @@ void library_load(std::vector<conversation> found) {
     std::lock_guard<std::mutex> lock(g_mutex);
     for (conversation & c : found) {
         held h;
-        h.c     = std::move(c);
-        h.known = entries_of(h.c);
+        h.structure = g_version + 1;
+        h.c         = std::move(c);
+        h.known     = entries_of(h.c);
         g_held.push_back(std::move(h));
     }
     sort_held();
@@ -135,6 +136,8 @@ std::string library_change(const std::string &                                id
     if (edit == LIBRARY_REPLY) {
         it->live  = changed.entries.back().id;
         it->filed = 0;
+    } else if (edit == LIBRARY_FINISH) {
+        it->live.clear();
     } else {
         it->structure = it->version;
     }
@@ -269,7 +272,7 @@ library_took library_taken(std::vector<conversation>                  found,
         const auto it = find_held(c.id);
         held       h;
         // a follower that holds the one it replaces gets this one whole
-        h.structure = it == g_held.end() ? 0 : it->structure + 1;
+        h.structure = g_version + 1;
         h.c         = std::move(c);
         h.known     = entries_of(h.c);
         log_info("Library", "Took %s, stored elsewhere", h.c.id.c_str());
@@ -428,9 +431,9 @@ static library_shape::round round_shape(const conversation_round & r) {
     return s;
 }
 
-static library_shape shape_of(const conversation_entry & e) {
+static library_shape shape_of(const conversation_entry & e, size_t index) {
     library_shape s;
-    s.entry = e.id;
+    s.entry = index;
     for (const conversation_round & r : e.rounds) {
         s.rounds.push_back(round_shape(r));
     }
@@ -499,9 +502,10 @@ static std::string grown(const conversation_entry & e,
 // what a follower holds of a conversation sent whole
 static library_held whole(const held & h) {
     library_held out{ h.version, h.structure, h.c.entries.size(), "", "", "", "", {} };
-    for (const conversation_entry & e : h.c.entries) {
-        if (e.id == h.live) {
-            out.shape = shape_of(e);
+    for (size_t i = 0; i < h.c.entries.size(); ++i) {
+        if (h.c.entries[i].id == h.live) {
+            out.shape = shape_of(h.c.entries[i], i);
+            break;
         }
     }
     return out;
@@ -577,25 +581,31 @@ std::string library_follow(library_follower & f, int wait_ms, const words_t & se
         }
         mine.version = h.version;
         out += turn_of(h, mine);
+        // A reply may have ended and another begun since the page read.
+        // Its index stands until a change that sends the conversation whole.
+        if (mine.shape.entry) {
+            const size_t               i  = *mine.shape.entry;
+            const conversation_entry & e  = h.c.entries[i];
+            const std::string          at = json_quote(h.c.id) + ",\"entries\"," + std::to_string(i);
+            if (e.id == h.live) {
+                out += grown(e, mine.shape, at, secrets);
+            } else {
+                out += set_event(at, conversation_entry_json(e, secrets));
+                mine.shape = {};
+            }
+        }
         if (mine.entries < h.c.entries.size()) {
             const std::string id = json_quote(h.c.id);
             for (; mine.entries < h.c.entries.size(); ++mine.entries) {
                 const conversation_entry & e = h.c.entries[mine.entries];
                 out += add_value(id + ",\"entries\"", conversation_entry_json(e, secrets));
                 if (e.id == h.live) {
-                    mine.shape = shape_of(e);
+                    mine.shape = shape_of(e, mine.entries);
                 }
             }
             out += set_event(id + ",\"leaf\"", json_quote(seal_text(*h.c.leaf, secrets)));
             out += set_event(id + ",\"title\"", json_quote(seal_text(h.c.title, secrets)));
             out += set_event(id + ",\"updated\"", std::to_string((int64_t) h.c.updated));
-            continue;
-        }
-        for (size_t i = 0; i < h.c.entries.size(); i++) {
-            if (h.c.entries[i].id == h.live) {
-                out += grown(h.c.entries[i], mine.shape, json_quote(h.c.id) + ",\"entries\"," + std::to_string(i),
-                             secrets);
-            }
         }
     }
     // the conversations gone, looked for only once one went since the follower

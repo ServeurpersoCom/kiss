@@ -284,30 +284,33 @@ static void finish(turn & t, double now, const std::optional<std::string> & erro
     // stopped, within the budget of a call
     size_t output = 0;
     engine_with([&](const engine_reader & config) { output = (size_t) std::stoull(*config.get("tools max-output")); });
-    logged(t.id, library_change(t.id, [&](conversation & c) {
-               for (conversation_entry & e : c.entries) {
-                   if (e.id == t.entry) {
-                       for (conversation_round & held : e.rounds) {
-                           for (conversation_call & call : held.calls) {
-                               if (call.sent && !call.ok) {
-                                   call.result = output_bounded(conversation_stopped(call.result), output);
-                                   call.ok     = false;
-                               }
-                           }
-                       }
-                       // a refusal drops this round alone, earlier calls stand
-                       if (t.state == TURN_STREAMING && !t.reply.refusal.empty()) {
-                           e.rounds.pop_back();
-                       }
-                       e.rounds = conversation_settled(e.rounds);
-                       e.error  = error;
-                       if (spent) {
-                           e.stats = *spent;
-                       }
-                   }
-               }
-               return std::string();
-           }));
+    logged(t.id, library_change(
+                     t.id,
+                     [&](conversation & c) {
+                         for (conversation_entry & e : c.entries) {
+                             if (e.id == t.entry) {
+                                 for (conversation_round & held : e.rounds) {
+                                     for (conversation_call & call : held.calls) {
+                                         if (call.sent && !call.ok) {
+                                             call.result = output_bounded(conversation_stopped(call.result), output);
+                                             call.ok     = false;
+                                         }
+                                     }
+                                 }
+                                 // a refusal drops this round alone, earlier calls stand
+                                 if (t.state == TURN_STREAMING && !t.reply.refusal.empty()) {
+                                     e.rounds.pop_back();
+                                 }
+                                 e.rounds = conversation_settled(e.rounds);
+                                 e.error  = error;
+                                 if (spent) {
+                                     e.stats = *spent;
+                                 }
+                             }
+                         }
+                         return std::string();
+                     },
+                     LIBRARY_FINISH));
     log_info("Agent", "%s %s in %.0f ms", conversation_shown(t.id).c_str(), error ? error->c_str() : "answered",
              now - t.p.start);
     rest(t, now, t.entry);
