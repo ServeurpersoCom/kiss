@@ -3,6 +3,8 @@
 #include "engine/seal.h"
 
 #include <algorithm>
+#include <climits>
+#include <cstdint>
 #include <cstring>
 #include <memory>
 #include <string_view>
@@ -17,38 +19,83 @@ std::string seal_text(const std::string & text, const words_t & secrets) {
     return out;
 }
 
+// whether a text holds a secret, told without reading most of it: a window as
+// long as the shortest secret slides over the text, and its last two bytes
+// tell how far the next one that may open a secret stands (Wu and Manber)
+struct seal_scan {
+    static constexpr size_t PAIRS = 4096;
+
+    const words_t & secrets;
+    size_t          window = SIZE_MAX;
+    unsigned char   skips[PAIRS];
+
+    static size_t pair(const char * end) {
+        return ((unsigned char) end[-1] * 31u + (unsigned char) end[0] * 257u) % PAIRS;
+    }
+
+    explicit seal_scan(const words_t & s) : secrets(s) {
+        for (const std::string & one : secrets) {
+            window = std::min(window, one.size());
+        }
+        const size_t last = std::min<size_t>(window - 1, UCHAR_MAX);
+        std::memset(skips, (int) last, PAIRS);
+        for (const std::string & one : secrets) {
+            for (size_t at = 1; at < window; at++) {
+                unsigned char & skip = skips[pair(&one[at])];
+                skip                 = (unsigned char) std::min<size_t>(skip, window - 1 - at);
+            }
+        }
+    }
+
+    bool holds(std::string_view text) const {
+        // a window of one byte holds no pair: every text may hold a secret
+        if (window < 2) {
+            return true;
+        }
+        for (size_t end = window - 1; !secrets.empty() && end < text.size();) {
+            const size_t skip = skips[pair(&text[end])];
+            const auto   here = text.substr(end + 1 - window);
+            if (!skip && std::any_of(secrets.begin(), secrets.end(),
+                                     [&](const std::string & one) { return here.compare(0, one.size(), one) == 0; })) {
+                return true;
+            }
+            end += std::max<size_t>(skip, 1);
+        }
+        return false;
+    }
+};
+
 // a string or a name of a property sealed where it stands, its text rewritten
 // only when it holds a secret
-static void seal_string(yyjson_mut_doc * doc, yyjson_mut_val * v, const words_t & secrets) {
+static void seal_string(yyjson_mut_doc * doc, yyjson_mut_val * v, const seal_scan & scan) {
     const std::string_view text(yyjson_mut_get_str(v), yyjson_mut_get_len(v));
-    if (std::none_of(secrets.begin(), secrets.end(),
-                     [&](const std::string & s) { return text.find(s) != std::string_view::npos; })) {
+    if (!scan.holds(text)) {
         return;
     }
-    const std::string sealed = seal_text(std::string(text), secrets);
+    const std::string sealed = seal_text(std::string(text), scan.secrets);
     yyjson_mut_set_strn(v, yyjson_mut_get_str(yyjson_mut_strncpy(doc, sealed.data(), sealed.size())), sealed.size());
 }
 
-static void seal_value(yyjson_mut_doc * doc, yyjson_mut_val * v, const words_t & secrets) {
+static void seal_value(yyjson_mut_doc * doc, yyjson_mut_val * v, const seal_scan & scan) {
     size_t           i, n;
     yyjson_mut_val * k;
     yyjson_mut_val * x;
     if (yyjson_mut_is_str(v)) {
-        seal_string(doc, v, secrets);
+        seal_string(doc, v, scan);
     } else if (yyjson_mut_is_arr(v)) {
         yyjson_mut_arr_foreach(v, i, n, x) {
-            seal_value(doc, x, secrets);
+            seal_value(doc, x, scan);
         }
     } else if (yyjson_mut_is_obj(v)) {
         yyjson_mut_obj_foreach(v, i, n, k, x) {
-            seal_string(doc, k, secrets);
-            seal_value(doc, x, secrets);
+            seal_string(doc, k, scan);
+            seal_value(doc, x, scan);
         }
     }
 }
 
 void seal_doc(yyjson_mut_doc * doc, const words_t & secrets) {
-    seal_value(doc, yyjson_mut_doc_get_root(doc), secrets);
+    seal_value(doc, yyjson_mut_doc_get_root(doc), seal_scan(secrets));
 }
 
 bool seal_json(const std::string & text, const words_t & secrets, std::string & out) {

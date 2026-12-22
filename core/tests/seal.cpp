@@ -20,6 +20,9 @@
 // quote and a slash, and holding a character past U+FFFF
 static const words_t KEYS = { "sk\\route\"q/0005", "sk-\xF0\x9F\x98\x80-0004", "sk-FAKE-END\\", "sk-proj-0001" };
 
+// the first bytes of every key that are characters of one byte
+static const size_t OPENING = 4;
+
 // the most bytes a stream is cut into
 static const size_t PIECE = 40;
 
@@ -146,6 +149,20 @@ int main() {
                     "an event left open passes " + key);
             }
         }
+    }
+    // the scan leaps over a text: a key at every place of it, beside the start
+    // of another, is still found
+    for (const std::string & key : KEYS) {
+        bool found = true;
+        for (size_t at = 0; at <= PIECE; at++) {
+            for (const std::string & near : KEYS) {
+                const std::string text =
+                    std::string(at, 'a') + near.substr(0, at % OPENING) + key + std::string(PIECE - at, 'k');
+                const std::string json = seal_body("[\"" + escaped(text, 0) + "\"]", KEYS);
+                found                  = found && clean_json(json) && json.find(REMOVED) != std::string::npos;
+            }
+        }
+        law(found, "a key is found wherever it stands: " + key);
     }
     return laws_told();
 }
