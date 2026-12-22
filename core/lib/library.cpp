@@ -386,8 +386,11 @@ std::vector<library_file> library_owed(const words_t & secrets, bool gains) {
     return out;
 }
 
-static std::string set_event(const std::string & path, const std::string & value) {
-    return "{\"set\":[" + path + "],\"value\":" + value + "}\n";
+// the value, which may be a whole conversation, moves into its event
+static std::string set_event(const std::string & path, std::string value) {
+    value.insert(0, "{\"set\":[" + path + "],\"value\":");
+    value += "}\n";
+    return value;
 }
 
 static std::string add_value(const std::string & path, const std::string & value) {
@@ -549,8 +552,9 @@ std::string library_follow(library_follower & f, int wait_ms, const words_t & se
     for (const held & h : g_held) {
         const auto it = f.held.find(h.c.id);
         if (it == f.held.end() || it->second.structure != h.structure) {
-            out += set_event(json_quote(h.c.id), conversation_json(h.c, secrets));
-            f.held[h.c.id] = whole(h);
+            std::string event = set_event(json_quote(h.c.id), conversation_json(h.c, secrets));
+            out               = out.empty() ? std::move(event) : out + event;
+            f.held[h.c.id]    = whole(h);
             out += turn_of(h, f.held[h.c.id]);
             continue;
         }

@@ -780,6 +780,8 @@ static void replied(turn & t, double now, const std::string & unanswered) {
         return;
     }
     pulse_close(t.p, t.usage);
+    // the request holds the whole history: it leaves once answered
+    std::string().swap(t.reply.sent.body);
     if (t.summary) {
         // a summary runs no call, and one the output limit cuts, or that
         // writes nothing, fails the turn
