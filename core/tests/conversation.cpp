@@ -397,6 +397,26 @@ int main() {
             library_follow(f, 10, secrets, NOW).empty(),
         "a change refused changes nothing and tells nobody");
     {
+        const auto snapshot = [&] {
+            std::string out;
+            library_read("one", [&](const conversation & c) { out = conversation_json(c, {}); });
+            return out;
+        };
+        const std::string before  = snapshot();
+        const std::string refused = library_change(
+            "one",
+            [&](conversation & c) {
+                conversation_say(c, c.leaf, "new", "pending", NOW);
+                c.title   = "new";
+                c.updated = NOW;
+                return std::string("no");
+            },
+            LIBRARY_REPLY);
+        law(refused == "no" && snapshot() == before && library_owed(secrets).empty() &&
+                library_follow(f, 0, secrets, NOW).empty(),
+            "a refused reply leaves no message, title, time, branch, file or event behind");
+    }
+    {
         // a turn grows an entry: a follower gets what it gained, never the
         // whole conversation again
         std::string live;

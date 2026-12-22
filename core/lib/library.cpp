@@ -127,21 +127,38 @@ std::string library_change(const std::string &                                id
     if (it == g_held.end()) {
         return "unknown conversation \"" + id + "\"";
     }
-    conversation      changed = it->c;
-    const std::string refused = change(changed);
+    conversation & c     = it->c;
+    // A reply only appends entries and sets the title, leaf and time.
+    // Keep what a refusal restores. A finish settles in place.
+    const size_t   count = c.entries.size();
+    conversation   saved;
+    if (edit == LIBRARY_CHANGE) {
+        saved = c;
+    } else if (edit == LIBRARY_REPLY) {
+        saved.title   = c.title;
+        saved.leaf    = c.leaf;
+        saved.updated = c.updated;
+    }
+    const std::string refused = change(edit == LIBRARY_CHANGE ? saved : c);
     if (!refused.empty()) {
+        if (edit == LIBRARY_REPLY) {
+            c.entries.resize(count);
+            c.title   = std::move(saved.title);
+            c.leaf    = std::move(saved.leaf);
+            c.updated = saved.updated;
+        }
         return refused;
     }
     it->version = ++g_version;
     if (edit == LIBRARY_REPLY) {
-        it->live  = changed.entries.back().id;
+        it->live  = c.entries.back().id;
         it->filed = 0;
     } else if (edit == LIBRARY_FINISH) {
         it->live.clear();
     } else {
+        c             = std::move(saved);
         it->structure = it->version;
     }
-    it->c     = std::move(changed);
     it->owed  = true;
     it->whole = true;
     sort_held();

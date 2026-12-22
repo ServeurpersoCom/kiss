@@ -29,7 +29,8 @@ bool library_read(const std::string & id, const std::function<void(const convers
 void library_create(const conversation & c);
 
 // a reply appends the entry the turn grows, after the message it answers
-// when that too enters; a finish settles that entry alone
+// when that too enters, and sets the title, leaf and time; a finish settles
+// that entry alone in place and cannot refuse
 enum library_edit { LIBRARY_CHANGE, LIBRARY_REPLY, LIBRARY_FINISH };
 
 // a conversation changed as change says, its file owed, every follower
