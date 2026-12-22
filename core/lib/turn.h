@@ -127,67 +127,65 @@ struct turn_waiting {
 };
 
 struct turn {
-    // the conversation, the first entry the turn writes (its stable id),
-    // the reply it writes now, none while a line runs alone, and the path
-    // up to the entry it answers
-    std::string                     id;
-    std::string                     first;
-    std::string                     entry;
-    std::vector<conversation_entry> before;
+    // the conversation, the first entry the turn writes (its stable id), and
+    // the reply it writes now, none while a line runs alone
+    std::string                 id;
+    std::string                 first;
+    std::string                 entry;
     // the seed the ids of the entries it writes come of
-    uint64_t                        seed    = 0;
+    uint64_t                    seed    = 0;
     // what it awaits, and the number it awaits it by
-    turn_state                      state   = TURN_DONE;
-    uint64_t                        awaited = 0;
-    pulse                           p;
+    turn_state                  state   = TURN_DONE;
+    uint64_t                    awaited = 0;
+    pulse                       p;
     // the line of the user that runs alone, until its output entered
-    bool                            lining = false;
-    std::string                     line;
+    bool                        lining = false;
+    std::string                 line;
     // a turn that writes the summary of the history alone, a compaction asked
     // before the next request, and the user stopping it
-    bool                            compact = false;
-    bool                            asked   = false;
-    bool                            stopped = false;
+    bool                        compact = false;
+    bool                        asked   = false;
+    bool                        stopped = false;
     // the rounds made, and how many a turn makes at most
-    size_t                          round   = 0;
-    size_t                          rounds  = 0;
+    size_t                      round   = 0;
+    size_t                      rounds  = 0;
     // the tokens the last request held once answered, none once unknown
-    std::optional<double>           context;
+    std::optional<double>       context;
     // the MCP servers that failed in the turn, as they were named, and the
     // names it prefixed or left out, as logged, each once a turn
-    std::set<std::string>           down;
-    std::set<std::string>           renamed;
+    std::set<std::string>       down;
+    std::set<std::string>       renamed;
     // the MCP server asked now, for its tools or for a call
-    mcp_asked                       mcp;
+    mcp_asked                   mcp;
     // the round: what it read, the model list it asks its endpoint, the
     // request it sends, the reply it reads, whether that reply is the summary
     // of the history, where the round sits in the entry, its calls by the
     // index the stream gives them, the tokens the endpoint counted, whether
     // the output limit cut the summary, and the seconds of the pause it waits
-    turn_round                      set;
-    models_asked                    models;
-    api_request                     request;
-    reply_asked                     reply;
-    bool                            summary = false;
-    size_t                          at      = 0;
-    std::map<int, size_t>           calls;
-    std::optional<double>           usage;
-    bool                            cut   = false;
-    double                          pause = 0;
+    turn_round                  set;
+    models_asked                models;
+    api_request                 request;
+    reply_asked                 reply;
+    bool                        summary = false;
+    size_t                      at      = 0;
+    std::map<int, size_t>       calls;
+    std::optional<double>       usage;
+    bool                        cut   = false;
+    double                      pause = 0;
     // the call: which one of how many, the tool it reaches, the output of a
     // tool of an MCP server as whole lines and the budget of what the model
     // reads of it
-    size_t                          call  = 0;
-    size_t                          count = 0;
-    turn_tool                       tool;
-    std::optional<output_lines>     live;
-    size_t                          budget = 0;
-    turn_question                   question;
+    size_t                      call  = 0;
+    size_t                      count = 0;
+    turn_tool                   tool;
+    std::optional<output_lines> live;
+    size_t                      budget = 0;
+    turn_question               question;
     // the messages the user sent while it goes, in the order they came: once
     // the calls of a round ran, or the reply ends, the reply closes there,
     // the first one enters after it and the turn answers it in a new reply;
     // a turn that ends on what went wrong drops them
-    std::vector<turn_waiting>       waiting;
+    std::vector<turn_waiting>   waiting;
 };
 
 // the pages attached to this server, which run the config tool of the pages:

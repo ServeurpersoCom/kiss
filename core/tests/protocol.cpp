@@ -20,6 +20,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <list>
 #include <memory>
 
 const protocol & protocol_chat();
@@ -32,6 +33,15 @@ static std::string messages(const std::string & body) {
     const std::shared_ptr<char>       text(
         yyjson_val_write(yyjson_obj_get(yyjson_doc_get_root(doc.get()), "messages"), 0, nullptr), free);
     return text.get();
+}
+
+// an entry as a message of a request, its rounds where it holds them
+static conversation_message sent(const conversation_entry & e) {
+    conversation_message m{ e.role, e.text, {} };
+    for (const conversation_round & r : e.rounds) {
+        m.rounds.push_back(&r);
+    }
+    return m;
 }
 
 int main() {
@@ -58,7 +68,7 @@ int main() {
     conversation_entry command;
     command.role  = ROLE_CLI;
     command.input = "show version";
-    r.messages    = { user, command, answer };
+    r.messages    = { sent(user), sent(command), sent(answer) };
     r.tools       = {
         { "view", "views", "{\"type\":\"object\"}" }
     };
@@ -120,8 +130,10 @@ int main() {
         conversation_round second;
         second.calls.push_back({ "c2", "bash", "not json", "boom", false, {}, false });
         conversation_round third;
-        third.text      = "done";
-        const auto with = [&](const std::string & protocol, const std::string & items) {
+        third.text = "done";
+        // the turns the requests read, which stand as long as they do
+        std::list<conversation_entry> turns;
+        const auto                    with = [&](const std::string & protocol, const std::string & items) {
             api_request q;
             q.model      = "m";
             q.system     = "be brief";
@@ -136,9 +148,9 @@ int main() {
             };
             conversation_round kept = first;
             kept.opaque             = conversation_opaque{ protocol, items };
-            conversation_entry t    = turn;
-            t.rounds                = { kept, second, third };
-            q.messages              = { look, command, t, again };
+            turns.push_back(turn);
+            turns.back().rounds = { kept, second, third };
+            q.messages          = { sent(look), sent(command), sent(turns.back()), sent(again) };
             return q;
         };
         api_request m = with("messages", "[{\"type\":\"thinking\",\"thinking\":\"think\",\"signature\":\"s\"}]");

@@ -11,7 +11,6 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
-#include <map>
 #include <memory>
 #include <set>
 #include <stdexcept>
@@ -615,34 +614,31 @@ size_t conversation_say(conversation &                     c,
     return conversation_append(c, parent, std::move(e), id, now);
 }
 
-std::vector<conversation_entry> conversation_path(const conversation & c) {
-    std::map<std::string, const conversation_entry *> by_id;
-    for (const conversation_entry & e : c.entries) {
-        by_id[e.id] = &e;
-    }
-    std::vector<conversation_entry> out;
-    for (std::optional<std::string> id = c.leaf; id;) {
-        const conversation_entry * e = by_id[*id];
-        out.push_back(*e);
-        id = e->parent;
+// an entry follows one that stands before it, so one walk over the entries
+// meets a whole branch, from its end up or from its start down
+std::vector<const conversation_entry *> conversation_path(const conversation & c, const std::string & id) {
+    std::vector<const conversation_entry *> out;
+    std::optional<std::string>              next = id;
+    for (auto e = c.entries.rbegin(); next && e != c.entries.rend(); ++e) {
+        if (e->id == *next) {
+            out.push_back(&*e);
+            next = e->parent;
+        }
     }
     std::reverse(out.begin(), out.end());
     return out;
 }
 
 std::string conversation_latest(const conversation & c, const std::string & id) {
-    std::map<std::string, const conversation_entry *> by_id;
+    std::set<std::string> under{ id };
+    std::string           last = id;
     for (const conversation_entry & e : c.entries) {
-        by_id[e.id] = &e;
-    }
-    for (auto it = c.entries.rbegin(); it != c.entries.rend(); ++it) {
-        for (const conversation_entry * e = &*it; e; e = e->parent ? by_id[*e->parent] : nullptr) {
-            if (e->id == id) {
-                return it->id;
-            }
+        if (e.parent && under.count(*e.parent)) {
+            under.insert(e.id);
+            last = e.id;
         }
     }
-    return id;
+    return last;
 }
 
 void conversation_drop(conversation & c, const std::string & id) {

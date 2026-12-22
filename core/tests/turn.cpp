@@ -533,8 +533,13 @@ int main() {
             return std::string();
         });
         stream(t, START + TICK, TEXT + DONE);
-        law(t.before.size() == 3 && t.before.back().parent == first &&
-                t.reply.sent.body.find("another branch") == std::string::npos &&
+        std::vector<std::string> path;
+        library_read(id, [&](const conversation & c) {
+            for (const conversation_entry * e : conversation_path(c, t.entry)) {
+                path.push_back(e->id);
+            }
+        });
+        law(path.size() == 4 && path[1] == first && t.reply.sent.body.find("another branch") == std::string::npos &&
                 t.reply.sent.body.find("on this branch") != std::string::npos,
             "a waiting message follows the reply this turn wrote, whichever branch another tab selects");
         turn_stopped(t, START + 2 * TICK);

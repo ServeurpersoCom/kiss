@@ -26,8 +26,8 @@ static yyjson_mut_val * item(yyjson_mut_doc * d, yyjson_mut_val * list, const ch
 // turn becomes the reasoning its protocol kept when it is this one, its text
 // as one message in the phase it came in, its calls, then their outputs, an
 // output holding its images after its text
-static void history(yyjson_mut_doc * d, yyjson_mut_val * list, const std::vector<conversation_entry> & messages) {
-    for (const conversation_entry & e : messages) {
+static void history(yyjson_mut_doc * d, yyjson_mut_val * list, const std::vector<conversation_message> & messages) {
+    for (const conversation_message & e : messages) {
         if (e.role == ROLE_USER) {
             yyjson_mut_val * m = yyjson_mut_arr_add_obj(d, list);
             yyjson_mut_obj_add_str(d, m, "role", "user");
@@ -36,7 +36,8 @@ static void history(yyjson_mut_doc * d, yyjson_mut_val * list, const std::vector
         if (e.role != ROLE_ASSISTANT) {
             continue;
         }
-        for (const conversation_round & r : e.rounds) {
+        for (const conversation_round * each : e.rounds) {
+            const conversation_round & r = *each;
             const json_doc kept  = r.opaque && r.opaque->protocol == NAME ? json_read(r.opaque->items) : nullptr;
             yyjson_val *   items = kept ? yyjson_doc_get_root(kept.get()) : nullptr;
             std::string    phase;

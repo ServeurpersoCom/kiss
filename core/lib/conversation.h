@@ -158,9 +158,18 @@ size_t conversation_say(conversation &                     c,
                         const std::string &                id,
                         double                             now);
 
-// the entries from the first one to the leaf: the thread, and the history the
-// model reads
-std::vector<conversation_entry> conversation_path(const conversation & c);
+// the entries from the first one to the one an id names, that one last, none
+// when no entry has it: the history of a reply, read where the conversation
+// holds it
+std::vector<const conversation_entry *> conversation_path(const conversation & c, const std::string & id);
+
+// a message of a history as the model reads it: what the user typed, or the
+// rounds of one turn of the assistant, where the conversation holds them
+struct conversation_message {
+    conversation_role                       role = ROLE_USER;
+    std::string                             text;
+    std::vector<const conversation_round *> rounds;
+};
 
 // the last entry written under an entry, itself included: a branch comes back
 // as it was last written in

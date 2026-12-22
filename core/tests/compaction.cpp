@@ -40,19 +40,28 @@ static conversation_entry assistant(std::vector<conversation_round> rounds) {
     return e;
 }
 
+// a history as a turn reads it, where it stands
+static std::vector<const conversation_entry *> standing(const std::vector<conversation_entry> & history) {
+    std::vector<const conversation_entry *> out;
+    for (const conversation_entry & e : history) {
+        out.push_back(&e);
+    }
+    return out;
+}
+
 // what the model reads of a history, a step by its text, the rounds of a
 // message in brackets
-static std::string read(const std::vector<conversation_entry> & messages) {
+static std::string read(const std::vector<conversation_message> & messages) {
     std::string out;
-    for (const conversation_entry & m : messages) {
+    for (const conversation_message & m : messages) {
         out += out.empty() ? "" : "|";
         if (m.role == ROLE_USER) {
             out += m.text;
         }
         if (m.role == ROLE_ASSISTANT) {
             std::string rounds;
-            for (const conversation_round & r : m.rounds) {
-                rounds += (rounds.empty() ? "" : ",") + r.text;
+            for (const conversation_round * r : m.rounds) {
+                rounds += (rounds.empty() ? "" : ",") + r->text;
             }
             out += "[" + rounds + "]";
         }
@@ -67,7 +76,7 @@ static std::string framed(const std::string & summary) {
 }
 
 // the messages of the chat body of a history
-static std::vector<std::string> sent(const std::vector<conversation_entry> & messages) {
+static std::vector<std::string> sent(const std::vector<conversation_message> & messages) {
     api_request r;
     r.model                                = "m";
     r.system                               = "s";
@@ -92,35 +101,36 @@ int main() {
     cli.output                                    = "title x";
     const std::vector<conversation_entry> history = { user("one"), assistant({ made("a1") }), cli, user("two"),
                                                       assistant({ made("b1"), made("b2"), made("b3") }) };
-    law(read(compaction_compacted(history)) == "one|[a1]|two|[b1,b2,b3]",
+    law(read(compaction_compacted(standing(history))) == "one|[a1]|two|[b1,b2,b3]",
         "the model reads every step without a summary, the commands left out");
 
     std::vector<conversation_entry> h = { history[0], history[1], history[2], history[3],
                                           assistant({ made("b1"), made("b2"), made("S", 2), made("b3") }) };
-    law(read(compaction_compacted(h)) == framed("S") + "|[b1,b2,b3]",
+    law(read(compaction_compacted(standing(h))) == framed("S") + "|[b1,b2,b3]",
         "the model reads from the last summary, its kept steps first, the summary itself never sent: " +
-            read(compaction_compacted(h)));
+            read(compaction_compacted(standing(h))));
 
     const std::vector<conversation_entry> twice = { user("one"), assistant({ made("a1"), made("S1", 1), made("a2") }),
                                                     user("two"), assistant({ made("b1"), made("S2", 3), made("b2") }) };
-    law(read(compaction_compacted(twice)) == framed("S2") + "|[a2]|two|[b1,b2]",
-        "the kept steps read across the summary before it, which it folds: " + read(compaction_compacted(twice)));
+    law(read(compaction_compacted(standing(twice))) == framed("S2") + "|[a2]|two|[b1,b2]",
+        "the kept steps read across the summary before it, which it folds: " +
+            read(compaction_compacted(standing(twice))));
 
     const std::vector<conversation_entry> dollars = { user("one"), assistant({ made("a"), made("x $& $$ $'", 0) }) };
-    law(read(compaction_compacted(dollars)) == framed("x $& $$ $'"),
-        "a summary reads as written, whatever it holds: " + read(compaction_compacted(dollars)));
+    law(read(compaction_compacted(standing(dollars))) == framed("x $& $$ $'"),
+        "a summary reads as written, whatever it holds: " + read(compaction_compacted(standing(dollars))));
 
-    const auto fold = compaction_folding(history, 2);
+    const auto fold = compaction_folding(standing(history), 2);
     law(fold && fold->kept == 2 && read(fold->messages) == "one|[a1]|two|[b1]|" + prompts_compaction("ask"),
         "a summary folds the steps the model reads but the preserved ones, then asks");
 
     h                 = { history[0], history[1], history[2], history[3],
                           assistant({ made("b1"), made("S", 1), made("b2"), made("b3") }) };
-    const auto prefix = compaction_folding(h, 1);
+    const auto prefix = compaction_folding(standing(h), 1);
     bool       same   = false;
     if (prefix) {
         const std::vector<std::string> asked = sent(prefix->messages);
-        const std::vector<std::string> last  = sent(compaction_compacted(h));
+        const std::vector<std::string> last  = sent(compaction_compacted(standing(h)));
         same                                 = asked.size() > 1 && last.size() >= asked.size() - 1 &&
                std::equal(asked.begin(), asked.end() - 1, last.begin());
     }
@@ -128,8 +138,8 @@ int main() {
         "a summary sends the very prefix the model last read, so its endpoint reuses what it cached");
 
     const std::vector<conversation_entry> done = { assistant({ made("a1"), made("S", 1) }) };
-    law(compaction_folding(history, 5) && !compaction_folding(history, 6) && compaction_folding(done, 0) &&
-            !compaction_folding(done, 1),
+    law(compaction_folding(standing(history), 5) && !compaction_folding(standing(history), 6) &&
+            compaction_folding(standing(done), 0) && !compaction_folding(standing(done), 1),
         "a summary folds nothing when no step lies past the preserved ones");
 
     return laws_told();

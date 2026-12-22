@@ -49,14 +49,16 @@ struct api_tool {
 
 // one request of a turn: the model, the system prompt, the history, the
 // tools, the parameters set for the model, each a JSON value, and what its
-// endpoint lists of the model, JSON, empty when the protocol reads none
+// endpoint lists of the model, JSON, empty when the protocol reads none; its
+// messages stand where the conversation holds them, so a body is written while
+// it is read
 struct api_request {
-    std::string                     model;
-    std::string                     system;
-    std::vector<conversation_entry> messages;
-    std::vector<api_tool>           tools;
-    api_named                       parameters;
-    std::string                     info;
+    std::string                       model;
+    std::string                       system;
+    std::vector<conversation_message> messages;
+    std::vector<api_tool>             tools;
+    api_named                         parameters;
+    std::string                       info;
 };
 
 // the JSON of a parameter of a request, empty when it holds none of the name

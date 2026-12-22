@@ -62,19 +62,20 @@ static yyjson_mut_val * turn(yyjson_mut_doc * d, yyjson_mut_val * list, const ch
 // its calls, then a user turn of their results, a result holding its images
 // after its text when the model sees them; turns of one role in a row merge,
 // and a turn of no block is none
-static void history(yyjson_mut_doc *                        d,
-                    yyjson_mut_val *                        list,
-                    const std::vector<conversation_entry> & messages,
-                    bool                                    images) {
-    for (const conversation_entry & e : messages) {
+static void history(yyjson_mut_doc *                          d,
+                    yyjson_mut_val *                          list,
+                    const std::vector<conversation_message> & messages,
+                    bool                                      images) {
+    for (const conversation_message & e : messages) {
         if (e.role == ROLE_USER) {
             json_put(d, block(d, turn(d, list, "user"), "text"), "text", e.text);
         }
         if (e.role != ROLE_ASSISTANT) {
             continue;
         }
-        for (const conversation_round & r : e.rounds) {
-            const bool kept = r.opaque && r.opaque->protocol == NAME && r.opaque->items != JSON_LIST;
+        for (const conversation_round * each : e.rounds) {
+            const conversation_round & r    = *each;
+            const bool                 kept = r.opaque && r.opaque->protocol == NAME && r.opaque->items != JSON_LIST;
             if (kept || !r.text.empty() || !r.calls.empty()) {
                 yyjson_mut_val * content = turn(d, list, "assistant");
                 if (kept) {

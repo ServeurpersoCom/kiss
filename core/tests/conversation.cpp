@@ -228,6 +228,15 @@ int main() {
         law(conversation_latest(t, "e2") == "e3" && conversation_latest(t, "e1") == "e5" &&
                 conversation_latest(t, "e5") == "e5",
             "a branch comes back as it was last written in");
+        const auto path = [&](const std::string & id) {
+            std::string out;
+            for (const conversation_entry * e : conversation_path(t, id)) {
+                out += e->id;
+            }
+            return out;
+        };
+        law(path("e5") == "e1e4e5" && path("e3") == "e1e2e3" && path("e1") == "e1" && path("none").empty(),
+            "the history of an entry is its branch from the first one, none for an entry that is gone");
         conversation_drop(t, "e4");
         law(t.entries.size() == 4 && t.entries[3].parent == std::optional<std::string>("e1") && t.leaf == "e5",
             "what follows an entry that leaves follows its parent");

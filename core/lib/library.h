@@ -21,6 +21,10 @@ void library_load(std::vector<conversation> found);
 // reads each conversation, the newest first, under the lock of the library
 void library_each(const std::function<void(const conversation &)> & read);
 
+// reads one conversation, under the lock of the library; false when none has
+// the id
+bool library_read(const std::string & id, const std::function<void(const conversation &)> & read);
+
 // a new conversation, its file owed, every follower woken
 void library_create(const conversation & c);
 

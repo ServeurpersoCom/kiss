@@ -79,39 +79,44 @@ static bool awaits(const turn & t, uint64_t n, turn_state state) {
     return t.state == state && t.awaited == n;
 }
 
-// the reply as the library holds it; a reply gone, its conversation erased,
-// stops the turn
-static conversation_entry reply_of(turn & t) {
-    std::optional<conversation_entry> out;
-    library_each([&](const conversation & c) {
-        if (c.id == t.id) {
-            for (const conversation_entry & e : c.entries) {
-                if (e.id == t.entry) {
-                    out = e;
-                }
-            }
+// the reply is gone, its conversation erased, which stops the turn
+[[noreturn]] static void gone(turn & t) {
+    t.stopped = true;
+    throw api_error(TURN_STOPPED);
+}
+
+// the history, the reply last, read where the library holds it
+static void reading(turn & t, const std::function<void(const std::vector<const conversation_entry *> &)> & read) {
+    bool found = false;
+    library_read(t.id, [&](const conversation & c) {
+        const auto history = conversation_path(c, t.entry);
+        found              = !history.empty();
+        if (found) {
+            read(history);
         }
     });
-    if (!out) {
-        t.stopped = true;
-        throw api_error(TURN_STOPPED);
+    if (!found) {
+        gone(t);
     }
-    return *out;
+}
+
+// the round the turn writes
+static void round_read(turn & t, const std::function<void(const conversation_round &)> & read) {
+    reading(t, [&](const std::vector<const conversation_entry *> & history) { read(history.back()->rounds[t.at]); });
+}
+
+// the call that goes, as the model wrote it
+static conversation_call call_of(turn & t) {
+    conversation_call out;
+    round_read(t, [&](const conversation_round & r) { out = r.calls[t.call]; });
+    return out;
 }
 
 // the reply grows; a reply gone, its conversation erased, stops the turn
 static void grow(turn & t, const std::function<void(conversation_entry &)> & change) {
     if (!library_grow(t.id, t.entry, change)) {
-        t.stopped = true;
-        throw api_error(TURN_STOPPED);
+        gone(t);
     }
-}
-
-// the history as it stands, the reply as the library holds it last
-static std::vector<conversation_entry> history(turn & t) {
-    std::vector<conversation_entry> h = t.before;
-    h.push_back(reply_of(t));
-    return h;
 }
 
 // a write of a conversation that failed, told in the log, the turn going on
@@ -151,8 +156,6 @@ static std::string reply(turn & t, double now, const std::function<std::string(c
         if (e == c.entries.end() || (!t.compact && e->role != ROLE_USER)) {
             return "\"" + asked + "\" is not a message of the user";
         }
-        c.leaf   = asked;
-        t.before = conversation_path(c);
         conversation_entry r;
         r.role             = ROLE_ASSISTANT;
         r.compaction       = t.compact;
@@ -219,11 +222,13 @@ static void begin(turn & t, double now) {
     t.round = 0;
     t.asked = t.compact;
     t.context.reset();
-    for (const conversation_entry & e : t.before) {
-        if (e.role == ROLE_ASSISTANT) {
-            t.context = e.stats ? e.stats->context : std::nullopt;
+    library_read(t.id, [&](const conversation & c) {
+        for (const conversation_entry * e : conversation_path(c, t.entry)) {
+            if (e->role == ROLE_ASSISTANT && e->id != t.entry) {
+                t.context = e->stats ? e->stats->context : std::nullopt;
+            }
         }
-    }
+    });
     engine_with([&](const engine_reader & config) { t.rounds = (size_t) std::stoi(*config.get("tools max-rounds")); });
     next_round(t, now, true);
 }
@@ -373,6 +378,14 @@ static void next_round(turn & t, double now, bool more) {
     });
 }
 
+// the request of the round asked of its endpoint with these messages, written
+// while the history they read stands under the library
+static void asks(turn & t, std::vector<conversation_message> messages, const words_t & secrets) {
+    api_request request = t.request;
+    request.messages    = std::move(messages);
+    t.reply             = reply_ask(t.set.e, request, secrets);
+}
+
 // the round streamed into the reply, the history compacted as it stands; a
 // turn that compacts wrote the summary alone
 static void stream(turn & t, double now) {
@@ -385,8 +398,11 @@ static void stream(turn & t, double now) {
         finish(t, now, std::nullopt);
         return;
     }
-    const endpoint & e = t.set.e;
-    t.request.messages = compaction_compacted(history(t));
+    const endpoint & e       = t.set.e;
+    const words_t    secrets = keychain_known();
+    reading(t, [&](const std::vector<const conversation_entry *> & history) {
+        asks(t, compaction_compacted(history), secrets);
+    });
     log_info("Agent", "%s round %zu: %s/%s", conversation_shown(t.id).c_str(), t.round + 1, e.server.name.c_str(),
              t.set.model.c_str());
     pulse_mark(t.p, PHASE_WAITING, e.server.name, now);
@@ -398,30 +414,26 @@ static void stream(turn & t, double now) {
     t.calls.clear();
     t.usage.reset();
     t.summary = false;
-    t.reply   = reply_ask(e, t.request, keychain_known());
     await(t, TURN_STREAMING);
 }
 
 // the summary the steps a request folds go into, streamed into a round of the
 // reply that keeps the steps it does not fold
-static void summarize(turn & t, double now, const compaction_fold & fold) {
+static void summarize(turn & t, double now, int kept) {
     const endpoint & e = t.set.e;
-    log_info("Agent", "%s compacting, %d steps kept", conversation_shown(t.id).c_str(), fold.kept);
+    log_info("Agent", "%s compacting, %d steps kept", conversation_shown(t.id).c_str(), kept);
     pulse_mark(t.p, PHASE_COMPACTING, e.server.name, now);
     beat(t);
     grow(t, [&](conversation_entry & x) {
         conversation_round r;
-        r.kept    = fold.kept;
+        r.kept    = kept;
         r.folding = true;
         x.rounds.push_back(r);
         t.at = x.rounds.size() - 1;
     });
     t.usage.reset();
-    t.cut            = false;
-    t.summary        = true;
-    api_request asks = t.request;
-    asks.messages    = fold.messages;
-    t.reply          = reply_ask(e, asks, keychain_known());
+    t.cut     = false;
+    t.summary = true;
     await(t, TURN_STREAMING);
 }
 
@@ -483,12 +495,20 @@ static void compose(turn & t, double now) {
     const auto trigger  = set.triggers.find(item);
     const auto preserve = set.preserves.find(item);
     if (t.asked || (trigger != set.triggers.end() && t.context && *t.context >= trigger->second)) {
-        const auto fold = compaction_folding(history(t), preserve == set.preserves.end() ? 0 : preserve->second);
-        if (t.compact && !fold) {
+        const words_t      secrets = keychain_known();
+        std::optional<int> kept;
+        reading(t, [&](const std::vector<const conversation_entry *> & history) {
+            const auto fold = compaction_folding(history, preserve == set.preserves.end() ? 0 : preserve->second);
+            if (fold) {
+                kept = fold->kept;
+                asks(t, fold->messages, secrets);
+            }
+        });
+        if (t.compact && !kept) {
             throw api_error("Nothing to compact");
         }
-        if (fold) {
-            summarize(t, now, *fold);
+        if (kept) {
+            summarize(t, now, *kept);
             return;
         }
     }
@@ -766,15 +786,17 @@ static void replied(turn & t, double now, const std::string & unanswered) {
         if (t.cut) {
             throw api_error("Endpoint " + e.server.name + " cut the summary at its output limit");
         }
-        if (reply_of(t).rounds[t.at].text.empty()) {
+        bool wrote = false;
+        round_read(t, [&](const conversation_round & r) { wrote = !r.text.empty(); });
+        if (!wrote) {
             throw api_error("Endpoint " + e.server.name + " wrote no summary");
         }
         grow(t, [&](conversation_entry & x) { x.rounds[t.at].folding = false; });
         stream(t, now);
         return;
     }
-    t.count = reply_of(t).rounds[t.at].calls.size();
-    t.call  = 0;
+    round_read(t, [&](const conversation_round & r) { t.count = r.calls.size(); });
+    t.call = 0;
     next_call(t, now);
 }
 
@@ -895,7 +917,7 @@ static void sent(turn & t, double now) {
         called(t, now);
         return;
     }
-    log_info("Agent", "%s calls %s", name.c_str(), reply_of(t).rounds[t.at].calls[t.call].name.c_str());
+    log_info("Agent", "%s calls %s", name.c_str(), call_of(t).name.c_str());
     if (x.paged) {
         // the lines of the call each attached page runs on its own
         // configuration, the first answer winning; once no page is attached
@@ -952,7 +974,7 @@ static std::string redacted(yyjson_val * args) {
 // when it goes, with arguments it reads as an object, kept as the
 // conversation keeps them; a tool set to ask asks the user first
 static void call(turn & t, double now) {
-    const conversation_call made = reply_of(t).rounds[t.at].calls[t.call];
+    const conversation_call made = call_of(t);
     turn_tool &             x    = t.tool;
     std::string             use;
     const bool              pages = turn_attached() > 0;
@@ -1015,7 +1037,7 @@ static void next_call(turn & t, double now) {
         next_round(t, now, t.count > 0 && (t.waiting.empty() || t.asked));
         return;
     }
-    pulse_mark(t.p, PHASE_RUNNING, reply_of(t).rounds[t.at].calls[t.call].name, now);
+    pulse_mark(t.p, PHASE_RUNNING, call_of(t).name, now);
     beat(t);
     call(t, now);
 }
@@ -1044,7 +1066,7 @@ static void always(const turn & t) {
 // always, or refuse; a tool set to never while the question stood is refused, whatever
 // the answer
 static void granted(turn & t, double now, const std::string & verdict) {
-    const std::string name = reply_of(t).rounds[t.at].calls[t.call].name;
+    const std::string name = call_of(t).name;
     log_info("Agent", "%s %s: %s", conversation_shown(t.id).c_str(), name.c_str(), verdict.c_str());
     bool off = false;
     engine_with([&](const engine_reader & config) {

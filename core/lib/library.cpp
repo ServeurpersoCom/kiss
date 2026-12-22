@@ -90,6 +90,16 @@ void library_each(const std::function<void(const conversation &)> & read_one) {
     }
 }
 
+bool library_read(const std::string & id, const std::function<void(const conversation &)> & read_one) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    const auto                  it = find_held(id);
+    if (it == g_held.end()) {
+        return false;
+    }
+    read_one(it->c);
+    return true;
+}
+
 void library_create(const conversation & c) {
     std::lock_guard<std::mutex> lock(g_mutex);
     held                        h;

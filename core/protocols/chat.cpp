@@ -41,19 +41,20 @@ static yyjson_mut_val * message(yyjson_mut_doc * d, yyjson_mut_val * list, const
 // the history in OpenAI form: cli messages stay out, and every round of an
 // assistant turn becomes one assistant message followed by its results, then
 // one user message of the images they hold, a tool message holding text only
-static void history(yyjson_mut_doc *                        d,
-                    yyjson_mut_val *                        list,
-                    const std::vector<conversation_entry> & messages,
-                    bool                                    images) {
-    for (const conversation_entry & e : messages) {
+static void history(yyjson_mut_doc *                          d,
+                    yyjson_mut_val *                          list,
+                    const std::vector<conversation_message> & messages,
+                    bool                                      images) {
+    for (const conversation_message & e : messages) {
         if (e.role == ROLE_USER) {
             json_put(d, message(d, list, "user"), "content", e.text);
         }
         if (e.role != ROLE_ASSISTANT) {
             continue;
         }
-        for (const conversation_round & r : e.rounds) {
-            yyjson_mut_val * a = message(d, list, "assistant");
+        for (const conversation_round * each : e.rounds) {
+            const conversation_round & r = *each;
+            yyjson_mut_val *           a = message(d, list, "assistant");
             json_put(d, a, "content", r.text);
             if (!r.reasoning.empty()) {
                 json_put(d, a, "reasoning_content", r.reasoning);
