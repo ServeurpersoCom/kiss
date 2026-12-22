@@ -535,20 +535,26 @@ std::string library_follow(library_follower & f, int wait_ms, const words_t & se
         return "";
     }
     f.seen = g_version;
+    std::string out;
+    // write the conversations straight into the first event, the turns after it
     if (!f.started) {
         f.started = true;
-        std::string list;
+        out       = "{\"set\":[],\"value\":{\"protocol\":" + std::to_string(LIBRARY_PROTOCOL) +
+              ",\"now\":" + std::to_string((int64_t) now) + ",\"conversations\":[";
         std::string turns;
-        for (const held & h : g_held) {
-            list += (list.empty() ? "" : ",") + conversation_json(h.c, secrets);
+        for (size_t i = 0; i < g_held.size(); i++) {
+            const held & h = g_held[i];
+            if (i != 0) {
+                out += ',';
+            }
+            out += conversation_json(h.c, secrets);
             f.held[h.c.id] = whole(h);
             turns += turn_of(h, f.held[h.c.id]);
         }
-        const std::string head =
-            "{\"protocol\":" + std::to_string(LIBRARY_PROTOCOL) + ",\"now\":" + std::to_string((int64_t) now);
-        return set_event("", head + ",\"conversations\":[" + list + "]}") + turns;
+        out += "]}}\n";
+        out += turns;
+        return out;
     }
-    std::string out;
     for (const held & h : g_held) {
         const auto it = f.held.find(h.c.id);
         if (it == f.held.end() || it->second.structure != h.structure) {
