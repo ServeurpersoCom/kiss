@@ -57,8 +57,5 @@ void actions_erased(const std::vector<std::string> & ids, double now);
 // a conversation it changed goes on while the reply it writes stands in what
 // comes of it, a pin or a title taking nothing from it; a turn whose reply
 // is gone, or whose conversation was erased, is stopped, having no place
-// left to write. The secrets are those a file holds none of
-library_took actions_taken(std::vector<conversation>        found,
-                           const std::vector<std::string> & gone,
-                           const std::vector<std::string> & secrets,
-                           double                           now);
+// left to write.
+library_took actions_taken(std::vector<conversation> found, const std::vector<std::string> & gone, double now);

@@ -9,6 +9,7 @@
 // every turn come one at a time: the host serializes them.
 
 #include "lib/conversation.h"
+#include "lib/library.h"
 #include "lib/mcp.h"
 #include "lib/models.h"
 #include "lib/output.h"
@@ -117,13 +118,6 @@ struct turn_question {
     std::string kind;
     uint64_t    number = 0;
     double      since  = 0;
-};
-
-// a message of the user that waits for a turn: the id it enters under, and
-// what it says
-struct turn_waiting {
-    std::string id;
-    std::string text;
 };
 
 struct turn {

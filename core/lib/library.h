@@ -14,6 +14,10 @@
 #include <string>
 #include <vector>
 
+// the secrets of the files and events: a change sends every page a fresh
+// snapshot and makes the next write of each file whole
+void library_seal(words_t secrets);
+
 // the conversations the library holds as the server starts, as their files
 // held them
 void library_load(std::vector<conversation> found);
@@ -60,9 +64,15 @@ void library_turn(const std::string & id, const std::string & pulse);
 // every follower woken; held in memory only
 void library_asking(const std::string & id, const std::string & question);
 
-// the messages that wait for the turn of a conversation now, JSON, none when
-// empty, every follower woken; held in memory only
-void library_waiting(const std::string & id, const std::string & messages);
+// a message of the user that waits for a turn: the id it enters under, and
+// what it says
+struct turn_waiting {
+    std::string id;
+    std::string text;
+};
+
+// the messages waiting for a turn, held in memory only, every follower woken
+void library_waiting(const std::string & id, const std::vector<turn_waiting> & messages);
 
 // the file of a conversation written as it was taken, or why it was not,
 // which every follower is told while it stands, woken when it changes; held
@@ -98,8 +108,7 @@ struct library_took {
 // the other writer stored, as a file holds it, the secrets aside
 library_took library_taken(std::vector<conversation>                  found,
                            const words_t &                            gone,
-                           const std::map<std::string, std::string> & growing,
-                           const words_t &                            secrets);
+                           const std::map<std::string, std::string> & growing);
 
 // a file the library owes: the conversation it holds, and the text it is to
 // hold, or to gain at its end, none once the conversation is gone
@@ -117,8 +126,8 @@ bool library_owing(int wait_ms);
 // from then on is what changes after, and the files of the conversations
 // gone that no host told erased, owed with it again; a host whose files can
 // gain a line takes what a turn grew alone, the whole again once anything
-// else changed, a write failed or a secret came
-std::vector<library_file> library_owed(const words_t & secrets, bool gains = false);
+// else changed, a write failed or the secrets changed
+std::vector<library_file> library_owed(bool gains = false);
 
 // what a follower holds of an entry a turn writes: the length of every string,
 // the items the protocol of a round keeps, by their length, and the calls
@@ -151,7 +160,7 @@ struct library_held {
     size_t        entries   = 0;
     std::string   turn;
     std::string   asking;
-    std::string   waiting;
+    uint64_t      waiting = 0;
     std::string   unwritten;
     library_shape shape;
 };
@@ -170,8 +179,9 @@ struct library_follower {
 constexpr int LIBRARY_PROTOCOL = 2;
 
 // what a follower is to apply, as events, one JSON object per line: every
-// conversation at its first call, with the protocol and now, the moment on
-// the clock of the host, which the moments of a pulse read on; after it,
+// conversation at its first call and on a change of secrets, with the protocol
+// and now, the time on the clock of the host, the same as a pulse reads;
+// after it,
 // the entries a reply appended, the title, leaf and time of the conversation,
 // the reply whole once it ends,
 // a conversation otherwise changed, whole, one gone, as null,
@@ -182,4 +192,4 @@ constexpr int LIBRARY_PROTOCOL = 2;
 // call that came, the items its protocol keeps, whole, a call whole once its
 // outcome came; it waits up to wait_ms for a change, a host with no thread
 // waiting none, nothing when none came
-std::string library_follow(library_follower & f, int wait_ms, const words_t & secrets, double now);
+std::string library_follow(library_follower & f, int wait_ms, double now);

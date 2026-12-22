@@ -483,7 +483,12 @@ The server keeps no log of events: it holds, for each page, what that page has, 
 lacks, so a page that comes back gets every conversation as it stands. The first event sets every
 conversation, with the protocol of the events and the moment of the server on its clock, in
 milliseconds since 1970; a page that does not read that protocol stops following the server and says
-so. Every stream is an attached page: while one lasts, the agent calls the config tool of the pages,
+so. When the set of secrets in the running configuration changes, each page gets that first event
+again, with the current secrets sealed. Replacing a key counts. Dropping one copy of a key still
+in use elsewhere leaves the set unchanged. Files already on disk stay as they are until written
+again. A value already stored as `<removed>` cannot be recovered from that file.
+
+Every stream is an attached page: while one lasts, the agent calls the config tool of the pages,
 `client_config`.
 
 ```
@@ -834,8 +839,8 @@ answers `input_required`, under the name of that server.
 `POST /conversations/answer {"id":...,"question":...,"response":{"action":"accept","content":{...}}}`
 settles it, the call running again with the response, or `{"action":"cancel"}`, which answers
 `The user answered nothing`. A form whose fields are other than text or yes fails the call unasked.
-Every text the user types in a form of an MCP server is sealed out of every outcome from then on, as
-the keychain seals its secrets.
+Text the user types in the forms of an MCP call is sealed out of its partial results and its final
+answer. The call releases those values when it ends.
 
 While a page is attached, the agent calls the config tool of the pages as well, `client_config`, one
 tool for all of them, on `ask` until `set tools use client_config always`: a page is a machine of

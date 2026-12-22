@@ -19,26 +19,27 @@
 // the entry a turn grows, its pulse, what it asks, the messages that wait
 // for it, why its file is not written, and whether its file is owed
 struct held {
-    conversation c;
-    uint64_t     version   = 0;
-    uint64_t     structure = 0;
-    std::string  live;
-    std::string  turn;
-    std::string  asking;
-    std::string  waiting;
-    std::string  unwritten;
-    bool         owed  = false;
+    conversation              c;
+    uint64_t                  version   = 0;
+    uint64_t                  structure = 0;
+    std::string               live;
+    std::string               turn;
+    std::string               asking;
+    std::vector<turn_waiting> waiting;
+    uint64_t                  queued = 0;
+    std::string               unwritten;
+    bool                      owed  = false;
     // whether its file is to be written whole, and the first round of the
     // entry a turn grows that its file may not hold as it ended
-    bool         whole = true;
-    size_t       filed = 0;
+    bool                      whole = true;
+    size_t                    filed = 0;
     // the entries of the file every writer of it knows: those it held when
     // it was last read, stored or taken, and those of the file being stored
-    words_t      known;
-    words_t      storing;
+    words_t                   known;
+    words_t                   storing;
     // the replies a turn grew here, which no other writer holds further
     // than this one
-    words_t      grown;
+    words_t                   grown;
 };
 
 // the ids of the entries of a conversation
@@ -62,8 +63,23 @@ static words_t                 g_gone;
 // the conversations gone whose file a host took to erase and has not told
 // erased yet: owed again with whatever the library owes next
 static words_t                 g_erasing;
-// the secrets the files are sealed of
+// the secrets of the running configuration and when the pages last
+// needed every conversation again
 static words_t                 g_sealed;
+static uint64_t                g_resealed = 0;
+
+void library_seal(words_t secrets) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (secrets == g_sealed) {
+        return;
+    }
+    g_sealed   = std::move(secrets);
+    g_resealed = ++g_version;
+    for (held & h : g_held) {
+        h.whole = true;
+    }
+    g_changed.notify_all();
+}
 
 static std::vector<held>::iterator find_held(const std::string & id) {
     return std::find_if(g_held.begin(), g_held.end(), [&](const held & h) { return h.c.id == id; });
@@ -222,12 +238,13 @@ void library_asking(const std::string & id, const std::string & question) {
     }
 }
 
-void library_waiting(const std::string & id, const std::string & messages) {
+void library_waiting(const std::string & id, const std::vector<turn_waiting> & messages) {
     std::lock_guard<std::mutex> lock(g_mutex);
     const auto                  it = find_held(id);
     if (it != g_held.end()) {
         it->waiting = messages;
         it->version = ++g_version;
+        it->queued  = messages.empty() ? 0 : it->version;
         g_changed.notify_all();
     }
 }
@@ -275,8 +292,7 @@ void library_remove(const words_t & ids) {
 
 library_took library_taken(std::vector<conversation>                  found,
                            const words_t &                            gone,
-                           const std::map<std::string, std::string> & growing,
-                           const words_t &                            secrets) {
+                           const std::map<std::string, std::string> & growing) {
     std::lock_guard<std::mutex> lock(g_mutex);
     library_took                took;
     for (const std::string & id : gone) {
@@ -298,7 +314,7 @@ library_took library_taken(std::vector<conversation>                  found,
             continue;
         }
         const auto filed = [&] {
-            return conversation_file({ &h.c }, secrets);
+            return conversation_file({ &h.c }, g_sealed);
         };
         const std::string             stored = filed();
         const std::set<std::string>   known(it->known.begin(), it->known.end());
@@ -342,6 +358,7 @@ library_took library_taken(std::vector<conversation>                  found,
             h.turn    = it->turn;
             h.asking  = it->asking;
             h.waiting = it->waiting;
+            h.queued  = it->queued;
             took.going.push_back(h.c.id);
         }
         // owed only for what this writer holds that the other did not store,
@@ -373,18 +390,12 @@ bool library_owing(int wait_ms) {
     return g_changed.wait_for(lock, std::chrono::milliseconds(wait_ms), owing) || !g_erasing.empty();
 }
 
-std::vector<library_file> library_owed(const words_t & secrets, bool gains) {
+std::vector<library_file> library_owed(bool gains) {
     std::lock_guard<std::mutex> lock(g_mutex);
-    if (secrets != g_sealed) {
-        g_sealed = secrets;
-        for (held & h : g_held) {
-            h.whole = true;
-        }
-    }
-    std::vector<library_file> out;
+    std::vector<library_file>   out;
     // a conversation gone is owed until its host tells its file erased; one
     // that came back under its id is written instead
-    words_t                   erasing;
+    words_t                     erasing;
     for (const words_t * gone : { &g_erasing, &g_gone }) {
         for (const std::string & id : *gone) {
             if (find_held(id) == g_held.end() && std::find(erasing.begin(), erasing.end(), id) == erasing.end()) {
@@ -400,9 +411,9 @@ std::vector<library_file> library_owed(const words_t & secrets, bool gains) {
             const auto live = std::find_if(h.c.entries.begin(), h.c.entries.end(),
                                            [&](const conversation_entry & e) { return e.id == h.live; });
             const bool line = gains && !h.whole && live != h.c.entries.end();
-            out.push_back({ h.c.id,
-                            line ? conversation_gained(*live, h.filed, secrets) : conversation_file({ &h.c }, secrets),
-                            line });
+            out.push_back(
+                { h.c.id, line ? conversation_gained(*live, h.filed, g_sealed) : conversation_file({ &h.c }, g_sealed),
+                  line });
             // a round another one follows ended
             h.filed   = live == h.c.entries.end() || live->rounds.empty() ? 0 : live->rounds.size() - 1;
             h.whole   = false;
@@ -518,7 +529,7 @@ static std::string grown(const conversation_entry & e,
 
 // what a follower holds of a conversation sent whole
 static library_held whole(const held & h) {
-    library_held out{ h.version, h.structure, h.c.entries.size(), "", "", "", "", {} };
+    library_held out{ h.version, h.structure, h.c.entries.size(), "", "", 0, "", {} };
     for (size_t i = 0; i < h.c.entries.size(); ++i) {
         if (h.c.entries[i].id == h.live) {
             out.shape = shape_of(h.c.entries[i], i);
@@ -529,6 +540,22 @@ static library_held whole(const held & h) {
 }
 
 // what a follower is told of the turn of a conversation and of its file,
+// A page sees the waiting messages with the secrets configured when it reads.
+static std::string waiting_json(const held & h) {
+    if (h.waiting.empty()) {
+        return "null";
+    }
+    const json_mut   made = json_new();
+    yyjson_mut_val * list = yyjson_mut_arr(made.get());
+    yyjson_mut_doc_set_root(made.get(), list);
+    for (const turn_waiting & w : h.waiting) {
+        yyjson_mut_val * one = yyjson_mut_arr_add_obj(made.get(), list);
+        json_put(made.get(), one, "id", w.id);
+        json_put(made.get(), one, "text", seal_text(w.text, g_sealed));
+    }
+    return json_write(made);
+}
+
 // each part once it differs from what the follower holds: its pulse, what it
 // asks, the messages that wait for it, why its file is not written
 static std::string turn_of(const held & h, library_held & mine) {
@@ -541,9 +568,9 @@ static std::string turn_of(const held & h, library_held & mine) {
         out += set_event(json_quote(h.c.id) + ",\"asking\"", h.asking.empty() ? "null" : h.asking);
         mine.asking = h.asking;
     }
-    if (mine.waiting != h.waiting) {
-        out += set_event(json_quote(h.c.id) + ",\"waiting\"", h.waiting.empty() ? "null" : h.waiting);
-        mine.waiting = h.waiting;
+    if (mine.waiting != h.queued) {
+        out += set_event(json_quote(h.c.id) + ",\"waiting\"", waiting_json(h));
+        mine.waiting = h.queued;
     }
     if (mine.unwritten != h.unwritten) {
         out += set_event(json_quote(h.c.id) + ",\"unwritten\"", h.unwritten.empty() ? "null" : json_quote(h.unwritten));
@@ -552,7 +579,7 @@ static std::string turn_of(const held & h, library_held & mine) {
     return out;
 }
 
-std::string library_follow(library_follower & f, int wait_ms, const words_t & secrets, double now) {
+std::string library_follow(library_follower & f, int wait_ms, double now) {
     std::unique_lock<std::mutex> lock(g_mutex);
     if (f.started && wait_ms > 0) {
         g_changed.wait_for(lock, std::chrono::milliseconds(wait_ms), [&] { return g_version != f.seen; });
@@ -562,8 +589,12 @@ std::string library_follow(library_follower & f, int wait_ms, const words_t & se
     if (f.started && f.seen == g_version) {
         return "";
     }
-    f.seen = g_version;
-    std::string out;
+    if (f.seen < g_resealed) {
+        f = {};
+    }
+    f.seen                  = g_version;
+    const words_t & secrets = g_sealed;
+    std::string     out;
     // write the conversations straight into the first event, the turns after it
     if (!f.started) {
         f.started = true;

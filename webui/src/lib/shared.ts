@@ -41,7 +41,6 @@ interface Core extends WebAssembly.Exports {
 	doors: Call;
 	quote: Call;
 	seal: Call;
-	learn: Call;
 	routed: Call;
 	rerouted: Call;
 	head(doing: number, at: number, size: number): number;
@@ -279,14 +278,9 @@ export const engine = {
 	quote(value: string): string {
 		return call(core.quote, value);
 	},
-	// a text with every secret the page has known read <removed>, as the
-	// keychain of the core seals
+	// a text sealed with the secrets of the running configuration
 	seal(text: string): string {
 		return call(core.seal, text);
-	},
-	// a secret the page knows from now on, one the user typed for a server
-	learn(secret: string): void {
-		call(core.learn, secret);
 	},
 	boot(
 		factory: string,

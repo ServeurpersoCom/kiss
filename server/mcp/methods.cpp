@@ -152,7 +152,7 @@ static std::string call_json(yyjson_val * id, bool modern, const tool_outcome & 
     return jsonrpc_result_json(id, modern, [&](yyjson_mut_doc * doc, yyjson_mut_val * out) {
         yyjson_mut_val * content = yyjson_mut_obj_add_arr(doc, out, "content");
         if (!r.text.empty() || r.image.empty()) {
-            const std::string text  = seal_text(r.text, keychain_known());
+            const std::string text  = seal_text(r.text, keychain_secrets());
             yyjson_mut_val *  block = yyjson_mut_arr_add_obj(doc, content);
             yyjson_mut_obj_add_str(doc, block, "type", "text");
             json_put(doc, block, "text", text);
@@ -245,7 +245,7 @@ static std::string partial_event(yyjson_val * token, uint64_t seq, const std::st
     yyjson_mut_obj_add_uint(doc.get(), params, "seq", seq);
     yyjson_mut_val * block = yyjson_mut_arr_add_obj(doc.get(), yyjson_mut_obj_add_arr(doc.get(), params, "content"));
     yyjson_mut_obj_add_str(doc.get(), block, "type", "text");
-    json_put(doc.get(), block, "text", seal_text(text, keychain_known()));
+    json_put(doc.get(), block, "text", seal_text(text, keychain_secrets()));
     return "event: message\ndata: " + json_write(doc) + "\n\n";
 }
 

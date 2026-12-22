@@ -75,7 +75,7 @@ export function follow(to: ((events: string) => void) | null): void {
 }
 
 // what changed since the follower last read, and what the core logged
-function told(): void {
+export function told(): void {
 	const events = follower ? host.follow(false, now()) : '';
 	if (events) follower?.(events);
 	for (const line of host.logged()) console.error(line);

@@ -6,6 +6,7 @@
 #include "engine/complete.h"
 #include "engine/filter.h"
 #include "engine/folder.h"
+#include "engine/keychain.h"
 #include "engine/parse.h"
 #include "engine/registry.h"
 #include "engine/schema.h"
@@ -688,6 +689,7 @@ void engine_start(const std::string & folder, const std::string & version) {
     g_version = version;
     words_t skipped;
     g_running = startup_layer(&skipped);
+    library_seal(keychain_secrets(reader(g_running)));
     for (const std::string & s : skipped) {
         log_error("Engine", "%s skips %s", STARTUP_CONFIG, s.c_str());
     }
@@ -712,6 +714,7 @@ engine_result engine_attempt(const std::string &           text,
     const layer         before = g_running;
     const engine_result r      = batch(g_running, text, role, true, typed, conversation, &answers, &wants);
     if (wants.empty() && r.ok && !(before == g_running)) {
+        library_seal(keychain_secrets(reader(g_running)));
         log_info("Engine", "Configured by %s", role == ENGINE_ADMIN ? "the administrator" : "an MCP client");
     }
     return r;

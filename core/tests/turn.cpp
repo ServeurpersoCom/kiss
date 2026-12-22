@@ -115,7 +115,7 @@ int main() {
     // what a page following the conversations is told since it last read
     library_follower page;
     const auto       told = [&] {
-        return library_follow(page, 0, {}, START);
+        return library_follow(page, 0, START);
     };
     // an answer handed whole to the turn: its head, its body, its end
     const auto handed = [&](turn & t, double now, int status, const api_headers & headers, const std::string & body) {
@@ -290,13 +290,13 @@ int main() {
                 t.state == TURN_GRANTING,
             "an answer that names another question, or is of another kind, settles nothing");
         // the user takes half a second to answer
-        library_owed({});
+        library_owed();
         const double thought = 5 * TICK;
         double       now     = START + 2 * TICK + thought;
         law(turn_answered(t, ASK_CALL, question, VERDICT_ONCE, now).empty() && t.state == TURN_KEEPING &&
                 answer().rounds[0].calls[0].sent && told().find("\"asking\"],\"value\":null") != std::string::npos,
             "a call granted is written as sent, its question withdrawn, and awaits the file of its conversation");
-        const auto owed = library_owed({});
+        const auto owed = library_owed();
         law(owed.size() == 1 && owed[0].id == id, "the call written as sent owes the file of its conversation");
         const uint64_t keeping = t.awaited;
         turn_kept(t, keeping, now);
@@ -492,9 +492,9 @@ int main() {
 
     // the messages the user sends while a turn goes
     {
-        keychain_learn("sk-wait");
         turn t;
         open(t, START);
+        engine_run("set endpoints url mask http://mask/v1\nset endpoints key mask sk-wait", ENGINE_ADMIN);
         const std::string first = reply;
         const std::string one   = random_uuid();
         const std::string two   = random_uuid();
@@ -521,6 +521,14 @@ int main() {
                         "\",\"text\":\"wrong\"}]"),
             "a message sent while a turn goes waits for it, the turn going as it went, every page told what waits, "
             "its secrets sealed");
+        engine_run("no endpoints key mask", ENGINE_ADMIN);
+        const std::string refreshed = told();
+        law(refreshed.find("{\"set\":[],") == 0 && refreshed.find("left sk-wait") != std::string::npos,
+            "a waiting message reads with the secrets still configured");
+        engine_run("set endpoints key mask sk-wait", ENGINE_ADMIN);
+        const std::string sealed = told();
+        law(sealed.find("left <removed>") != std::string::npos && sealed.find("sk-wait") == std::string::npos,
+            "a new secret seals what already waits");
         const std::string none = random_uuid();
         const std::string still =
             "[{\"id\":\"" + one + "\",\"text\":\"left <removed>\"},{\"id\":\"" + two + "\",\"text\":\"right\"}";
@@ -567,6 +575,7 @@ int main() {
                 stopped.find(",\"waiting\"],\"value\":null") != std::string::npos && !turn_waits(t, three, "late"),
             "a turn that ends on what went wrong drops the messages that waited, none entering, and a turn "
             "done takes none");
+        engine_run("no endpoints mask", ENGINE_ADMIN);
     }
 
     // Another writer selects a sibling while this turn answers.
@@ -777,7 +786,13 @@ int main() {
                 whole.find(" st") != std::string::npos && whole.find("hunter2") == std::string::npos,
             "the call shows its partial results as they come, then its result, what the user typed sealed out of "
             "both");
-        turn_stopped(t, START + 5 * TICK);
+        stream(t, START + 5 * TICK, calling("ask") + DONE);
+        turn_kept(t, t.awaited, START + 5 * TICK);
+        handed(t, START + 6 * TICK, HTTP_OK, json, result("{\"content\":[{\"type\":\"text\",\"text\":\"hunter2\"}]}"));
+        const auto next = answer();
+        law(next.rounds.size() >= 2 && !next.rounds[1].calls.empty() && next.rounds[1].calls[0].result == "hunter2",
+            "the next call of the same tool has no secrets from the previous call");
+        turn_stopped(t, START + 7 * TICK);
         engine_run("no mcp young\nno mcp old", ENGINE_ADMIN);
     }
 

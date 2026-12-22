@@ -694,7 +694,7 @@ __attribute__((export_name("taken"))) int taken(double now, const char * text, s
         yyjson_arr_foreach(yyjson_obj_get(yyjson_doc_get_root(doc.get()), "gone"), i, n, v) {
             gone.push_back(json_text(v));
         }
-        const library_took took = actions_taken(std::move(found), gone, keychain_known(), now);
+        const library_took took = actions_taken(std::move(found), gone, now);
         const json_mut     out  = json_new();
         yyjson_mut_val *   o    = yyjson_mut_obj(out.get());
         yyjson_mut_doc_set_root(out.get(), o);
@@ -716,7 +716,7 @@ __attribute__((export_name("follow"))) int follow(int over, double now) {
         if (over) {
             g_page = {};
         }
-        return library_follow(g_page, 0, keychain_known(), now);
+        return library_follow(g_page, 0, now);
     });
 }
 
@@ -939,18 +939,9 @@ __attribute__((export_name("ask"))) int ask(const char * text, size_t size) {
     });
 }
 
-// a text with every secret the page has known read <removed>, as the seal of
-// the keychain writes it
+// a text sealed with the secrets of the running configuration
 __attribute__((export_name("seal"))) int sealed(const char * text, size_t size) {
-    return answering(text, size, [](const std::string & input) { return seal_text(input, keychain_known()); });
-}
-
-// a secret the page knows from now on, one the user typed for a server
-__attribute__((export_name("learn"))) int learn(const char * text, size_t size) {
-    return answering(text, size, [](const std::string & secret) {
-        keychain_learn(secret);
-        return std::string();
-    });
+    return answering(text, size, [](const std::string & input) { return seal_text(input, keychain_secrets()); });
 }
 
 // why an item does not go through the proxy it names, as lib/remote tells
@@ -1199,7 +1190,7 @@ __attribute__((export_name("owed"))) int owed(const char * text, size_t size) {
         yyjson_mut_doc * d    = out.get();
         yyjson_mut_val * list = yyjson_mut_arr(d);
         yyjson_mut_doc_set_root(d, list);
-        for (const library_file & f : library_owed(keychain_known())) {
+        for (const library_file & f : library_owed()) {
             yyjson_mut_val * o = yyjson_mut_arr_add_obj(d, list);
             json_put(d, o, "id", f.id);
             if (f.text) {
@@ -1255,7 +1246,7 @@ __attribute__((export_name("pack"))) int pack(const char * text, size_t size) {
                 packed.push_back(&c);
             }
         });
-        return conversation_file(packed, keychain_known());
+        return conversation_file(packed, keychain_secrets());
     });
 }
 
@@ -1293,9 +1284,6 @@ __attribute__((export_name("reach"))) int reach(const char * text, size_t size) 
         const json_doc    doc  = json_read(input);
         const std::string name = json_text(yyjson_obj_get(yyjson_doc_get_root(doc.get()), "name"));
         std::string       out  = "null";
-        // the key a request is about to carry is known from now on, so it
-        // stays sealed once the configuration names another
-        keychain_known();
         engine_with([&](const engine_reader & config) {
             const words_t names = config.names("mcp");
             if (std::find(names.begin(), names.end(), name) == names.end()) {

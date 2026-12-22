@@ -9,7 +9,6 @@
 // in, or the path an option gives.
 
 #include "engine/engine.h"
-#include "engine/keychain.h"
 #include "lib/agent.h"
 #include "lib/console.h"
 #include "lib/http.h"
@@ -108,7 +107,7 @@ int main(int argc, char ** argv) {
     quit_thread([] {
         while (!quit_ending()) {
             if (library_owing(STORE_TICK_MS)) {
-                store_keep(keychain_known());
+                store_keep();
             }
         }
     });
@@ -123,6 +122,6 @@ int main(int argc, char ** argv) {
     console_start();
     const bool listened = listener_run();
     quit_all();
-    store_keep(keychain_known());
+    store_keep();
     return listened ? 0 : 1;
 }

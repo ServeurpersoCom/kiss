@@ -1,5 +1,4 @@
 import type { InputRequest } from './types.js';
-import { engine } from './shared.js';
 import { NEWLINE } from './config.js';
 
 // the one input a server may ask of KiSS: a form whose fields are secrets,
@@ -40,7 +39,6 @@ export async function fill(
 		}
 		const value = await ctx.secret(`${field} of ${server}`, note);
 		if (value === null) return { action: CANCEL };
-		engine.learn(value);
 		content[field] = value;
 	}
 	return { action: ACCEPT, content };

@@ -6,7 +6,6 @@
 
 #include "lib/agent.h"
 
-#include "engine/keychain.h"
 #include "lib/api.h"
 #include "lib/clock.h"
 #include "lib/json.h"
@@ -98,7 +97,7 @@ static void pausing(running_t & r, uint64_t n) {
 
 // the files the turn awaits, written
 static void keeping(running_t & r, uint64_t n) {
-    store_keep(keychain_known());
+    store_keep();
     hand(r, [&](double now) { turn_kept(r.t, n, now); });
 }
 

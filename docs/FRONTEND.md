@@ -383,8 +383,10 @@ Each one is held by a test in `tests/`, and each guarantee checked by mutation.
   the page follows as those of a turn; a stream the page left sends nothing, and no request that
   carries a key follows a redirect. What leaves the memory of the page is sealed: the request
   to the model, a conversation stored or exported, every string in it and every name of a property
-  read `<removed>` where a secret the page has known this session stood, a value typed in the form
-  of a server and a key replaced since included. A string is sealed as decoded, so a key escaped or
+  read `<removed>` where a secret of the running configuration stood. The page refreshes its
+  conversations when that set changes. Once a key goes, its value in an old conversation can be
+  shown and sent again. Text typed into an MCP form is sealed out of the results of that call
+  alone. A string is sealed as decoded, so a key escaped or
   streamed in pieces is caught, and a conversation kept before is sealed as it leaves again. The
   screen shows what came. The headers of an item never name the header its `auth-header` writes.
 - The word after a collection names a key when it names one, else an item, for `no` and `show`

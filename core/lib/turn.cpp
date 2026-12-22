@@ -27,10 +27,6 @@ static uint64_t g_asked = 0;
 // the pages attached to this server
 static std::atomic<size_t> g_pages{ 0 };
 
-// the text the user typed in a form of an MCP server, sealed out of every
-// outcome as the keychain seals its secrets
-static words_t g_typed;
-
 // the models each endpoint listed, by the url of its list and what a request
 // to it goes with, kept for the life of the server
 static std::map<std::string, api_named> g_lists;
@@ -175,24 +171,6 @@ static void serve(turn & t, double now);
 static void exchanged(turn & t, double now, const std::string & unanswered);
 static void form(turn & t, double now, const std::string & server, const std::string & input);
 
-// the messages that wait for the turn, as every page following the
-// conversation shows them, every secret sealed
-static void queue(const turn & t) {
-    if (t.waiting.empty()) {
-        library_waiting(t.id, "");
-        return;
-    }
-    const json_mut   made = json_new();
-    yyjson_mut_val * list = yyjson_mut_arr(made.get());
-    yyjson_mut_doc_set_root(made.get(), list);
-    for (const turn_waiting & w : t.waiting) {
-        yyjson_mut_val * one = yyjson_mut_arr_add_obj(made.get(), list);
-        json_put(made.get(), one, "id", w.id);
-        json_put(made.get(), one, "text", seal_text(w.text, keychain_known()));
-    }
-    library_waiting(t.id, json_write(made));
-}
-
 static void begin(turn & t, double now);
 
 // the first waiting message follows the entry the turn just wrote,
@@ -208,7 +186,7 @@ static void rest(turn & t, double now, const std::string & parent) {
         if (!enters) {
             t.waiting.clear();
         }
-        queue(t);
+        library_waiting(t.id, t.waiting);
         if (enters) {
             begin(t, now);
             return;
@@ -265,12 +243,14 @@ static void lined(turn & t, double now, const std::string & output, bool ok, boo
 // last request held; a line that ran alone ends on what went wrong, and what
 // went wrong drops the messages that waited
 static void finish(turn & t, double now, const std::optional<std::string> & error) {
+    t.mcp = {};
+    t.live.reset();
     if (!t.question.kind.empty()) {
         withdraw(t, now);
     }
     if (error && !t.waiting.empty()) {
         t.waiting.clear();
-        queue(t);
+        library_waiting(t.id, t.waiting);
     }
     if (t.lining) {
         lined(t, now, error.value_or(""), false, false);
@@ -409,7 +389,7 @@ static void stream(turn & t, double now) {
         return;
     }
     const endpoint & e       = t.set.e;
-    const words_t    secrets = keychain_known();
+    const words_t    secrets = keychain_secrets();
     reading(t, [&](const std::vector<const conversation_entry *> & history) {
         asks(t, compaction_compacted(history), secrets);
     });
@@ -505,7 +485,7 @@ static void compose(turn & t, double now) {
     const auto trigger  = set.triggers.find(item);
     const auto preserve = set.preserves.find(item);
     if (t.asked || (trigger != set.triggers.end() && t.context && *t.context >= trigger->second)) {
-        const words_t      secrets = keychain_known();
+        const words_t      secrets = keychain_secrets();
         std::optional<int> kept;
         reading(t, [&](const std::vector<const conversation_entry *> & history) {
             const auto fold = compaction_folding(history, preserve == set.preserves.end() ? 0 : preserve->second);
@@ -756,7 +736,7 @@ bool turn_piece(turn & t, uint64_t n, double now, const char * piece, size_t siz
             // text the user typed in a form of an MCP server sealed as it
             // comes too
             return mcp_piece(t.mcp, piece, size,
-                             [&](const std::string & text) { show(t, seal_text(t.live->add(text), g_typed)); });
+                             [&](const std::string & text) { show(t, seal_text(t.live->add(text), t.mcp.typed)); });
         case TURN_PICKING:
             models_piece(t.models, piece, size);
             return true;
@@ -882,8 +862,10 @@ static yyjson_val * arguments(const turn & t, const json_doc & doc) {
 static void calling(turn & t, double now) {
     switch (t.mcp.state) {
         case MCP_DONE:
-            settle(t, seal_text(output_bounded(t.mcp.outcome.text, t.budget), g_typed), t.mcp.outcome.ok,
+            settle(t, seal_text(output_bounded(t.mcp.outcome.text, t.budget), t.mcp.typed), t.mcp.outcome.ok,
                    t.mcp.outcome.images);
+            t.mcp = {};
+            t.live.reset();
             called(t, now);
             break;
         case MCP_ASKING:
@@ -1137,7 +1119,7 @@ static void form(turn & t, double now, const std::string & server, const std::st
 }
 
 // the response of the user to the form: an MCP server takes it as it is,
-// every text typed in it sealed from then on, its call going on; a tool of
+// every text typed in it sealed out of the results of this call; a tool of
 // this server runs again with what they typed and let, one they cancel
 // answering nothing
 static void filled(turn & t, double now, const std::string & response) {
@@ -1149,9 +1131,10 @@ static void filled(turn & t, double now, const std::string & response) {
         yyjson_val * value;
         yyjson_obj_foreach(yyjson_obj_get(root, "content"), i, n, key, value) {
             if (yyjson_is_str(value) && yyjson_get_len(value)) {
-                g_typed.push_back(yyjson_get_str(value));
+                t.mcp.typed.push_back(json_text(value));
             }
         }
+        keychain_order(t.mcp.typed);
         mcp_answered(t.mcp, response);
         calling(t, now);
         return;
@@ -1254,7 +1237,7 @@ bool turn_waits(turn & t, const std::string & id, const std::string & text) {
         return false;
     }
     t.waiting.push_back({ id, text });
-    queue(t);
+    library_waiting(t.id, t.waiting);
     return true;
 }
 
@@ -1270,7 +1253,7 @@ bool turn_rewords(turn & t, const std::string & id, const std::string & text) {
         return false;
     }
     w->text = text;
-    queue(t);
+    library_waiting(t.id, t.waiting);
     return true;
 }
 
@@ -1280,7 +1263,7 @@ bool turn_unwaits(turn & t, const std::string & id) {
         return false;
     }
     t.waiting.erase(w);
-    queue(t);
+    library_waiting(t.id, t.waiting);
     return true;
 }
 

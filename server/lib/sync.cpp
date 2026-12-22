@@ -4,7 +4,6 @@
 #include "lib/sync.h"
 
 #include "engine/engine.h"
-#include "engine/keychain.h"
 #include "lib/agent.h"
 #include "lib/clock.h"
 #include "lib/http.h"
@@ -97,7 +96,7 @@ void sync_events(const httplib::Request &                                req,
     agent_attach();
     log_info("Sync", "%s follows the conversations", from.c_str());
     for (int idle = 0; open();) {
-        const std::string events = library_follow(f, TICK_MS, keychain_known(), clock_now());
+        const std::string events = library_follow(f, TICK_MS, clock_now());
         idle                     = events.empty() ? idle + TICK_MS : 0;
         if ((!events.empty() || idle >= IDLE_MS) && !ws.send(events)) {
             break;

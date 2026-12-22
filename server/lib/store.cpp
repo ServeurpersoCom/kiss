@@ -60,9 +60,9 @@ void store_open(const std::string & dir) {
     log_info("Library", "%zu %s in %s", n, n == 1 ? "conversation" : "conversations", dir.c_str());
 }
 
-void store_keep(const words_t & secrets) {
+void store_keep() {
     std::lock_guard<std::mutex> lock(g_writing);
-    for (const library_file & f : library_owed(secrets, true)) {
+    for (const library_file & f : library_owed(true)) {
         const fs::path  path = g_dir / fs::u8path(f.id + EXTENSION);
         std::string     why;
         std::error_code ec;

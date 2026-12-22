@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { engine } from '../src/lib/shared.js';
 import { ATTACHED_STORAGE_KEY, NEWLINE, storeName } from '../src/lib/config.js';
 import { app } from '../src/lib/app.svelte.js';
 import { restore, send, edit, dismiss, stop } from '../src/lib/state.svelte.js';
@@ -525,7 +524,10 @@ describe('the conversations of a KiSS server', () => {
 
 	it('run the lines the server asks of the pages, what they answer going to the server with the secrets of the page sealed', async () => {
 		const s = server();
-		engine.learn('sk-page-only');
+		await run(
+			'set endpoints url local http://local/v1\nset endpoints key local sk-page-only',
+			'user'
+		);
 		const ran: string[] = [];
 		serve({
 			run: async (id, lines) => (
@@ -550,6 +552,7 @@ describe('the conversations of a KiSS server', () => {
 			ok: true
 		});
 		expect(app.asks).toEqual([]);
+		await run('no endpoints local', 'user');
 	});
 
 	it('send again what the lines answered when it did not reach the server, the lines run once', async () => {
