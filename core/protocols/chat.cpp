@@ -8,8 +8,6 @@
 #include "lib/json.h"
 #include "lib/protocol.h"
 
-#include <memory>
-
 static const char * const DONE = "[DONE]";
 
 // whether the model takes images: its list names what it takes as input, as

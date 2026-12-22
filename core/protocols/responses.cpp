@@ -6,8 +6,6 @@
 #include "lib/json.h"
 #include "lib/protocol.h"
 
-#include <memory>
-
 static const char * const NAME      = "responses";
 // the parameters of models sent as they are named
 static const char * const CARRIED[] = { "temperature", "top_p" };

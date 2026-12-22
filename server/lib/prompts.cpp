@@ -11,7 +11,6 @@
 #include "webui/src/prompts.json.hpp"
 
 #include <cstdlib>
-#include <memory>
 
 static json_doc read(const unsigned char * json, unsigned int len) {
     return json_read(std::string(reinterpret_cast<const char *>(json), len));

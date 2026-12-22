@@ -5,7 +5,6 @@
 #include "lib/json.h"
 
 #include <cmath>
-#include <memory>
 
 pulse pulse_start(double now) {
     pulse p;

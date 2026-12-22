@@ -5,8 +5,6 @@
 #include "lib/json.h"
 #include "lib/mcp.h"
 
-#include <memory>
-
 static std::vector<tool_source> & sources() {
     static std::vector<tool_source> list;
     return list;

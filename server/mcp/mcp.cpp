@@ -14,8 +14,6 @@
 #include "mcp/jsonrpc.h"
 #include "mcp/methods.h"
 
-#include <memory>
-
 static bool modern_version(const std::string & v) {
     for (const char * m : MODERN_VERSIONS) {
         if (v == m) {

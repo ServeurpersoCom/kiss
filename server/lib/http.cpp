@@ -18,7 +18,6 @@
 
 #include <filesystem>
 #include <fstream>
-#include <memory>
 #include <sstream>
 
 // the file of the site configuration the server gives the page it serves
