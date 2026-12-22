@@ -400,20 +400,22 @@ int main() {
         // a turn grows an entry: a follower gets what it gained, never the
         // whole conversation again
         std::string live;
-        library_change("one", [&](conversation & c) {
-            conversation_entry e;
-            e.role = ROLE_ASSISTANT;
-            live   = c.entries[conversation_append(c, c.leaf, e, "live", NOW)].id;
-            return std::string();
-        });
+        library_change(
+            "one",
+            [&](conversation & c) {
+                conversation_entry e;
+                e.role = ROLE_ASSISTANT;
+                live   = c.entries[conversation_append(c, c.leaf, e, "live", NOW)].id;
+                return std::string();
+            },
+            LIBRARY_REPLY);
         const std::string appended = library_follow(f, 10, secrets, NOW);
         law(appended.find("\"time\":1000,") != std::string::npos ||
                 appended.find("\"time\":1000}") != std::string::npos,
             "an entry enters at the moment its host gives, in whole milliseconds");
         const std::string at = "[\"one\",\"entries\",3,";
-        law(library_grow("one", live, [](conversation_entry &) {}) &&
-                library_follow(f, 10, secrets, NOW).rfind("{\"set\":[\"one\"],", 0) == 0,
-            "an entry a turn starts to grow comes whole with its conversation");
+        law(library_grow("one", live, [](conversation_entry &) {}) && library_follow(f, 10, secrets, NOW).empty(),
+            "a follower knows the reply as soon as it enters");
         law(library_grow("one", live, [](conversation_entry & e) { e.rounds.emplace_back(); }) &&
                 library_follow(f, 10, secrets, NOW) ==
                     "{\"add\":" + at + "\"rounds\"],\"value\":{\"reasoning\":\"\",\"text\":\"\",\"calls\":[]}}\n",

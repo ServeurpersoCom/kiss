@@ -28,10 +28,16 @@ bool library_read(const std::string & id, const std::function<void(const convers
 // a new conversation, its file owed, every follower woken
 void library_create(const conversation & c);
 
+// a reply appends the entry the turn grows, after the message it answers
+// when that too enters
+enum library_edit { LIBRARY_CHANGE, LIBRARY_REPLY };
+
 // a conversation changed as change says, its file owed, every follower
 // woken; the message of what keeps it from changing, change's own or that no
 // such conversation stands, empty when it changed
-std::string library_change(const std::string & id, const std::function<std::string(conversation &)> & change);
+std::string library_change(const std::string &                                id,
+                           const std::function<std::string(conversation &)> & change,
+                           library_edit                                       edit = LIBRARY_CHANGE);
 
 // the file of a conversation owed as it stands, what a turn grew in it
 // included, its followers holding it already

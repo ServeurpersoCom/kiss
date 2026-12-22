@@ -149,21 +149,24 @@ static void withdraw(turn & t, double now) {
 // history after, the reply holding so, appended with the path up to that
 // entry; the message of what keeps it from it, empty once appended
 static std::string reply(turn & t, double now, const std::function<std::string(conversation &)> & from) {
-    return library_change(t.id, [&](conversation & c) {
-        const std::string asked = from(c);
-        const auto        e     = std::find_if(c.entries.begin(), c.entries.end(),
-                                               [&](const conversation_entry & x) { return x.id == asked; });
-        if (e == c.entries.end() || (!t.compact && e->role != ROLE_USER)) {
-            return "\"" + asked + "\" is not a message of the user";
-        }
-        conversation_entry r;
-        r.role             = ROLE_ASSISTANT;
-        r.compaction       = t.compact;
-        const size_t index = conversation_append(c, asked, r, conversation_next(t.seed), now);
-        t.entry            = c.entries[index].id;
-        c.updated          = c.entries[index].time;
-        return std::string();
-    });
+    return library_change(
+        t.id,
+        [&](conversation & c) {
+            const std::string asked = from(c);
+            const auto        e     = std::find_if(c.entries.begin(), c.entries.end(),
+                                                   [&](const conversation_entry & x) { return x.id == asked; });
+            if (e == c.entries.end() || (!t.compact && e->role != ROLE_USER)) {
+                return "\"" + asked + "\" is not a message of the user";
+            }
+            conversation_entry r;
+            r.role             = ROLE_ASSISTANT;
+            r.compaction       = t.compact;
+            const size_t index = conversation_append(c, asked, r, conversation_next(t.seed), now);
+            t.entry            = c.entries[index].id;
+            c.updated          = c.entries[index].time;
+            return std::string();
+        },
+        LIBRARY_REPLY);
 }
 
 static void next_round(turn & t, double now, bool more);

@@ -118,7 +118,9 @@ void library_create(const conversation & c) {
     g_changed.notify_all();
 }
 
-std::string library_change(const std::string & id, const std::function<std::string(conversation &)> & change) {
+std::string library_change(const std::string &                                id,
+                           const std::function<std::string(conversation &)> & change,
+                           library_edit                                       edit) {
     std::lock_guard<std::mutex> lock(g_mutex);
     const auto                  it = find_held(id);
     if (it == g_held.end()) {
@@ -128,6 +130,10 @@ std::string library_change(const std::string & id, const std::function<std::stri
     const std::string refused = change(changed);
     if (!refused.empty()) {
         return refused;
+    }
+    if (edit == LIBRARY_REPLY) {
+        it->live  = changed.entries.back().id;
+        it->filed = 0;
     }
     it->c         = std::move(changed);
     it->version   = ++g_version;
