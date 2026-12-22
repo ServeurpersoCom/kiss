@@ -475,6 +475,12 @@ int main() {
         library_grow("one", live, [](conversation_entry & e) { e.rounds[0].text += "!"; });
         law(library_follow(late, 10, NOW) == "{\"add\":" + at + "\"rounds\",0,\"text\"],\"text\":\"!\"}\n",
             "a follower that came during a turn gets what grew since it came");
+        library_grow("one", live, [](conversation_entry & e) { e.rounds[0].reasoning = "try sk-sec"; });
+        library_follow(late, 0, NOW);
+        library_grow("one", live, [](conversation_entry & e) { e.rounds[0].reasoning += "ret-0001 here"; });
+        law(library_follow(late, 0, NOW) ==
+                "{\"set\":" + at + "\"rounds\",0,\"reasoning\"],\"value\":\"try <removed> here\"}\n",
+            "a secret split across events replaces just the field it spans");
         law(!library_grow("one", "gone", [](conversation_entry &) {}), "an entry gone grows no more");
         library_turn("one", "{\"round\":1,\"phase\":\"writing\"}");
         law(library_follow(late, 10, NOW) ==

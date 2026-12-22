@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <mutex>
 #include <set>
+#include <string_view>
 
 // a conversation, the versions of the library it last changed and grew at,
 // the entry a turn grows, its pulse, what it asks, the messages that wait
@@ -435,8 +436,21 @@ static std::string add_value(const std::string & path, const std::string & value
     return "{\"add\":[" + path + "],\"value\":" + value + "}\n";
 }
 
-static std::string add_text(const std::string & path, const std::string & text, const words_t & secrets) {
-    return "{\"add\":[" + path + "],\"text\":" + json_quote(seal_text(text, secrets)) + "}\n";
+// A secret that straddles the last event and this one changes text already
+// sent. Look back at most a secret's length and replace just that field.
+static std::string add_text(const std::string & path,
+                            const std::string & text,
+                            size_t &            seen,
+                            const words_t &     secrets) {
+    const size_t from = seen;
+    seen              = text.size();
+    for (const std::string & secret : secrets) {
+        const size_t left = std::min(from, secret.size() - 1);
+        if (left && std::string_view(text).substr(from - left, left + secret.size() - 1).find(secret) < left) {
+            return set_event(path, json_quote(seal_text(text, secrets)));
+        }
+    }
+    return "{\"add\":[" + path + "],\"text\":" + json_quote(seal_text(text.substr(from), secrets)) + "}\n";
 }
 
 // the items the protocol of a round keeps, as the round writes them
@@ -485,12 +499,10 @@ static std::string grown(const conversation_entry & e,
         }
         library_shape::round & sr = s.rounds[r];
         if (round.reasoning.size() > sr.reasoning) {
-            out += add_text(rp + ",\"reasoning\"", round.reasoning.substr(sr.reasoning), secrets);
-            sr.reasoning = round.reasoning.size();
+            out += add_text(rp + ",\"reasoning\"", round.reasoning, sr.reasoning, secrets);
         }
         if (round.text.size() > sr.text) {
-            out += add_text(rp + ",\"text\"", round.text.substr(sr.text), secrets);
-            sr.text = round.text.size();
+            out += add_text(rp + ",\"text\"", round.text, sr.text, secrets);
         }
         if (opaque_of(round) != sr.opaque) {
             out += set_event(rp + ",\"opaque\"", opaque_json(round, secrets));
@@ -511,16 +523,13 @@ static std::string grown(const conversation_entry & e,
                 continue;
             }
             if (call.name.size() > sc.name) {
-                out += add_text(cp + ",\"name\"", call.name.substr(sc.name), secrets);
-                sc.name = call.name.size();
+                out += add_text(cp + ",\"name\"", call.name, sc.name, secrets);
             }
             if (call.args.size() > sc.args) {
-                out += add_text(cp + ",\"args\"", call.args.substr(sc.args), secrets);
-                sc.args = call.args.size();
+                out += add_text(cp + ",\"args\"", call.args, sc.args, secrets);
             }
             if (call.result.size() > sc.result) {
-                out += add_text(cp + ",\"result\"", call.result.substr(sc.result), secrets);
-                sc.result = call.result.size();
+                out += add_text(cp + ",\"result\"", call.result, sc.result, secrets);
             }
         }
     }
