@@ -787,7 +787,8 @@ static void replied(turn & t, double now, const std::string & unanswered) {
     // the request holds the whole history: it leaves once answered
     std::string().swap(t.reply.sent.body);
     if (!t.reply.refusal.empty()) {
-        throw api_error(t.reply.refusal);
+        finish(t, now, t.reply.refusal);
+        return;
     }
     if (t.summary) {
         // a summary runs no call, and one the output limit cuts, or that

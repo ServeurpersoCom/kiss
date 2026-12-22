@@ -146,8 +146,10 @@ bool reply_piece(reply_asked & a, const char * piece, size_t n, const std::funct
                 throw api_error(d->error->empty() ? url + " broke the stream" : *d->error);
             }
             if (d) {
-                if (d->refused) {
+                if (d->stop_kind == API_REFUSAL_PIECE) {
                     a.refusal += d->stop;
+                } else if (d->stop_kind == API_REFUSAL) {
+                    a.refusal = d->stop;
                 } else if (!d->stop.empty()) {
                     a.stop = d->stop;
                 }

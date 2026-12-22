@@ -237,6 +237,29 @@ int main() {
         engine_run("no endpoints protocol e", ENGINE_ADMIN);
     }
     {
+        turn chat;
+        open(chat, START);
+        stream(chat, START + TICK,
+               CALL +
+                   "data: {\"choices\":[{\"delta\":{\"refusal\":\"cannot \"}}]}\n\n"
+                   "data: {\"choices\":[{\"delta\":{\"refusal\":\"answer\"},\"finish_reason\":\"stop\"}]}\n\n" +
+                   DONE);
+        const auto first = answer();
+        engine_run("set endpoints protocol e responses", ENGINE_ADMIN);
+        turn responses;
+        open(responses, START);
+        stream(responses, START + TICK,
+               "data: {\"type\":\"response.refusal.delta\",\"delta\":\"cannot \"}\n\n"
+               "data: {\"type\":\"response.refusal.delta\",\"delta\":\"answer\"}\n\n"
+               "data: {\"type\":\"response.refusal.done\",\"refusal\":\"cannot answer\"}\n\n"
+               "data: {\"type\":\"response.completed\",\"response\":{}}\n\n");
+        const auto second = answer();
+        law(chat.state == TURN_DONE && first.error == "cannot answer" && first.rounds.empty() &&
+                responses.state == TURN_DONE && second.error == first.error && second.rounds.empty(),
+            "chat joins refusal pieces before a call runs and responses reports the final refusal once");
+        engine_run("no endpoints protocol e", ENGINE_ADMIN);
+    }
+    {
         engine_run("set tools use config ask", ENGINE_ADMIN);
         turn              t;
         uint64_t          seed = SEED;

@@ -147,10 +147,18 @@ static std::optional<api_delta> read_event(const std::string & data) {
     }
     yyjson_val * choice = yyjson_arr_get(yyjson_obj_get(root, "choices"), 0);
     yyjson_val * delta  = yyjson_obj_get(choice, "delta");
-    if (!delta) {
-        return d.usage ? std::optional<api_delta>(d) : std::nullopt;
+    d.stop              = json_text(yyjson_obj_get(choice, "finish_reason"));
+    d.cut               = d.stop == "length";
+    if (d.stop == "content_filter") {
+        d.stop_kind = API_REFUSAL;
+        d.stop      = "Chat content_filter";
+    } else if (yyjson_val * refusal = yyjson_obj_get(delta, "refusal"); yyjson_is_str(refusal)) {
+        d.stop_kind = API_REFUSAL_PIECE;
+        d.stop      = json_text(refusal);
     }
-    d.cut       = json_text(yyjson_obj_get(choice, "finish_reason")) == "length";
+    if (!delta) {
+        return d.usage || !d.stop.empty() ? std::optional<api_delta>(d) : std::nullopt;
+    }
     d.content   = json_text(yyjson_obj_get(delta, "content"));
     d.reasoning = json_text(yyjson_obj_get(delta, "reasoning_content"));
     size_t       i, n;

@@ -84,6 +84,9 @@ struct api_call_piece {
     std::string args;
 };
 
+// a refusal can come in pieces, whole, or both
+enum api_stop_kind { API_REASON, API_REFUSAL_PIECE, API_REFUSAL };
+
 // what one event of a stream tells: text, thinking, pieces of calls, an item
 // the protocol needs back as it came, JSON, the tokens the endpoint counted,
 // the tokens the request holds, its prompt and what it generated, whether the
@@ -98,11 +101,11 @@ struct api_delta {
     // the endpoint tells that the model begins to generate, before any piece
     // of what it writes
     bool                        begun = false;
-    // the reason the stream stopped, or a piece of the refusal it ended on
+    // what stopped the stream, as a reason or a refusal
     std::string                 stop;
-    bool                        refused = false;
-    bool                        cut     = false;
-    bool                        end     = false;
+    api_stop_kind               stop_kind = API_REASON;
+    bool                        cut       = false;
+    bool                        end       = false;
     std::optional<std::string>  error;
 };
 

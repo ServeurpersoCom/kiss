@@ -157,6 +157,15 @@ static std::optional<api_delta> read_event(const std::string & data) {
         out.calls.push_back({ index, "", "", json_text(yyjson_obj_get(e, "delta")) });
         return out;
     }
+    if (type == "response.refusal.delta" || type == "response.refusal.done") {
+        const bool done = type == "response.refusal.done";
+        out.stop_kind   = done ? API_REFUSAL : API_REFUSAL_PIECE;
+        out.stop        = json_text(yyjson_obj_get(e, done ? "refusal" : "delta"));
+        if (done && out.stop.empty()) {
+            out.stop = "Responses refusal";
+        }
+        return out;
+    }
     if (type == "response.output_text.delta") {
         out.content = json_text(yyjson_obj_get(e, "delta"));
         return out;
@@ -190,9 +199,10 @@ static std::optional<api_delta> read_event(const std::string & data) {
         return std::nullopt;
     }
     if (type == "response.completed" || type == "response.incomplete") {
-        yyjson_val * counts = yyjson_obj_get(yyjson_obj_get(e, "response"), "usage");
-        yyjson_val * usage  = yyjson_obj_get(counts, "output_tokens");
-        yyjson_val * prompt = yyjson_obj_get(counts, "input_tokens");
+        yyjson_val * response = yyjson_obj_get(e, "response");
+        yyjson_val * counts   = yyjson_obj_get(response, "usage");
+        yyjson_val * usage    = yyjson_obj_get(counts, "output_tokens");
+        yyjson_val * prompt   = yyjson_obj_get(counts, "input_tokens");
         if (yyjson_is_num(usage)) {
             out.usage = yyjson_get_num(usage);
             if (yyjson_is_num(prompt)) {
@@ -200,6 +210,13 @@ static std::optional<api_delta> read_event(const std::string & data) {
             }
         }
         out.cut = type == "response.incomplete";
+        if (out.cut) {
+            out.stop = json_text(yyjson_obj_get(yyjson_obj_get(response, "incomplete_details"), "reason"));
+            if (out.stop == "content_filter") {
+                out.stop_kind = API_REFUSAL;
+                out.stop      = "Responses content_filter";
+            }
+        }
         out.end = true;
         return out;
     }

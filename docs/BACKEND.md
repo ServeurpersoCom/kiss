@@ -763,6 +763,10 @@ a call has started. The turn drops that round from the conversation before runni
 calls, keeps earlier rounds and reports the refusal with the final token counts when supplied.
 For `messages`, `message_delta` carries `stop_reason: "refusal"` and, when given, the category
 in `stop_details`. The stream still closes with `message_stop`.
+For `chat`, the refusal comes in pieces in `delta.refusal`. For `responses`, `response.refusal.done`
+gives the whole text after the pieces of `response.refusal.delta`. KiSS also reports `content_filter`
+when `chat` names it in `finish_reason` or `responses` in `incomplete_details.reason` of an
+incomplete response.
 
 It compacts a history from the `compaction` texts of the prompts.json of the page, which it embeds:
 once a request held `models compaction-trigger-tokens`, the steps but the last

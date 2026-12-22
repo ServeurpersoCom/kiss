@@ -284,8 +284,8 @@ static std::function<std::optional<api_delta>(const std::string &)> reader() {
             if (out.stop == "refusal") {
                 const std::string category =
                     json_text(yyjson_obj_get(yyjson_obj_get(delta, "stop_details"), "category"));
-                out.refused = true;
-                out.stop    = category.empty() ? "Messages refusal" : "Messages refusal (" + category + ")";
+                out.stop_kind = API_REFUSAL;
+                out.stop      = category.empty() ? "Messages refusal" : "Messages refusal (" + category + ")";
             }
             if (!yyjson_is_num(usage)) {
                 return out.stop.empty() ? std::nullopt : std::optional<api_delta>(out);

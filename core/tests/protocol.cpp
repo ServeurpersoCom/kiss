@@ -227,8 +227,8 @@ int main() {
             mr(R"({"type":"message_delta","delta":{"stop_reason":"refusal","stop_details":{"category":"cyber"}}})");
         const auto silent =
             mr(R"({"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":0}})");
-        law(denied && denied->refused && denied->stop == "Messages refusal (cyber)" && silent && !silent->refused &&
-                silent->stop == "end_turn" && silent->usage == 0,
+        law(denied && denied->stop_kind == API_REFUSAL && denied->stop == "Messages refusal (cyber)" && silent &&
+                silent->stop_kind == API_REASON && silent->stop == "end_turn" && silent->usage == 0,
             "messages reports a refusal without usage and distinguishes an ordinary stop with zero tokens");
 
         const auto rr = protocol_responses().reader();
@@ -245,6 +245,17 @@ int main() {
                 phase->opaque == "{\"type\":\"message\",\"phase\":\"commentary\"}" && done && done->end &&
                 *done->usage == 5 && *rr("{\"type\":\"error\",\"message\":\"no\"}")->error == "no",
             "responses reads a call by its item, the parts of a summary, the items it needs back, the end");
+
+        const auto filtered = read(R"({"choices":[{"delta":{},"finish_reason":"content_filter"}]})");
+        const auto stopped =
+            rr(R"({"type":"response.incomplete","response":{"incomplete_details":{"reason":"content_filter"}}})");
+        const auto fragment = rr(R"({"type":"response.refusal.delta","delta":"No"})");
+        const auto final    = rr(R"({"type":"response.refusal.done","refusal":"No."})");
+        law(filtered && filtered->stop_kind == API_REFUSAL && filtered->stop == "Chat content_filter" && stopped &&
+                stopped->stop_kind == API_REFUSAL && stopped->end && stopped->stop == "Responses content_filter" &&
+                fragment && fragment->stop_kind == API_REFUSAL_PIECE && fragment->stop == "No" && final &&
+                final->stop_kind == API_REFUSAL && final->stop == "No.",
+            "chat reads the finish reason and responses reads incomplete details and both refusal events");
 
         const auto held = read("{\"choices\":[],\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":2}}");
         const auto mh   = protocol_messages().reader();
