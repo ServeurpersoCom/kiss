@@ -27,7 +27,11 @@ struct held {
     std::string  asking;
     std::string  waiting;
     std::string  unwritten;
-    bool         owed = false;
+    bool         owed  = false;
+    // whether its file is to be written whole, and the first round of the
+    // entry a turn grows that its file may not hold as it ended
+    bool         whole = true;
+    size_t       filed = 0;
     // the entries of the file every writer of it knows: those it held when
     // it was last read, stored or taken, and those of the file being stored
     words_t      known;
@@ -58,6 +62,8 @@ static words_t                 g_gone;
 // the conversations gone whose file a host took to erase and has not told
 // erased yet: owed again with whatever the library owes next
 static words_t                 g_erasing;
+// the secrets the files are sealed of
+static words_t                 g_sealed;
 
 static std::vector<held>::iterator find_held(const std::string & id) {
     return std::find_if(g_held.begin(), g_held.end(), [&](const held & h) { return h.c.id == id; });
@@ -127,6 +133,7 @@ std::string library_change(const std::string & id, const std::function<std::stri
     it->version   = ++g_version;
     it->structure = it->version;
     it->owed      = true;
+    it->whole     = true;
     sort_held();
     g_changed.notify_all();
     return "";
@@ -155,6 +162,7 @@ bool library_grow(const std::string &                               id,
             it->version = ++g_version;
             if (it->live != entry) {
                 it->live      = entry;
+                it->filed     = 0;
                 it->structure = it->version;
             }
             if (std::find(it->grown.begin(), it->grown.end(), entry) == it->grown.end()) {
@@ -209,6 +217,8 @@ void library_written(const std::string & id, const std::string & unwritten) {
     }
     if (unwritten.empty()) {
         it->known = it->storing;
+    } else {
+        it->whole = true;
     }
     if (it->unwritten != unwritten) {
         it->unwritten = unwritten;
@@ -336,12 +346,18 @@ bool library_owing(int wait_ms) {
     return g_changed.wait_for(lock, std::chrono::milliseconds(wait_ms), owing) || !g_erasing.empty();
 }
 
-std::vector<library_file> library_owed(const words_t & secrets) {
+std::vector<library_file> library_owed(const words_t & secrets, bool gains) {
     std::lock_guard<std::mutex> lock(g_mutex);
-    std::vector<library_file>   out;
+    if (secrets != g_sealed) {
+        g_sealed = secrets;
+        for (held & h : g_held) {
+            h.whole = true;
+        }
+    }
+    std::vector<library_file> out;
     // a conversation gone is owed until its host tells its file erased; one
     // that came back under its id is written instead
-    words_t                     erasing;
+    words_t                   erasing;
     for (const words_t * gone : { &g_erasing, &g_gone }) {
         for (const std::string & id : *gone) {
             if (find_held(id) == g_held.end() && std::find(erasing.begin(), erasing.end(), id) == erasing.end()) {
@@ -354,7 +370,15 @@ std::vector<library_file> library_owed(const words_t & secrets) {
     g_gone.clear();
     for (held & h : g_held) {
         if (h.owed) {
-            out.push_back({ h.c.id, conversation_file({ &h.c }, secrets) });
+            const auto live = std::find_if(h.c.entries.begin(), h.c.entries.end(),
+                                           [&](const conversation_entry & e) { return e.id == h.live; });
+            const bool line = gains && !h.whole && live != h.c.entries.end();
+            out.push_back({ h.c.id,
+                            line ? conversation_gained(*live, h.filed, secrets) : conversation_file({ &h.c }, secrets),
+                            line });
+            // a round another one follows ended
+            h.filed   = live == h.c.entries.end() || live->rounds.empty() ? 0 : live->rounds.size() - 1;
+            h.whole   = false;
             h.owed    = false;
             h.storing = entries_of(h.c);
         }

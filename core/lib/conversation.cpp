@@ -137,9 +137,8 @@ static check_t array(check_t check) {
     };
 }
 
-// the file: the marker, then conversations, each a tree of entries, an entry
-// by its role, each role its own fields beside the link of the entry
-static const check_t & file() {
+// a round of a turn: what it streamed, its calls, each with its outcome
+static const check_t & round_check() {
     static const check_t checked = [] {
         const check_t image = object({
             { "mime", string },
@@ -159,13 +158,22 @@ static const check_t & file() {
             { "protocol", string        },
             { "items",    array(record) }
         });
-        const check_t round  = object(
+        return object(
             {
                 { "reasoning", string      },
                 { "text",      string      },
                 { "calls",     array(call) }
         },
             { { "opaque", opaque }, { "kept", count } });
+    }();
+    return checked;
+}
+
+// the file: the marker, then conversations, each a tree of entries, an entry
+// by its role, each role its own fields beside the link of the entry
+static const check_t & file() {
+    static const check_t checked = [] {
+        const check_t round = round_check();
         const check_t stats = object(
             {
                 { "tokens",     number },
@@ -325,9 +333,48 @@ static conversation_entry entry_of(yyjson_val * v) {
     return e;
 }
 
-std::vector<conversation> conversation_parse(const std::string & text) {
-    const json_doc doc = json_read(text);
+// a line a file gained: the rounds of a turn from one of them on, in place of
+// those it held from there
+static void grow(std::vector<conversation> & held, const std::string & line, const std::string & at) {
+    static const check_t checked = object({
+        { "entry",  string               },
+        { "at",     count                },
+        { "rounds", array(round_check()) }
+    });
+    const json_doc       doc     = json_read(line);
     if (!doc) {
+        wrong(at, "not JSON");
+    }
+    yyjson_val * root = yyjson_doc_get_root(doc.get());
+    checked(root, at);
+    const std::string id   = field_text(root, "entry");
+    const size_t      from = (size_t) yyjson_get_uint(yyjson_obj_get(root, "at"));
+    for (conversation & c : held) {
+        for (conversation_entry & e : c.entries) {
+            if (e.id != id || e.role != ROLE_ASSISTANT) {
+                continue;
+            }
+            if (from > e.rounds.size()) {
+                wrong(at + ".at", "past the rounds of its entry");
+            }
+            e.rounds.resize(from);
+            size_t       i, n;
+            yyjson_val * x;
+            yyjson_arr_foreach(yyjson_obj_get(root, "rounds"), i, n, x) {
+                e.rounds.push_back(round_of(x));
+            }
+            return;
+        }
+    }
+    wrong(at + ".entry", "names no turn");
+}
+
+std::vector<conversation> conversation_parse(const std::string & text) {
+    const json_doc doc(yyjson_read(text.data(), text.size(), YYJSON_READ_STOP_WHEN_DONE), yyjson_doc_free);
+    // what follows the conversations starts on a line of its own
+    const size_t   end  = doc ? yyjson_doc_get_read_size(doc.get()) : 0;
+    const size_t   rest = text.find_first_not_of(" \t\r", end);
+    if (!doc || (rest != std::string::npos && text[rest] != '\n')) {
         throw std::runtime_error("not JSON");
     }
     yyjson_val * root = yyjson_doc_get_root(doc.get());
@@ -356,6 +403,16 @@ std::vector<conversation> conversation_parse(const std::string & text) {
             got.entries.push_back(entry_of(e));
         }
         out.push_back(std::move(got));
+    }
+    // a line without its end is one a crash cut: it holds nothing
+    size_t from = rest == std::string::npos ? text.size() : rest + 1;
+    size_t line = 1;
+    for (size_t eol; (eol = text.find('\n', from)) != std::string::npos; from = eol + 1) {
+        const std::string gained = trim(text.substr(from, eol - from));
+        line++;
+        if (!gained.empty()) {
+            grow(out, gained, "line " + std::to_string(line));
+        }
     }
     return out;
 }
@@ -538,6 +595,24 @@ std::string conversation_file(const std::vector<const conversation *> & conversa
         yyjson_mut_arr_append(list, conversation_val(doc.get(), *c, SETTLED));
     }
     return sealed(doc.get(), root, secrets) + "\n";
+}
+
+std::string conversation_gained(const conversation_entry & e, size_t from, const words_t & secrets) {
+    const json_mut   doc  = json_new();
+    yyjson_mut_doc * d    = doc.get();
+    yyjson_mut_val * root = yyjson_mut_obj(d);
+    const auto       at   = e.rounds.begin() + (std::ptrdiff_t) from;
+    json_ref(d, root, "entry", e.id);
+    yyjson_mut_obj_add_uint(
+        d, root, "at",
+        (uint64_t) std::count_if(e.rounds.begin(), at, [](const conversation_round & r) { return settles(r); }));
+    yyjson_mut_val * rounds = yyjson_mut_obj_add_arr(d, root, "rounds");
+    for (auto r = at; r != e.rounds.end(); ++r) {
+        if (settles(*r)) {
+            yyjson_mut_arr_append(rounds, round_val(d, *r, SETTLED));
+        }
+    }
+    return sealed(d, root, secrets) + "\n";
 }
 
 std::string conversation_stopped(const std::string & output) {

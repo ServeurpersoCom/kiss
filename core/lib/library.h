@@ -95,10 +95,11 @@ library_took library_taken(std::vector<conversation>                  found,
                            const words_t &                            secrets);
 
 // a file the library owes: the conversation it holds, and the text it is to
-// hold, none once the conversation is gone
+// hold, or to gain at its end, none once the conversation is gone
 struct library_file {
     std::string                id;
     std::optional<std::string> text;
+    bool                       gains = false;
 };
 
 // whether the library owes a file, after up to wait_ms for one; an erase its
@@ -107,8 +108,10 @@ bool library_owing(int wait_ms);
 
 // the files the library owes, each as it stands now, taken: what it owes
 // from then on is what changes after, and the files of the conversations
-// gone that no host told erased, owed with it again
-std::vector<library_file> library_owed(const words_t & secrets);
+// gone that no host told erased, owed with it again; a host whose files can
+// gain a line takes what a turn grew alone, the whole again once anything
+// else changed, a write failed or a secret came
+std::vector<library_file> library_owed(const words_t & secrets, bool gains = false);
 
 // what a follower holds of an entry a turn writes: the length of every string,
 // the items the protocol of a round keeps, by their length, and the calls

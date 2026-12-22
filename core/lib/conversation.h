@@ -106,7 +106,8 @@ struct conversation {
 };
 
 // a file of conversations read whole, or refused with where it goes wrong:
-// every conversation once, each a tree
+// every conversation once, each a tree, then the lines it gained since, one a
+// crash cut left out
 std::vector<conversation> conversation_parse(const std::string & text);
 
 // one conversation as JSON, every secret sealed
@@ -119,6 +120,11 @@ std::string conversation_call_json(const conversation_call & c, const words_t & 
 // a file holding conversations as they settled, even while the model answers,
 // every secret sealed
 std::string conversation_file(const std::vector<const conversation *> & conversations, const words_t & secrets);
+
+// the line a file gains as a turn goes: the rounds of its reply from one of
+// them on, as they settled, every secret sealed; reading the file puts them in
+// place of those it held from there
+std::string conversation_gained(const conversation_entry & e, size_t from, const words_t & secrets);
 
 // the outcome of a call stopped once sent: its tool may have acted
 constexpr const char * STOPPED = "Stopped before it answered: the tool may have acted";

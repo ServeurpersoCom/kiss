@@ -90,6 +90,20 @@ std::string file_replace(const fs::path & path, const std::string & bytes) {
     return ec ? "Cannot write the file: " + ec.message() : "";
 }
 
+std::string file_append(const fs::path & path, const std::string & bytes) {
+    // r+ opens no file that is gone, which would then hold its end alone
+    FILE * f = utf8_fopen(path.u8string().c_str(), "r+b");
+    if (!f) {
+        return std::string("Cannot write the file: ") + strerror(errno);
+    }
+    const bool written = fseek(f, 0, SEEK_END) == 0 && fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
+    const int  error   = errno;
+    if (fclose(f) != 0 || !written) {
+        return std::string("Cannot write the file: ") + strerror(written ? errno : error);
+    }
+    return "";
+}
+
 file_found file_find(const std::string & text, const std::string & what) {
     file_found found{ 0, std::string::npos };
     for (size_t at = text.find(what); !what.empty() && at != std::string::npos;

@@ -453,7 +453,10 @@ one that came since has it asked anew, nothing erased.
 The pages that show them follow them, as many as are open, and never write one: the server alone
 changes a conversation, at once in its memory, and tells every page. The files follow as a page
 does: one writer writes each file the conversations owe, whole, through a file beside it renamed
-over it, so a change never waits for its file. A file that is not written is an error of the log and
+over it, so a change never waits for its file. While a turn goes, its file only gains a line before
+each call, `{"entry":"<id>","at":<n>,"rounds":[...]}`, the rounds of its reply from one of them on,
+which reading the file puts in place of those it held from there; the turn that ends has it written
+whole again. A line a crash cut is left out, the file standing as before it. A file that is not written is an error of the log and
 a state of its conversation, which stands as every page shows it: every page following it is told
 why, until a write of it goes. A page shows what the server holds and sends what its user does; the
 turns, the tools, the MCP servers, the questions to the user and the files are all the server's. The

@@ -468,6 +468,85 @@ int main() {
                 grown.find("Hello <removed>!?") != std::string::npos && unowed && !told,
             "what a turn grows owes no file, a conversation kept owes its file as it stands, what grew in it "
             "included, and tells no follower anything");
+        // the file of a turn that goes gains a line a call, and always reads
+        // as the conversation settles
+        const fs::path file = root / "one.json";
+        const auto     read = [&] {
+            std::string text;
+            file_load(file, SIZE_MAX, text);
+            return text;
+        };
+        const auto stands = [&] {
+            std::string whole;
+            library_read("one", [&](const conversation & c) { whole = conversation_file({ &c }, secrets); });
+            const std::vector<conversation> got = conversation_parse(read());
+            return conversation_file({ &got[0] }, secrets) == whole;
+        };
+        bool gained = true;
+        for (int round = 1; round <= 6; round++) {
+            library_grow("one", live, [&](conversation_entry & e) {
+                e.rounds.emplace_back();
+                if (round != 3) {
+                    e.rounds.back().text = "round " + std::to_string(round);
+                    e.rounds.back().calls.push_back({ "a", "t", "{}", "", std::nullopt, {}, true });
+                    e.rounds.back().calls.push_back({ "b", "t", "{}", "", std::nullopt, {}, false });
+                }
+            });
+            for (size_t call = 0; call < 2; call++) {
+                const std::string before = read();
+                library_keep("one");
+                store_keep(secrets);
+                gained = gained && stands() && read().find(before) == 0 && read().size() > before.size();
+                library_grow("one", live, [&](conversation_entry & e) {
+                    for (size_t c = 0; c < e.rounds.back().calls.size(); c++) {
+                        conversation_call & x = e.rounds.back().calls[c];
+                        x.sent                = c <= call + 1;
+                        if (c == call) {
+                            x.result = "out sk-secret-0001";
+                            x.ok     = true;
+                        }
+                    }
+                });
+            }
+        }
+        law(gained && read().find("sk-secret") == std::string::npos,
+            "the file of a turn that goes gains a line, sealed, and reads as the conversation settles");
+        const std::string lines = read();
+        write(file, lines.substr(0, lines.size() - 9));
+        const auto cut = conversation_parse(read());
+        law(cut.size() == 1 && cut[0].entries.size() == conversation_parse(lines)[0].entries.size(),
+            "a line a crash cut is left out, the conversation standing as before it");
+        const std::string twice = lines + "{\"entry\":\"none\",\"at\":0,\"rounds\":[]}\n";
+        std::string       told_wrong;
+        try {
+            conversation_parse(twice);
+        } catch (const std::runtime_error & e) {
+            told_wrong = e.what();
+        }
+        law(told_wrong.find(".entry: names no turn") != std::string::npos,
+            "a line of no turn is refused: " + told_wrong);
+        const words_t more = { "sk-secret-0001", "round 1" };
+        library_keep("one");
+        store_keep(more);
+        law(stands() == false && read().find("round 1") == std::string::npos && read().find('\n') == read().size() - 1,
+            "a secret that comes has the file written whole, sealed of it");
+        store_keep(secrets);
+        fs::remove(file);
+        library_keep("one");
+        store_keep(more);
+        library_keep("one");
+        store_keep(more);
+        fs::remove(file);
+        library_keep("one");
+        store_keep(more);
+        const bool refused = !library_unwritten("one").empty() && !fs::exists(file);
+        library_keep("one");
+        store_keep(more);
+        law(refused && library_unwritten("one").empty() && fs::exists(file) && conversation_parse(read()).size() == 1,
+            "a line that could not be written has the file written whole next");
+        library_keep("one");
+        store_keep(secrets);
+        library_follow(late, 10, secrets, NOW);
         library_asking("one", "{\"kind\":\"call\",\"tool\":\"x\",\"args\":\"{}\"}");
         law(library_follow(late, 10, secrets, NOW) ==
                 "{\"set\":[\"one\",\"asking\"],\"value\":{\"kind\":\"call\",\"tool\":\"x\",\"args\":\"{}\"}}\n",

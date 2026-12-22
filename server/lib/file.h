@@ -40,6 +40,9 @@ std::string file_write(const std::filesystem::path & path, const std::string & b
 // message of the failure, empty when it is written
 std::string file_replace(const std::filesystem::path & path, const std::string & bytes);
 
+// bytes added at the end of a file that stands, or why they were not
+std::string file_append(const std::filesystem::path & path, const std::string & bytes);
+
 // the times what occurs in text, none overlapping, and where the first starts
 struct file_found {
     size_t count;

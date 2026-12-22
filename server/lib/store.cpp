@@ -62,12 +62,12 @@ void store_open(const std::string & dir) {
 
 void store_keep(const words_t & secrets) {
     std::lock_guard<std::mutex> lock(g_writing);
-    for (const library_file & f : library_owed(secrets)) {
+    for (const library_file & f : library_owed(secrets, true)) {
         const fs::path  path = g_dir / fs::u8path(f.id + EXTENSION);
         std::string     why;
         std::error_code ec;
         if (f.text) {
-            why = file_replace(path, *f.text);
+            why = f.gains ? file_append(path, *f.text) : file_replace(path, *f.text);
         } else {
             fs::remove(path, ec);
             why = ec ? "cannot erase: " + ec.message() : "";
