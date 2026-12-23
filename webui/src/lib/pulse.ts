@@ -2,12 +2,14 @@ import type { Stats } from './types.js';
 import { PART_SEPARATOR, SECOND_MS, capital } from './config.js';
 
 // what a turn does now, as the system spends it: preparing a round, its model
-// and its tools, waiting for the endpoint, asking it again, streaming its
+// and its tools, connecting, waiting, generating, retrying, streaming its
 // thinking, its text or a call, running a tool, or streaming the summary its
 // history compacts into
 export type Phase =
 	| 'preparing'
+	| 'connecting'
 	| 'waiting'
+	| 'generating'
 	| 'retrying'
 	| 'thinking'
 	| 'writing'
@@ -63,7 +65,9 @@ const rate = (n: number, time: number): string => `${((n * SECOND_MS) / time).to
 // what each phase reads as, before the name it holds
 const PHASES: Record<Phase, string> = {
 	preparing: 'preparing',
+	connecting: 'connecting to',
 	waiting: 'waiting for',
+	generating: 'generating',
 	retrying: 'retrying',
 	thinking: 'thinking',
 	writing: 'writing',

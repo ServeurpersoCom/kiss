@@ -219,7 +219,7 @@ const remote_request & turn_sent(const turn & t);
 // its head, its status, what that status says and its headers, false when its
 // body is not worth reading; each piece of its body, false once read far
 // enough; then its end, unanswered telling why when no head came
-bool turn_head(turn & t, uint64_t n, int status, const std::string & said, const api_headers & headers);
+bool turn_head(turn & t, uint64_t n, double now, int status, const std::string & said, const api_headers & headers);
 bool turn_piece(turn & t, uint64_t n, double now, const char * piece, size_t size);
 void turn_ended(turn & t, uint64_t n, double now, const std::string & unanswered);
 

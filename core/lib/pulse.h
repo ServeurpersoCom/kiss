@@ -10,11 +10,13 @@
 #include <optional>
 #include <string>
 
-// what a turn does now: preparing a round, waiting for the endpoint, asking
-// it again, streaming its thinking, its text or a call, running a tool, or
+// what a turn does now: preparing a round, connecting, waiting for the endpoint,
+// generating, retrying, streaming its thinking, its text or a call, running a tool, or
 // streaming the summary its history compacts into
 constexpr const char * PHASE_PREPARING  = "preparing";
+constexpr const char * PHASE_CONNECTING = "connecting";
 constexpr const char * PHASE_WAITING    = "waiting";
+constexpr const char * PHASE_GENERATING = "generating";
 constexpr const char * PHASE_RETRYING   = "retrying";
 constexpr const char * PHASE_THINKING   = "thinking";
 constexpr const char * PHASE_WRITING    = "writing";

@@ -120,7 +120,7 @@ int main() {
     // an answer handed whole to the turn: its head, its body, its end
     const auto handed = [&](turn & t, double now, int status, const api_headers & headers, const std::string & body) {
         const uint64_t n = t.awaited;
-        turn_head(t, n, status, "", headers);
+        turn_head(t, n, now, status, "", headers);
         turn_piece(t, n, now, body.data(), body.size());
         turn_ended(t, n, now, "");
     };
@@ -289,7 +289,8 @@ int main() {
                 t.reply.sent.body.find("\"name\":\"config\"") != std::string::npos,
             "a round whose endpoint listed its models before sends the request of its model, with its tools");
         const uint64_t streaming = t.awaited;
-        law(!turn_head(t, streaming - 1, HTTP_OK, "", {}) && t.state == TURN_STREAMING && t.awaited == streaming,
+        law(!turn_head(t, streaming - 1, START + TICK, HTTP_OK, "", {}) && t.state == TURN_STREAMING &&
+                t.awaited == streaming,
             "what comes under a number the turn awaits no more changes nothing");
 
         told();
@@ -389,11 +390,19 @@ int main() {
             "data: {\"type\":\"response.output_text.delta\",\"delta\":\"hi\"}\n\n"
             "data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":5,"
             "\"output_tokens\":40}}}\n\n";
-        turn_head(t, n, HTTP_OK, "", events);
+        law(t.p.phase == PHASE_CONNECTING && t.p.since == START && t.p.name == "e",
+            "a round connects to its endpoint until its answer comes");
+        turn_head(t, n, START + TICK / 2, HTTP_OK, "", events);
+        law(t.p.phase == PHASE_WAITING && t.p.since == START + TICK / 2 && t.p.name == "e",
+            "the head of a good answer starts the wait for the model");
         const bool counted = told().find("\"tokens\":0") != std::string::npos;
         turn_piece(t, n, START + TICK, created.data(), created.size());
+        law(t.p.phase == PHASE_GENERATING && t.p.since == START + TICK && t.p.first < 0 &&
+                told().find("\"phase\":\"generating\"") != std::string::npos,
+            "the page sees the model begin before the first text, without counting a token");
         turn_piece(t, n, START + 11 * TICK, written.data(), written.size());
-        law(counted && told().find("\"tokens\":null") != std::string::npos,
+        law(counted && t.p.phase == PHASE_WRITING && t.p.since == START + 11 * TICK &&
+                told().find("\"tokens\":null") != std::string::npos,
             "a round whose endpoint counts its tokens itself tells a page none while it streams");
         turn_ended(t, n, START + 11 * TICK, "");
         const conversation_entry said = answer();
@@ -791,7 +800,7 @@ int main() {
         const api_headers events{
             { TYPE_HEADER, EVENTS_TYPE }
         };
-        turn_head(t, n, HTTP_OK, "", events);
+        turn_head(t, n, START + 4 * TICK, HTTP_OK, "", events);
         turn_piece(t, n, START + 4 * TICK, partial.data(), partial.size());
         const std::string live = answer().rounds[0].calls[0].result;
         const std::string last =

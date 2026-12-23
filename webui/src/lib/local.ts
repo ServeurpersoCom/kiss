@@ -218,7 +218,14 @@ async function send(number: number, sent: Sent, signal: AbortSignal): Promise<Se
 			redirect: REDIRECT,
 			signal: AbortSignal.any([signal, late.signal])
 		});
-		let more = host.head(number, res.status, res.statusText, Object.fromEntries(res.headers));
+		let more = host.head(
+			number,
+			now(),
+			res.status,
+			res.statusText,
+			Object.fromEntries(res.headers)
+		);
+		told();
 		const reader = res.body?.getReader();
 		try {
 			while (more && reader) {

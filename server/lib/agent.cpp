@@ -75,7 +75,7 @@ static void sending(running_t & r, uint64_t n) {
         sent, r.stop,
         [&](int status, const std::string & said, const api_headers & headers) {
             std::lock_guard<std::mutex> lock(g_core);
-            return turn_head(t, n, status, said, headers);
+            return turn_head(t, n, clock_now(), status, said, headers);
         },
         [&](const char * piece, size_t size) {
             std::lock_guard<std::mutex> lock(g_core);

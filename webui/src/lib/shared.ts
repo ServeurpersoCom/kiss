@@ -43,7 +43,7 @@ interface Core extends WebAssembly.Exports {
 	seal: Call;
 	routed: Call;
 	rerouted: Call;
-	head(doing: number, at: number, size: number): number;
+	head(doing: number, now: number, at: number, size: number): number;
 	piece(doing: number, now: number, at: number, size: number): number;
 	ended(doing: number, now: number, at: number, size: number): number;
 	woken(doing: number, now: number): number;
@@ -546,9 +546,15 @@ export const host = {
 	},
 	// the head of the answer to what the page sent; whether its body is worth
 	// reading
-	head(doing: number, status: number, said: string, headers: Record<string, string>): boolean {
+	head(
+		doing: number,
+		now: number,
+		status: number,
+		said: string,
+		headers: Record<string, string>
+	): boolean {
 		const head = JSON.stringify({ status, said, headers });
-		return JSON.parse(call((at, size) => core.head(doing, at, size), head));
+		return JSON.parse(call((at, size) => core.head(doing, now, at, size), head));
 	},
 	// a piece of its body; whether the rest is worth reading
 	piece(doing: number, now: number, piece: Uint8Array): boolean {

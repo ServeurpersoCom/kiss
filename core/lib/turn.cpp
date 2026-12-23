@@ -417,7 +417,7 @@ static void stream(turn & t, double now) {
     });
     log_info("Agent", "%s round %zu: %s/%s", conversation_shown(t.id).c_str(), t.round + 1, e.server.name.c_str(),
              t.set.model.c_str());
-    pulse_mark(t.p, PHASE_WAITING, e.server.name, now);
+    pulse_mark(t.p, PHASE_CONNECTING, e.server.name, now);
     beat(t);
     grow(t, [&](conversation_entry & x) {
         x.rounds.emplace_back();
@@ -644,7 +644,7 @@ const remote_request & turn_sent(const turn & t) {
     }
 }
 
-bool turn_head(turn & t, uint64_t n, int status, const std::string & said, const api_headers & headers) {
+bool turn_head(turn & t, uint64_t n, double now, int status, const std::string & said, const api_headers & headers) {
     if (t.awaited != n) {
         return false;
     }
@@ -656,7 +656,14 @@ bool turn_head(turn & t, uint64_t n, int status, const std::string & said, const
             models_head(t.models, status, said, headers);
             return true;
         case TURN_STREAMING:
-            return reply_head(t.reply, status, said, headers);
+            {
+                const bool more = reply_head(t.reply, status, said, headers);
+                if (more && status == HTTP_OK && !t.summary) {
+                    pulse_mark(t.p, PHASE_WAITING, t.set.e.server.name, now);
+                    beat(t);
+                }
+                return more;
+            }
         default:
             return false;
     }
@@ -700,6 +707,12 @@ static void streamed(turn & t, double now, const api_delta & d) {
         t.context = d.context;
     }
     timed(t, d, !d.content.empty() || !d.reasoning.empty() || !d.calls.empty(), now);
+    // Messages and Responses tell when the model begins, before it writes
+    // anything. Other protocols go straight from waiting to the first output.
+    if (d.begun && t.p.phase == PHASE_WAITING) {
+        pulse_mark(t.p, PHASE_GENERATING, "", now);
+        beat(t);
+    }
     if (d.content.empty() && d.reasoning.empty() && d.calls.empty() && d.opaque.empty()) {
         return;
     }

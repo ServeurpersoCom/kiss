@@ -299,6 +299,38 @@ describe('a detached page', () => {
 		expect(JSON.stringify(k.app.conversations)).not.toContain('sk-new');
 	});
 
+	it('shows the head of a reply before its body and the start of a message before its text', async () => {
+		const k = await page();
+		let body!: ReadableStreamDefaultController<Uint8Array>;
+		const stream = new ReadableStream<Uint8Array>({
+			start(controller) {
+				body = controller;
+			}
+		});
+		network({
+			[`${E}/models?limit=1000`]: () => Response.json({ data: [{ id: 'm', max_tokens: 1024 }] }),
+			[`${E}/messages`]: () =>
+				new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } })
+		});
+		await k.run(
+			`set endpoints url e ${E}\nset endpoints protocol e messages\nset chat model e/m`,
+			'user'
+		);
+		const id = await k.say('go');
+		const phase = () => k.sync.turnOf(id)?.phase;
+		const send = (event: object) =>
+			body.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
+		await vi.waitFor(() => expect(phase()).toBe('waiting'));
+		send({ type: 'message_start', message: {} });
+		await vi.waitFor(() => expect(phase()).toBe('generating'));
+		send({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'hi' } });
+		await vi.waitFor(() => expect(phase()).toBe('writing'));
+		send({ type: 'message_stop' });
+		body.close();
+		await k.over(id);
+		expect(k.last(id).rounds[0].text).toBe('hi');
+	});
+
 	it('stops a turn at once, the request it sent closing, its questions answered no', async () => {
 		const k = await page();
 		let closed = false;
@@ -314,7 +346,7 @@ describe('a detached page', () => {
 		});
 		await k.run(WITH_E, 'user');
 		const id = await k.say('go');
-		await vi.waitFor(() => expect(k.sync.turnOf(id)?.phase).toBe('waiting'));
+		await vi.waitFor(() => expect(k.sync.turnOf(id)?.phase).toBe('connecting'));
 		k.stop(id);
 		expect(k.app.conversations[0].turn).toBeUndefined();
 		expect(k.last(id).error).toBe('Stopped');

@@ -5,12 +5,16 @@ import { line, pulse, summary, type Pulse } from '../src/lib/pulse.js';
 const told = (parts: Partial<Pulse>): Pulse => ({ ...pulse(0), ...parts });
 
 describe('the line of a turn', () => {
-	it('prepares, then waits for the endpoint, its clock from the request on', () => {
+	it('times the connection, the wait for the model and the start of generation separately', () => {
 		expect(line(pulse(0), 3)).toBe('Preparing - 3 ms');
 		const listing = told({ name: 'mcp sandbox', since: 3 });
 		expect(line(listing, 815)).toBe('Preparing mcp sandbox - 812 ms');
+		const connecting = told({ phase: 'connecting', name: 'forge', since: 3 });
+		expect(line(connecting, 10)).toBe('Connecting to forge - 7 ms');
 		const waiting = told({ phase: 'waiting', name: 'forge', since: 10 });
 		expect(line(waiting, 852)).toBe('Waiting for forge - 842 ms');
+		const generating = told({ phase: 'generating', since: 852 });
+		expect(line(generating, 890)).toBe('Generating - 38 ms');
 	});
 
 	it('streams its tokens, their rate from the second one, between first and last chunk', () => {

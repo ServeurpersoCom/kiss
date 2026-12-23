@@ -1035,7 +1035,7 @@ __attribute__((export_name("doors"))) int doors(const char * text, size_t size) 
 
 // the head of the answer to what the page sends under a number, {"status",
 // "said", "headers"}; answers whether its body is worth reading
-__attribute__((export_name("head"))) int head(int doing, const char * text, size_t size) {
+__attribute__((export_name("head"))) int head(int doing, double now, const char * text, size_t size) {
     return answering(text, size, [=](const std::string & input) {
         const json_doc    doc     = json_read(input);
         yyjson_val *      v       = yyjson_doc_get_root(doc.get());
@@ -1044,7 +1044,7 @@ __attribute__((export_name("head"))) int head(int doing, const char * text, size
         const api_headers headers = headers_of(v);
         const doing_t     d       = done_of(doing, false);
         if (d.t) {
-            return truth(turn_head(*d.t, d.n, status, said, headers));
+            return truth(turn_head(*d.t, d.n, now, status, said, headers));
         }
         const auto a = g_servers.find(d.server);
         if (a == g_servers.end()) {

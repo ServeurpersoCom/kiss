@@ -536,8 +536,11 @@ The pulse is the line a page shows under the answer, its moments on the clock of
 `{"id","entry","round","phase","name","status","attempt","attempts","since","first","last","tokens"}`.
 The first entry of the turn gives it its `id`, the same through every reply. The `entry` names the
 reply growing now, empty while a command runs alone. The phase is
-one of `preparing`, `waiting`, `retrying`, `thinking`, `writing`, `calling`, `running` and
-`compacting`, since when it began, the endpoint or the tool it names, or the server a round waits
+one of `preparing`, `connecting`, `waiting`, `generating`, `retrying`, `thinking`, `writing`, `calling`,
+`running` and `compacting`. A round connects until the HTTP response headers arrive. On HTTP 200 it
+waits for the first output, moving to `generating` if the endpoint signals the start of the response
+before that output. The pulse gives the time the phase began, the endpoint or tool it names,
+or the server a round waits
 for before it streams as the configuration names it, `mcp sandbox`, `endpoints prod`, the status,
 attempt and attempts of an endpoint asked again, and the first and last chunk of the round with its
 tokens, `null` before them, the tokens themselves `null` while an endpoint that tells when its model

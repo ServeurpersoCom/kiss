@@ -663,7 +663,11 @@ One line under the turn says what the system does now, redrawn at every frame of
 
 - `Preparing - 12 ms` while a round reads its model and gathers its tools, `Preparing mcp sandbox -
   812 ms` while it waits for a server
-- `Waiting for local - 842 ms` until the first chunk
+- `Connecting to local - 95 ms` from the request until the response headers arrive
+- `Waiting for local - 842 ms` from HTTP 200 until the model signals its start or sends its first
+  reasoning, text or tool call
+- `Generating - 38 ms` from `message_start` (Messages) or `response.created` (Responses) until that
+  first output. Chat Completions goes straight from waiting to the output
 - `Retrying hf - Error 429 - Attempt 2/1800 - 3,200 ms` while a busy endpoint is asked again
 - `Thinking - 1,040 ms - 52 tokens - 50.0 t/s` while the model reasons
 - `Writing - 3,518 ms - 177 tokens - 51.3 t/s` while it answers
