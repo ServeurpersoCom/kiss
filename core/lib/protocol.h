@@ -28,12 +28,23 @@ constexpr int          HTTP_OK     = 200;
 constexpr const char * MODEL_SEPARATOR = "/";
 
 // what an endpoint answered wrong, with the command that fixes it when the
-// configuration is the cause
+// configuration is the cause; why tells it to the log in the words of KiSS
+// alone, set apart when the message quotes what the server wrote
 struct api_error : std::runtime_error {
-    api_error(const std::string & message, std::string f = "") : std::runtime_error(message), fix(std::move(f)) {}
+    api_error(const std::string & message, std::string f = "", std::string w = "") :
+        std::runtime_error(message),
+        fix(std::move(f)),
+        why(w.empty() ? message : std::move(w)) {}
 
     std::string fix;
+    std::string why;
 };
+
+// what the log tells of an exception
+inline std::string api_why(const std::exception & e) {
+    const api_error * a = dynamic_cast<const api_error *>(&e);
+    return a ? a->why : e.what();
+}
 
 // names, each with the JSON it goes with: the parameters of a model, the
 // models an endpoint lists

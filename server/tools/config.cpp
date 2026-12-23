@@ -20,10 +20,9 @@ tool_outcome tools_config(yyjson_val *         args,
     yyjson_val *        lines = yyjson_obj_get(args, "lines");
     const engine_result r     = engine_run(json_text(lines), ENGINE_MCP, typed, conversation, tick);
     if (!r.asks.empty()) {
-        words_t keys, told;
+        words_t told;
         for (const engine_ask & a : r.asks) {
             const auto parts = unstore(a.key);
-            keys.push_back(a.key);
             if (!a.question.empty()) {
                 told.push_back(a.question);
             } else if (a.kind != ENGINE_ASK_SECRET) {
@@ -38,8 +37,7 @@ tool_outcome tools_config(yyjson_val *         args,
         const std::string text = "Allow this change of the KiSS server " + engine_get("server hostname").value_or("") +
                                  "?\n" + join(told, "\n");
         tool_outcome asked(true, text);
-        asked.asks    = r.asks;
-        asked.outcome = "asks the user for " + join(keys, ", ");
+        asked.asks = r.asks;
         return asked;
     }
     tool_outcome out(r.ok, r.text);

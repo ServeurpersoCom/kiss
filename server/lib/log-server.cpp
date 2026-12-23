@@ -1,11 +1,12 @@
-// logging.cpp: the log of the server
+// log-server.cpp: the log of the server
 
-#include "lib/logging.h"
+#include "lib/log-server.h"
 
 #include <atomic>
-#include <cstdarg>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <ctime>
 #include <deque>
 #include <mutex>
 
@@ -38,44 +39,40 @@ static void draw() {
     }
 }
 
-static void line(log_level level, const char * module, const char * fmt, va_list args) {
-    if (level > g_level) {
-        return;
-    }
-    va_list copy;
-    va_copy(copy, args);
-    const int   n = vsnprintf(nullptr, 0, fmt, copy);
-    std::string text(n > 0 ? (size_t) n : 0, '\0');
-    va_end(copy);
-    vsnprintf(&text[0], text.size() + 1, fmt, args);
-    text = "[" + std::string(module) + "] " + text + "\n";
+bool log_enabled(log_level level) {
+    return level <= g_level;
+}
 
+static std::string timestamp() {
+    using namespace std::chrono;
+    const auto        now  = system_clock::now();
+    const auto        sec  = time_point_cast<seconds>(now);
+    const std::time_t time = system_clock::to_time_t(sec);
+    std::tm           utc{};
+#if defined(_WIN32)
+    gmtime_s(&utc, &time);
+#else
+    gmtime_r(&time, &utc);
+#endif
+    char date[32];
+    std::strftime(date, sizeof(date), "%Y-%m-%dT%H:%M:%S", &utc);
+    char ms[16];
+    std::snprintf(ms, sizeof(ms), ".%03dZ", (int) duration_cast<milliseconds>(now - sec).count());
+    return std::string(date) + ms;
+}
+
+void log_output(log_level, const char * module, const std::string & line) {
     std::lock_guard<std::mutex> lock(g_mutex);
+    const std::string           text = "[" + std::string(module) + "] " + timestamp() + " " + line + "\n";
     clear();
     fputs(text.c_str(), stderr);
     fflush(stderr);
     draw();
-    g_kept.push_back(text);
-    g_kept_bytes += text.size();
-    trim_kept();
-}
-
-#define LOG_AT(level)               \
-    va_list args;                   \
-    va_start(args, fmt);            \
-    line(level, module, fmt, args); \
-    va_end(args)
-
-void log_error(const char * module, const char * fmt, ...) {
-    LOG_AT(LOG_ERROR);
-}
-
-void log_info(const char * module, const char * fmt, ...) {
-    LOG_AT(LOG_INFO);
-}
-
-void log_debug(const char * module, const char * fmt, ...) {
-    LOG_AT(LOG_DEBUG);
+    if (g_buffer) {
+        g_kept.push_back(text);
+        g_kept_bytes += text.size();
+        trim_kept();
+    }
 }
 
 void log_level_set(log_level level) {

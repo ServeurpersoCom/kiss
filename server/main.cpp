@@ -100,7 +100,9 @@ int main(int argc, char ** argv) {
         return 1;
     }
     http_open(site);
-    engine_start(configs, KISS_VERSION);
+    for (const std::string & s : engine_start(configs, KISS_VERSION)) {
+        log_error("Engine", "%s skips %s", STARTUP_CONFIG, s.c_str());
+    }
     engine_erasing(agent_erase);
     store_open(conversations);
     // the files follow the library as a page does, written as it owes them
@@ -123,5 +125,6 @@ int main(int argc, char ** argv) {
     const bool listened = listener_run();
     quit_all();
     store_keep();
+    log_info("Server", "Stopped");
     return listened ? 0 : 1;
 }

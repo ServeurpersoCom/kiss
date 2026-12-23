@@ -34,7 +34,7 @@ static std::string found(const engine_reader & config, const std::string & shell
 
 static void apply(const engine_reader & config) {
     for (const std::string & shell : config.names("shells")) {
-        log_info("Shells", "Shell %s %s", shell.c_str(), found(config, shell).c_str());
+        log_info("Tools", "Configured shell %s", shell.c_str());
     }
 }
 

@@ -1,14 +1,11 @@
 #pragma once
-// logging.h: the log of the server, one line per event, [Module] Line, on
+// log-server.h: the log of the server, one line per event, [Module] UTC level source context event, on
 // stderr; the console of the interactive mode prints between its lines
 
 #include "lib/log.h"
 
 #include <functional>
 #include <string>
-
-// the names of the levels, as server log-level takes them
-constexpr const char * LOG_LEVELS[] = { "errors", "informational", "debugging" };
 
 // the most detailed level the log prints
 void log_level_set(log_level level);

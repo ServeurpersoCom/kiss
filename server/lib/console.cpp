@@ -8,7 +8,7 @@
 #include "engine/complete.h"
 #include "engine/engine.h"
 #include "engine/text.h"
-#include "lib/logging.h"
+#include "lib/log-server.h"
 #include "lib/quit.h"
 #include "lib/term.h"
 
@@ -282,10 +282,15 @@ static void help() {
 // a line of the console as a batch: what it asks, an erase, the administrator
 // confirms by Enter, as IOS takes [confirm], any other key leaving it undone
 static std::string ran(const std::string & line) {
+    const log_scope scope({
+        { "console", 0 }
+    });
+    log_info("Console", "Command received");
     engine_typed typed;
     for (;;) {
         const engine_result r = engine_run(line, ENGINE_ADMIN, typed);
         if (r.asks.empty()) {
+            log_info("Console", "Command %s", r.ok ? "done" : "failed");
             return r.text;
         }
         for (const engine_ask & a : r.asks) {

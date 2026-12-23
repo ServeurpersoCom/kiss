@@ -141,6 +141,8 @@ static refusal enter(acting & a, const char * field, const char * missing, bool 
         c.updated = std::floor(a.now);
         library_create(c);
         a.id = c.id;
+        const log_scope scope({ log_current().origin, a.id });
+        log_info("Library", "Created conversation");
     }
     a.created = a.id;
     return message ? say(a, line) : taken(turns_command(a.id, line, a.now, a.seed));
@@ -406,6 +408,8 @@ static refusal act(const action_t & action, acting & a) {
             return { CONFLICT, "the turn no longer runs" };
         }
     }
+    const log_scope scope(turns_actor(a.id));
+    log_info("Sync", "Action %s", action.name);
     return action.run(a);
 }
 
@@ -420,5 +424,10 @@ action_done actions_run(const std::string & name, const std::string & body, doub
     const refusal r = action == std::end(ACTIONS) ? refusal{ UNKNOWN, "unknown action \"" + name + "\"" } :
                       !yyjson_is_obj(a.body)      ? refusal{ MALFORMED, "the body is not a JSON object" } :
                                                     act(*action, a);
-    return { r.status, r.why, a.id, a.created };
+    if (r.status) {
+        const log_scope scope(turns_actor(known(a.id) ? a.id : ""));
+        log_error("Sync", "Rejected %s status=%d why=%s", action == std::end(ACTIONS) ? "action" : action->name,
+                  r.status, r.why.c_str());
+    }
+    return { r.status, r.why, a.created };
 }

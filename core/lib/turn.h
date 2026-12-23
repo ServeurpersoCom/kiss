@@ -121,6 +121,16 @@ struct turn_question {
 };
 
 struct turn {
+    log_origin                  origin;
+    // The last phase told, independent of how often the page reads a pulse.
+    std::string                 reported;
+    std::string                 reported_name;
+    int                         reported_round = 0;
+    // when the host took the request, then its head and the first of its
+    // body came, none before each, reset at each attempt
+    double                      sent_at        = -1;
+    double                      head_at        = -1;
+    double                      body_at        = -1;
     // the conversation, the first entry the turn writes (its stable id), and
     // the reply it writes now, none while a line runs alone
     std::string                 id;
@@ -182,6 +192,10 @@ struct turn {
     std::vector<turn_waiting>   waiting;
 };
 
+inline log_context turn_context(const turn & t) {
+    return { t.origin, t.id, t.first, t.entry };
+}
+
 // the pages attached to this server, which run the config tool of the pages:
 // how many, once more of them came or left
 size_t turn_attached(int more = 0);
@@ -212,8 +226,9 @@ std::string turn_answer(turn &                                             t,
 void turn_command(turn & t, const std::string & id, const std::string & input, double now, uint64_t seed);
 
 // the request the turn awaits the answer of, in TURN_LISTING, TURN_PICKING,
-// TURN_STREAMING and TURN_CALLING
-const remote_request & turn_sent(const turn & t);
+// TURN_STREAMING and TURN_CALLING; the host takes it as it sends it, and the
+// latencies of an attempt run from the first time it does
+const remote_request & turn_sent(turn & t, double now);
 
 // the answer to the request turn_sent gives, as those four states await it:
 // its head, its status, what that status says and its headers, false when its

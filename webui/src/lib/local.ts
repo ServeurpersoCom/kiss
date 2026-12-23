@@ -74,11 +74,10 @@ export function follow(to: ((events: string) => void) | null): void {
 	to?.(host.follow(true, now()));
 }
 
-// what changed since the follower last read, and what the core logged
+// what changed since the follower last read
 export function told(): void {
 	const events = follower ? host.follow(false, now()) : '';
 	if (events) follower?.(events);
-	for (const line of host.logged()) console.error(line);
 }
 
 // the files the core owes stored in the browser, one writer at a time, so a
@@ -279,7 +278,7 @@ async function does(t: Awaited, signal: AbortSignal): Promise<void> {
 // is stored
 export function tend(): void {
 	told();
-	const turns = host.turns();
+	const turns = host.turns(now());
 	for (const [id, d] of doing) {
 		const t = turns.find((x) => x.id === id);
 		if (t && 'doing' in t && t.doing === d.number) continue;
@@ -317,7 +316,7 @@ export function erase(ids: readonly string[]): void {
 }
 
 // whether a turn runs on the page, in a conversation other than the one given
-export const busy = (but?: string): boolean => host.turns().some((t) => t.id !== but);
+export const busy = (but?: string): boolean => host.turns(now()).some((t) => t.id !== but);
 
 // the conversations of the page as a batch reaches them: listed, packed into
 // a file, and unpacked from one, which adds those whose id is new

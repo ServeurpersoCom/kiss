@@ -52,14 +52,6 @@ static bool modern_request(const httplib::Request & req,
     return true;
 }
 
-// a client that opens its connection, as its clientInfo names it
-static void connected(const httplib::Request & req, yyjson_val * info) {
-    yyjson_val * name    = yyjson_obj_get(info, "name");
-    yyjson_val * version = yyjson_obj_get(info, "version");
-    log_info("MCP", "Client %s %s connects from %s", yyjson_is_str(name) ? yyjson_get_str(name) : "unnamed",
-             yyjson_is_str(version) ? yyjson_get_str(version) : "", req.remote_addr.c_str());
-}
-
 void mcp_post(const httplib::Request & req, httplib::Response & res, const std::string & version) {
     const json_doc body = json_read(req.body);
     if (!body) {
@@ -85,8 +77,10 @@ void mcp_post(const httplib::Request & req, httplib::Response & res, const std::
     yyjson_val *      claim  = yyjson_obj_get(yyjson_obj_get(params, "_meta"), MCP_VERSION_META);
     const std::string header = req.get_header_value(MCP_VERSION_HEADER);
     const bool        modern = claim != nullptr;
-    const std::string era    = yyjson_is_str(claim) ? yyjson_get_str(claim) : header.empty() ? "2025" : header;
-    log_debug("MCP", "%s from %s, %s", method.c_str(), req.remote_addr.c_str(), era.c_str());
+    const bool        known  = method == "server/discover" || method == "initialize" || method == "ping" ||
+                       method == "tools/list" || method == "tools/call" || method == "resources/list" ||
+                       method == "notifications/initialized";
+    log_debug("MCP", "%s %s", known ? method.c_str() : "other", modern ? "modern" : "legacy");
 
     if (modern) {
         if (!yyjson_is_str(claim)) {
@@ -126,15 +120,13 @@ void mcp_post(const httplib::Request & req, httplib::Response & res, const std::
         return;
     }
 
-    if (method == "server/discover" || method == "initialize") {
-        connected(req, modern ? yyjson_obj_get(yyjson_obj_get(params, "_meta"), MCP_CLIENT_META) :
-                                yyjson_obj_get(params, "clientInfo"));
-    }
     if (method == "ping") {
         jsonrpc_result(res, id, modern, [](yyjson_mut_doc *, yyjson_mut_val *) {});
     } else if (modern && method == "server/discover") {
+        log_info("MCP", "Client connected");
         method_discover(res, id, version);
     } else if (!modern && method == "initialize") {
+        log_info("MCP", "Client connected");
         method_initialize(res, id, params, version);
     } else if (method == "tools/list") {
         method_tools_list(res, id, modern);

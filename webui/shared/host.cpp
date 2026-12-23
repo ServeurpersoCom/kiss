@@ -9,12 +9,10 @@
 #include "lib/log.h"
 
 #include <algorithm>
-#include <cstdarg>
-#include <cstdio>
+#include <cstring>
 
 static std::map<std::string, host_kept> g_kept;
 static host_taken                       g_taken;
-static std::vector<std::string>         g_logged;
 
 void host_give(const std::map<std::string, host_kept> & kept) {
     g_kept = kept;
@@ -26,23 +24,19 @@ host_taken host_take() {
     return taken;
 }
 
-// the engine logs to a console the page has none of: what it tells stays
-// here until the page takes it, an error only
-void log_info(const char *, const char *, ...) {}
+// The page prints locally. A detached turn never sends its log to a server.
+__attribute__((import_module("page"), import_name("log"))) void page_log(int          level,
+                                                                         const char * module,
+                                                                         size_t       length,
+                                                                         const char * text,
+                                                                         size_t       size);
 
-void log_error(const char *, const char * fmt, ...) {
-    char    line[1024];
-    va_list args;
-    va_start(args, fmt);
-    vsnprintf(line, sizeof(line), fmt, args);
-    va_end(args);
-    g_logged.push_back(line);
+bool log_enabled(log_level) {
+    return true;
 }
 
-std::vector<std::string> host_logged() {
-    std::vector<std::string> logged;
-    std::swap(logged, g_logged);
-    return logged;
+void log_output(log_level level, const char * module, const std::string & line) {
+    page_log(level, module, std::strlen(module), line.data(), line.size());
 }
 
 // the folder of the configurations is what the page keeps, under no path

@@ -234,9 +234,10 @@ std::vector<std::string> engine_site(const std::string & text);
 
 // the engine starts on the folder its configurations are kept in: the
 // startup-config of it runs over the factory configuration block by block,
-// as IOS boots, a block it refuses logged and left out; copy running-config
-// startup-config writes it back
-void engine_start(const std::string & folder, const std::string & version);
+// as IOS boots, a block it refuses left out; copy running-config
+// startup-config writes it back; returns each line and block that stays out
+// and why, which the host logs
+std::vector<std::string> engine_start(const std::string & folder, const std::string & version);
 
 // one batch at a time, whoever sends it; typed fills the set lines of secrets
 // written without their value; conversation names the one it runs in, the

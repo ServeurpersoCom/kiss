@@ -136,3 +136,10 @@ bool listener_run() {
     halt(g_served);
     return true;
 }
+
+bool listener_ip(const std::string & address) {
+    in_addr  v4;
+    in6_addr v6;
+    return address.find('\0') == std::string::npos &&
+           (inet_pton(AF_INET, address.c_str(), &v4) == 1 || inet_pton(AF_INET6, address.c_str(), &v6) == 1);
+}

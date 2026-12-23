@@ -52,7 +52,7 @@ void store_open(const std::string & dir) {
         try {
             found.push_back(read(e.path()));
         } catch (const std::runtime_error & err) {
-            log_error("Library", "%s skipped: %s", e.path().u8string().c_str(), err.what());
+            log_error("Library", "Skipped %s why=%s", e.path().filename().u8string().c_str(), err.what());
         }
     }
     const size_t n = found.size();
@@ -63,6 +63,7 @@ void store_open(const std::string & dir) {
 void store_keep() {
     std::lock_guard<std::mutex> lock(g_writing);
     for (const library_file & f : library_owed(true)) {
+        const log_scope scope({ {}, f.id });
         const fs::path  path = g_dir / fs::u8path(f.id + EXTENSION);
         std::string     why;
         std::error_code ec;
@@ -75,10 +76,15 @@ void store_keep() {
         library_written(f.id, why);
         // told once, as an erase the disk refuses is tried again at every tick
         if (why.empty()) {
+            log_debug("Library", "%s bytes=%zu",
+                      !f.text ? "Removed" :
+                      f.gains ? "Appended" :
+                                "Stored",
+                      f.text ? f.text->size() : 0);
             g_refused.erase(f.id);
         } else if (g_refused[f.id] != why) {
             g_refused[f.id] = why;
-            log_error("Library", "%s: %s", path.u8string().c_str(), why.c_str());
+            log_error("Library", "Could not write %s why=%s", path.u8string().c_str(), why.c_str());
         }
     }
 }

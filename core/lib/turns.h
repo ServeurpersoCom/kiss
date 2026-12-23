@@ -80,3 +80,6 @@ std::vector<std::shared_ptr<turn>> turns_all();
 // the host does nothing more for the turn of a conversation, which is done:
 // the conversation takes a turn again
 void turns_leave(const std::string & id);
+
+// The current action belongs to its sender, even when it answers another client.
+log_context turns_actor(const std::string & id);

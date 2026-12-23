@@ -659,6 +659,14 @@ set models compaction-trigger-tokens prod/qwen3:8b 100000
 set models compaction-preserve-steps prod/qwen3:8b 4
 ```
 
+A detached page writes the same core events as the server to the browser console with the
+source `local` and a request number for each action. Enable verbose console output to see
+phase transitions. The core logs what is its own alone: what fails in the page outside it goes to
+the console as the page tells it. The page sends no console log to the server. An attached turn runs on the
+server and its phases appear in the [server log](BACKEND.md). The round summary separates
+the HTTP headers, first body block, model start and first useful output. A keepalive can
+arrive while the page still says `Waiting`.
+
 One line under the turn says what the system does now, redrawn at every frame of the screen:
 
 - `Preparing - 12 ms` while a round reads its model and gathers its tools, `Preparing mcp sandbox -

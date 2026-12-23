@@ -299,7 +299,22 @@ describe('a detached page', () => {
 		expect(JSON.stringify(k.app.conversations)).not.toContain('sk-new');
 	});
 
+	it('logs what a command does to the engine under the request that sent it', async () => {
+		const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+		const k = await page();
+		await k.send('/set chat system-prompt red');
+		await k.over(k.app.conversations[0].id);
+		const lines = info.mock.calls.map(([line]) => String(line));
+		info.mockRestore();
+		const context = (event: string) =>
+			lines.find((line) => line.endsWith(event))?.match(/local req=\d+ c=\S+ t=\S+/)?.[0];
+		expect(context('Command started')).toBeDefined();
+		expect(context('Configured by the administrator')).toBe(context('Command started'));
+	});
+
 	it('shows the head of a reply before its body and the start of a message before its text', async () => {
+		const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+		const info = vi.spyOn(console, 'info').mockImplementation(() => {});
 		const k = await page();
 		let body!: ReadableStreamDefaultController<Uint8Array>;
 		const stream = new ReadableStream<Uint8Array>({
@@ -325,10 +340,31 @@ describe('a detached page', () => {
 		await vi.waitFor(() => expect(phase()).toBe('generating'));
 		send({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'hi' } });
 		await vi.waitFor(() => expect(phase()).toBe('writing'));
+		send({
+			type: 'content_block_delta',
+			index: 0,
+			delta: { type: 'text_delta', text: 'private-fragment' }
+		});
 		send({ type: 'message_stop' });
 		body.close();
 		await k.over(id);
-		expect(k.last(id).rounds[0].text).toBe('hi');
+		expect(k.last(id).rounds[0].text).toBe('hiprivate-fragment');
+		const events = debug.mock.calls.map(([line]) => String(line));
+		const phases = events
+			.filter((line) => line.includes('c=' + id + ' t='))
+			.map((line) => line.match(/phase=(\w+)/)?.[1])
+			.filter(Boolean);
+		expect(phases.slice(-4)).toEqual(['connecting', 'waiting', 'generating', 'writing']);
+		expect(events.some((line) => line.includes('Z debug local req='))).toBe(true);
+		const summary = info.mock.calls
+			.map(([line]) => String(line))
+			.find((line) => line.includes('headers='));
+		expect(summary).toMatch(
+			/model=e\/m attempt=1 headers=\d+ms body=\d+ms start=\d+ms first=\d+ms/
+		);
+		expect(JSON.stringify([...events, ...info.mock.calls])).not.toContain('private-fragment');
+		debug.mockRestore();
+		info.mockRestore();
 	});
 
 	it('stops a turn at once, the request it sent closing, its questions answered no', async () => {

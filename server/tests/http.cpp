@@ -9,6 +9,7 @@
 #include "lib/job.h"
 #include "lib/json.h"
 #include "lib/listener.h"
+#include "lib/log-server.h"
 #include "lib/quit.h"
 #include "tests/factory.h"
 #include "tests/laws.h"
@@ -252,6 +253,106 @@ int main() {
         return res ? res->status : -1;
     };
 
+    // A worker reused by another request carries no source across calls.
+    // Two simultaneous responses keep their own origin and turn.
+    const auto emit = [](const std::string & ip, uint64_t n, const std::string & id) {
+        const log_scope scope({
+            { ip, n },
+            id, "turn-" + id
+        });
+        for (int i = 0; i < 8; ++i) {
+            log_debug("Core", "sample=%s", id.c_str());
+            std::this_thread::yield();
+        }
+    };
+    std::thread a(emit, "192.0.2.1", 50, "alpha");
+    std::thread b(emit, "2001:db8::1", 51, "beta");
+    a.join();
+    b.join();
+    const auto buffered = [] {
+        return engine_run("show logging", ENGINE_ADMIN).text;
+    };
+    const std::string concurrent = buffered();
+    for (const std::string expected : { "192.0.2.1 req=50 c=alpha t=turn-alpha sample=alpha",
+                                        "2001:db8::1 req=51 c=beta t=turn-beta sample=beta" }) {
+        size_t count = 0;
+        for (size_t at = concurrent.find(expected); at != std::string::npos; at = concurrent.find(expected, at + 1)) {
+            ++count;
+        }
+        law(count == 8, "each concurrent writer retains its context: " + expected);
+    }
+    const httplib::Headers forwarded{
+        { "X-Real-IP", "2001:db8::42" }
+    };
+    status("/mcp", forwarded);
+    law(buffered().find("2001:db8::42") == std::string::npos &&
+            !engine_run("set server log-proxy arbitrary", ENGINE_ADMIN).ok &&
+            !engine_run("set server log-proxy 127.0.0.1", ENGINE_MCP).ok,
+        "an untrusted header cannot name a client and only the administrator can trust an IP");
+    law(engine_run("set server log-proxy 127.0.0.1", ENGINE_ADMIN).ok && status("/mcp", forwarded) == 200 &&
+            buffered().find("2001:db8::42 via=127.0.0.1 req=") != std::string::npos,
+        "a trusted peer names a single IPv6 address and remains visible");
+    status("/mcp", {
+                       { "X-Real-IP", "192.0.2.2, 192.0.2.3" }
+    });
+    law(buffered().find("192.0.2.2") == std::string::npos, "a list of peers is no client address");
+    engine_run("no server log-proxy", ENGINE_ADMIN);
+
+    engine_run("set server log-level " + std::string(LOG_LEVELS[LOG_ERROR]), ENGINE_ADMIN);
+    log_info("Core", "hidden-info");
+    log_error("Core", "kept-error");
+    engine_run("set server log-level " + std::string(LOG_LEVELS[LOG_INFO]), ENGINE_ADMIN);
+    log_debug("Core", "hidden-debug");
+    log_info("Core", "kept-info");
+    engine_run("set server log-level " + std::string(LOG_LEVELS[LOG_DEBUG]), ENGINE_ADMIN);
+    log_debug("Core", "kept-debug");
+    const std::string levels = buffered();
+    law(levels.find("hidden-") == std::string::npos && levels.find("Z error - kept-error") != std::string::npos &&
+            levels.find("Z info - kept-info") != std::string::npos &&
+            levels.find("Z debug - kept-debug") != std::string::npos,
+        "level changes apply to the next line, including its UTC timestamp");
+    engine_run("set server log-buffer 0", ENGINE_ADMIN);
+    log_error("Core", "not buffered");
+    law(log_buffered().empty(), "a zero byte buffer keeps no event");
+    engine_run("set server log-buffer 128", ENGINE_ADMIN);
+    log_debug("Core", "a whole line kept in a bounded buffer");
+    log_debug("Core", "a newer line kept in a bounded buffer");
+    const auto kept = log_buffered();
+    law(kept.size() <= 128 && kept.find("[Core]") == 0 && kept.find("newer") != std::string::npos &&
+            kept.find("whole") == std::string::npos,
+        "a bounded buffer drops whole lines");
+    engine_run("no server log-buffer", ENGINE_ADMIN);
+
+    // each era opens with its own method, the one of the other era refused
+    const auto connects = [&](const std::string & method, bool modern) {
+        const auto count = [&] {
+            const std::string log = buffered();
+            size_t            n   = 0;
+            for (size_t at = 0; (at = log.find("Client connected", at)) != std::string::npos; at++) {
+                n++;
+            }
+            return n;
+        };
+        const std::string era = "2026-07-28";
+        httplib::Headers  headers;
+        std::string       meta;
+        if (modern) {
+            headers = {
+                { "MCP-Protocol-Version", era    },
+                { "Mcp-Method",           method }
+            };
+            meta = "\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"" + era + "\"}";
+        }
+        const size_t before = count();
+        client.Post("/mcp", headers,
+                    "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"" + method + "\",\"params\":{" + meta + "}}",
+                    "application/json");
+        return count() - before;
+    };
+    law(connects("initialize", false) == 1 && connects("server/discover", true) == 1 &&
+            connects("initialize", true) == 0 && connects("server/discover", false) == 0,
+        "the log tells a client connected once its era takes the method it opens with");
+
     law(status("/mcp", {}) == 200, "with no key, a client without Origin passes");
     law(status("/mcp",
                {
@@ -314,7 +415,26 @@ int main() {
             "a partial result shows no secret of the server, as its result shows none");
     }
 
+    log_debug("Core", "sample sesame\r\ninjected\x1b\xC2\x9B");
+    const auto safe = buffered();
+    law(safe.find("sesame") == std::string::npos && safe.find("sample <removed>  injected ") != std::string::npos &&
+            safe.find("\ninjected") == std::string::npos && safe.find("\xC2\x9B") == std::string::npos &&
+            safe.find("echo ") == std::string::npos,
+        "the log seals keys, removes controls and omits command arguments");
+    // the first byte of the character is the last one that fits
+    const std::string opens = "error - ";
+    const std::string fits(1020 - opens.size(), 'a');
+    log_error("Core", "%s", (fits + "\xC3\xA9" + std::string(4096, 'b')).c_str());
+    const auto wide = buffered();
+    law(wide.substr(wide.rfind(opens)) == opens + fits + "...",
+        "a line of the log holds 1024 bytes at most, its end told and no character cut");
+    const size_t before = buffered().size();
     law(status("/mcp", {}) == 401, "with a key, a client without Origin on loopback needs it");
+    const auto   refused = buffered().substr(before);
+    const size_t told    = refused.find(" error ");
+    law(told != std::string::npos && refused.find("Refused why=") != std::string::npos &&
+            refused.find(" error ", told + 1) == std::string::npos,
+        "a request refused is one error of the log, which tells why: " + refused);
     law(status("/mcp",
                {
                    { "Origin", self }
@@ -495,9 +615,15 @@ int main() {
 
     // a page whose headers come in pieces far apart is heard whole: the
     // head of the frame, then its payload a while later
-    const std::string events  = "ws://127.0.0.1:" + std::to_string(port) + "/conversations/events";
-    const std::string headers = R"({"Authorization":""})";
-    const long long   slow    = connected(port);
+    const std::string events       = "ws://127.0.0.1:" + std::to_string(port) + "/conversations/events";
+    const std::string headers      = R"({"Authorization":""})";
+    const auto        last_request = [&] {
+        const std::string log = buffered();
+        return std::stoull(log.substr(log.rfind(" req=") + 5));
+    };
+    status("/mcp", {});
+    const uint64_t  asked_last = last_request();
+    const long long slow       = connected(port);
     sent(slow, "GET /conversations/events HTTP/1.1\r\nHost: 127.0.0.1:" + std::to_string(port) +
                    "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                    "Sec-WebSocket-Key: AAAAAAAAAAAAAAAAAAAAAA==\r\nSec-WebSocket-Version: 13\r\n\r\n");
@@ -512,6 +638,9 @@ int main() {
     law(got.find(" 101 ") != std::string::npos && head != std::string::npos && got.size() > head + 4 &&
             (unsigned char) got[head + 4] == 0x81,
         "a page whose headers come in pieces far apart follows the conversations");
+    law(buffered().find(" req=" + std::to_string(asked_last + 1) + " GET /conversations/events status=101\n") !=
+            std::string::npos,
+        "the stream of a page takes one number and has its access line");
     release(slow);
 
     // the process ends within a tick of the streams and the wait for a Close

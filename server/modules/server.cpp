@@ -5,7 +5,7 @@
 #include "engine/engine.h"
 #include "engine/parse.h"
 #include "lib/listener.h"
-#include "lib/logging.h"
+#include "lib/log-server.h"
 #include "lib/tools.h"
 
 #include <filesystem>
@@ -52,6 +52,10 @@ static std::string validate(const engine_reader & config) {
             return "server hostname \"" + name + "\" makes " + tools_served(name, t) + " longer than " +
                    std::to_string(TOOL_NAME_MAX);
         }
+    }
+    const auto proxy = config.get("server log-proxy");
+    if (proxy && !listener_ip(*proxy)) {
+        return "server log-proxy takes one IPv4 or IPv6 address";
     }
     const auto host = config.get("server listen-address");
     const auto port = config.get("server listen-port");
@@ -104,6 +108,9 @@ static engine_module make_server() {
     cwd.reset = start_directory();
     cwd.admin = true;
 
+    engine_key proxy("log-proxy", ENGINE_STRING);
+    proxy.admin = true;
+
     engine_key level("log-level", ENGINE_ENUM);
     level.values = { std::begin(LOG_LEVELS), std::end(LOG_LEVELS) };
     level.reset  = LOG_LEVELS[LOG_DEBUG];
@@ -116,7 +123,7 @@ static engine_module make_server() {
 
     engine_module m;
     m.name     = "server";
-    m.keys     = { address, port, hostname, engine_key("key", ENGINE_SECRET), cwd, level, buffer };
+    m.keys     = { address, port, hostname, engine_key("key", ENGINE_SECRET), cwd, level, buffer, proxy };
     m.validate = validate;
     m.prepare  = prepare;
     m.apply    = apply;

@@ -12,7 +12,6 @@
 #include "lib/tools.h"
 #include "mcp/jsonrpc.h"
 
-#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 
@@ -167,43 +166,12 @@ static std::string call_json(yyjson_val * id, bool modern, const tool_outcome & 
     });
 }
 
-// a text on one line, its line breaks made spaces
-static std::string one_line(std::string s) {
-    for (char & c : s) {
-        if (c == '\n' || c == '\r') {
-            c = ' ';
-        }
-    }
-    return s;
-}
-
-// a call as the log tells it: its why as it starts and, in detail, every
-// other argument, a text by its first line; then how it ended, in how long
+// Tool arguments, descriptions, commands and results belong to the
+// caller. The journal keeps only the operation and its measurements.
 struct call_log {
     std::string                           tool;
-    std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
-
-    void start(yyjson_val * args) const {
-        yyjson_val * why = yyjson_obj_get(args, "description");
-        log_info("MCP", "Call %s: %s", tool.c_str(), one_line(yyjson_get_str(why)).c_str());
-        size_t       i, n;
-        yyjson_val * key;
-        yyjson_val * value;
-        yyjson_obj_foreach(args, i, n, key, value) {
-            if (value == why) {
-                continue;
-            }
-            std::string shown;
-            if (yyjson_is_str(value)) {
-                const std::string text  = yyjson_get_str(value);
-                const size_t      lines = (size_t) std::count(text.begin(), text.end(), '\n') + 1;
-                shown = text.substr(0, text.find('\n')) + (lines > 1 ? " (" + std::to_string(lines) + " lines)" : "");
-            } else {
-                shown = json_write(value);
-            }
-            log_debug("MCP", "Call %s: %s %s", tool.c_str(), yyjson_get_str(key), shown.c_str());
-        }
-    }
+    log_context                           context = log_current();
+    std::chrono::steady_clock::time_point t0      = std::chrono::steady_clock::now();
 
     long long ms() const {
         return (long long) std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0)
@@ -211,12 +179,11 @@ struct call_log {
     }
 
     void end(const tool_outcome & r, const char * how) const {
-        const std::string outcome = !r.outcome.empty() ? r.outcome : r.ok ? "done" : "failed";
-        if (r.level == LOG_ERROR) {
-            log_error("MCP", "Call %s: %s in %lld ms", tool.c_str(), outcome.c_str(), ms());
-        } else {
-            log_info("MCP", "Call %s: %s in %lld ms", tool.c_str(), outcome.c_str(), ms());
-        }
+        const std::string outcome = !r.asks.empty()    ? "waiting for input" :
+                                    !r.outcome.empty() ? r.outcome :
+                                    r.ok               ? "done" :
+                                                         "failed";
+        log_at(r.level, "MCP", "Call %s: %s in %lld ms", tool.c_str(), outcome.c_str(), ms());
         const size_t bytes = r.image.empty() ? r.text.size() : r.image.size();
         log_debug("MCP", "Call %s: %zu bytes back %s", tool.c_str(), bytes, how);
     }
@@ -289,7 +256,7 @@ void method_tools_call(const httplib::Request &            req,
         }
         const std::string refused = tools_check(t, args);
         if (!refused.empty()) {
-            log_error("MCP", "Call %s: refused, %s", called.c_str(), refused.c_str());
+            log_error("MCP", "Call %s refused why=%s", called.c_str(), refused.c_str());
             res.set_content(call_json(id, modern, { false, refused }), JSON_TYPE);
             return;
         }
@@ -313,7 +280,7 @@ void method_tools_call(const httplib::Request &            req,
             return r;
         };
         const call_log log{ called };
-        log.start(args);
+        log_info("MCP", "Call %s", called.c_str());
         if (req.get_header_value("Accept").find(EVENTS_TYPE) == std::string::npos) {
             const tool_outcome r = run([&req]() { return !req.is_connection_closed() && !quit_ending(); }, nullptr);
             if (req.is_connection_closed()) {
@@ -327,6 +294,7 @@ void method_tools_call(const httplib::Request &            req,
         res.set_header("Cache-Control", "no-cache");
         res.set_chunked_content_provider(
             EVENTS_TYPE, [body, run, log, id, modern, token](size_t, httplib::DataSink & sink) {
+                const log_scope    scope(log.context);
                 bool               gone    = false;
                 uint64_t           seq     = 0;
                 const tool_partial partial = [&](const std::string & text) {
@@ -351,6 +319,6 @@ void method_tools_call(const httplib::Request &            req,
             });
         return;
     }
-    log_error("MCP", "Call %s: refused, no such tool", called.c_str());
+    log_error("MCP", "Call %s refused why=no such tool", called.c_str());
     jsonrpc_error(res, httplib::StatusCode::OK_200, id, JSONRPC_INVALID_PARAMS, "Unknown tool \"" + called + "\"");
 }

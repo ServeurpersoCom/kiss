@@ -18,9 +18,7 @@ std::string sync_actions();
 // seconds of silence, until the page leaves, the listener moves or the
 // process ends; every stream is an attached page, which runs the calls of the
 // config tool of the pages while it lasts
-void sync_events(const httplib::Request &                                req,
-                 httplib::ws::WebSocket &                                ws,
-                 const std::function<std::string(const std::string &)> & admit);
+void sync_events(httplib::ws::WebSocket & ws, const std::function<std::string(const std::string &)> & admit);
 
 // an action of the user on conversations, a JSON body: send {text, id?}, a
 // message after the thread; command {input, id?}, a line this server runs as

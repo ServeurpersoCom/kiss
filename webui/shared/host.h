@@ -32,7 +32,3 @@ host_taken host_take();
 // the sources of a module the page answers itself, between two attempts of a
 // batch: none is ever asked from here
 std::vector<engine_group> host_sourced(const engine_reader &);
-
-// what the engine logged as an error since the page last took it, which this
-// empties: the page has no console of a server, it tells them itself
-std::vector<std::string> host_logged();

@@ -459,11 +459,10 @@ static engine_result batch(layer &                target,
     } catch (const std::runtime_error & e) {
         return failed(std::nullopt, alone, e.what());
     }
-    const words_t               change  = diff(target, draft);
-    const std::set<std::string> keys    = changed(target, draft);
-    const auto                  touched = [&](const engine_module & m) {
-        return running && std::any_of(keys.begin(), keys.end(),
-                                                       [&](const std::string & k) { return starts_with(k, m.name + " "); });
+    const words_t change  = diff(target, draft);
+    const auto    touched = [&](const engine_module & m) {
+        return running && std::any_of(moved.begin(), moved.end(),
+                                         [&](const std::string & k) { return starts_with(k, m.name + " "); });
     };
     // a module whose keys changed readies the server last, nothing applied
     // when it cannot; a batch that saves or erases runs alone and changes no
@@ -475,10 +474,19 @@ static engine_result batch(layer &                target,
         }
     }
     target = draft;
+    if (running && !moved.empty()) {
+        const words_t secrets = keychain_secrets(reader(target));
+        log_seal(secrets);
+        library_seal(secrets);
+    }
     for (const engine_module & m : schema_modules()) {
         if (touched(m) && m.apply) {
+            log_debug("Engine", "Applying %s", m.name.c_str());
             m.apply(reader(target));
         }
+    }
+    if (running && !moved.empty()) {
+        log_info("Engine", "Configured by %s", role == ENGINE_ADMIN ? "the administrator" : "an MCP client");
     }
     out.insert(out.end(), change.begin(), change.end());
     engine_result r{ true, join(out, "\n"), {}, ctx.compact, saved, ctx.forget };
@@ -686,21 +694,21 @@ std::vector<std::string> engine_site(const std::string & text) {
     return skipped;
 }
 
-void engine_start(const std::string & folder, const std::string & version) {
+words_t engine_start(const std::string & folder, const std::string & version) {
     std::lock_guard<std::mutex> lock(g_mutex);
     folder_open(folder);
     g_version = version;
     words_t skipped;
-    g_running = startup_layer(&skipped);
-    library_seal(keychain_secrets(reader(g_running)));
-    for (const std::string & s : skipped) {
-        log_error("Engine", "%s skips %s", STARTUP_CONFIG, s.c_str());
-    }
+    g_running             = startup_layer(&skipped);
+    const words_t secrets = keychain_secrets(reader(g_running));
+    log_seal(secrets);
+    library_seal(secrets);
     for (const engine_module & m : schema_modules()) {
         if (m.apply) {
             m.apply(reader(g_running));
         }
     }
+    return skipped;
 }
 
 engine_result engine_attempt(const std::string &           text,
@@ -714,13 +722,7 @@ engine_result engine_attempt(const std::string &           text,
     if (alive && !alive()) {
         return failed(std::nullopt, false, SENDER_LEFT);
     }
-    const layer         before = g_running;
-    const engine_result r      = batch(g_running, text, role, true, typed, conversation, &answers, &wants);
-    if (wants.empty() && r.ok && !(before == g_running)) {
-        library_seal(keychain_secrets(reader(g_running)));
-        log_info("Engine", "Configured by %s", role == ENGINE_ADMIN ? "the administrator" : "an MCP client");
-    }
-    return r;
+    return batch(g_running, text, role, true, typed, conversation, &answers, &wants);
 }
 
 layer engine_running() {

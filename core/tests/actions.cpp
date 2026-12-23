@@ -76,7 +76,7 @@ int main() {
     const action_done sent  = run("send", "{\"text\":\"" + std::string(58, 'a') + "\xc3\xa9\xc3\xa9 tail\"}");
     settled(sent.created);
     const auto opened = held(id);
-    law(sent.status == 0 && sent.created == id && sent.id == id && opened && opened->entries.size() == 2 &&
+    law(sent.status == 0 && sent.created == id && opened && opened->entries.size() == 2 &&
             opened->entries[0].id == said && opened->entries[0].role == ROLE_USER && opened->entries[0].time == NOW &&
             opened->entries[1].role == ROLE_ASSISTANT &&
             opened->entries[1].parent == std::optional<std::string>(said) && opened->entries[1].error,

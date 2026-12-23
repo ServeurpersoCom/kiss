@@ -104,3 +104,17 @@ void turns_leave(const std::string & id) {
         g_turns.erase(it);
     }
 }
+
+log_context turns_actor(const std::string & id) {
+    log_context actor{ log_current().origin, id };
+    const auto  it = g_turns.find(id);
+    if (it != g_turns.end() && it->second->state != TURN_DONE) {
+        actor.turn  = it->second->first;
+        actor.entry = it->second->entry;
+        // what a host runs for the turn outside any action is its sender's
+        if (actor.origin.source.empty()) {
+            actor.origin = it->second->origin;
+        }
+    }
+    return actor;
+}

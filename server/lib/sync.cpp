@@ -42,11 +42,8 @@ static const char * const COMPLETE = "complete";
 // never answers the Close or trickles a frame it never ends; this one waits
 // for the first message, sends the events, and closes the stream once the
 // page leaves, the listener moves or the process ends
-void sync_events(const httplib::Request &                                req,
-                 httplib::ws::WebSocket &                                ws,
-                 const std::function<std::string(const std::string &)> & admit) {
+void sync_events(httplib::ws::WebSocket & ws, const std::function<std::string(const std::string &)> & admit) {
     const unsigned          epoch = listener_epoch();
-    const std::string       from  = req.remote_addr;
     std::mutex              mutex;
     std::condition_variable said;
     std::string             first;
@@ -88,13 +85,12 @@ void sync_events(const httplib::Request &                                req,
     }
     const std::string why = said_first ? admit(first) : "the page sent no headers";
     if (!why.empty()) {
-        log_error("HTTP", "Refused %s: %s", from.c_str(), why.c_str());
+        log_error("HTTP", "WebSocket refused why=%s", why.c_str());
         closing(httplib::ws::CloseStatus::PolicyViolation, why);
         return;
     }
     library_follower f;
     agent_attach();
-    log_info("Sync", "%s follows the conversations", from.c_str());
     for (int idle = 0; open();) {
         const std::string events = library_follow(f, TICK_MS, clock_now());
         idle                     = events.empty() ? idle + TICK_MS : 0;
@@ -105,7 +101,6 @@ void sync_events(const httplib::Request &                                req,
     }
     agent_detach();
     closing(httplib::ws::CloseStatus::Normal, "");
-    log_info("Sync", "%s leaves", from.c_str());
 }
 
 std::string sync_actions() {
@@ -139,15 +134,12 @@ void sync_action(const httplib::Request & req, httplib::Response & res, const st
         complete(req, res);
         return;
     }
-    const action_done done  = agent_act(name, req.body);
-    const std::string named = conversation_shown(done.id);
+    const action_done done = agent_act(name, req.body);
     if (done.status) {
-        log_error("Sync", "%s %s %s: %s", req.remote_addr.c_str(), name.c_str(), named.c_str(), done.why.c_str());
         res.status = done.status;
         res.set_content(done.why + "\n", TEXT_TYPE);
         return;
     }
-    log_info("Sync", "%s %s %s", req.remote_addr.c_str(), name.c_str(), named.c_str());
     if (!done.created.empty()) {
         res.set_content("{\"id\":" + json_quote(done.created) + "}", JSON_TYPE);
         return;

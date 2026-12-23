@@ -55,9 +55,11 @@ static std::vector<engine_group> sourced(const engine_module & m, const layer & 
         std::lock_guard<std::mutex> lock(g_sourced_mutex);
         const auto                  it = g_sourced.find(m.name);
         if (it != g_sourced.end() && fresh(it->second, now)) {
+            log_debug("Engine", "Reusing source %s", m.name.c_str());
             return it->second.groups;
         }
     }
+    log_debug("Engine", "Querying source %s", m.name.c_str());
     const std::vector<engine_group> groups = groups_of(m.name, m.items, now);
     std::lock_guard<std::mutex>     lock(g_sourced_mutex);
     sourced_t &                     k = g_sourced[m.name];
@@ -76,7 +78,8 @@ static std::vector<engine_group> sourced_now(const engine_module & m) {
     sourced_t &                 k = g_sourced[m.name];
     if (!fresh(k, now) && !k.asking) {
         k.asking = true;
-        quit_thread([name = m.name, items = m.items, now] {
+        quit_thread([name = m.name, items = m.items, now, context = log_current()] {
+            const log_scope                 scope(context);
             const std::vector<engine_group> groups = groups_of(name, items, now);
             std::lock_guard<std::mutex>     held(g_sourced_mutex);
             g_sourced[name] = { now, std::chrono::steady_clock::now(), groups, false };

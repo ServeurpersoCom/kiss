@@ -6,6 +6,7 @@
 
 #include "engine/text.h"
 #include "lib/conversation.h"
+#include "lib/log.h"
 
 #include <cstdint>
 #include <functional>
@@ -67,8 +68,10 @@ void library_asking(const std::string & id, const std::string & question);
 // a message of the user that waits for a turn: the id it enters under, and
 // what it says
 struct turn_waiting {
+    // Never serialized. The reply starts on behalf of the sender, not the last observer.
     std::string id;
     std::string text;
+    log_origin  origin = {};
 };
 
 // the messages waiting for a turn, held in memory only, every follower woken

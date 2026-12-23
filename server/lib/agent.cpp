@@ -69,7 +69,7 @@ static void sending(running_t & r, uint64_t n) {
     remote_request sent;
     {
         std::lock_guard<std::mutex> lock(g_core);
-        sent = turn_sent(t);
+        sent = turn_sent(t, clock_now());
     }
     const std::string unanswered = api_send(
         sent, r.stop,
@@ -106,12 +106,13 @@ static void keeping(running_t & r, uint64_t n) {
 static void running(running_t & r, uint64_t n) {
     turn &      t = r.t;
     turn_tool   x;
-    std::string id;
+    log_context context;
     {
         std::lock_guard<std::mutex> lock(g_core);
-        x  = t.tool;
-        id = t.id;
+        x       = t.tool;
+        context = turn_context(t);
     }
+    const log_scope    scope(context);
     const tool_partial partial = [&](const std::string & text) {
         std::lock_guard<std::mutex> lock(g_core);
         turn_partial(t, n, text);
@@ -123,8 +124,9 @@ static void running(running_t & r, uint64_t n) {
     yyjson_val *   args = x.args.empty() || !doc ? nullptr : yyjson_doc_get_root(doc.get());
     try {
         // the config tool of this server runs its batch in the conversation
-        const tool_outcome out = x.own->suffix == TOOL_CONFIG ? tools_config(args, x.typed, id, tick) :
-                                                                x.own->run(args, x.typed, tick, partial);
+        const tool_outcome out = x.own->suffix == TOOL_CONFIG ?
+                                     tools_config(args, x.typed, context.conversation, tick) :
+                                     x.own->run(args, x.typed, tick, partial);
         hand(r, [&](double now) { turn_ran(t, n, now, out); });
     } catch (const std::exception & e) {
         fail(r, n, e);
@@ -206,12 +208,12 @@ template <typename F> static auto core(F && call) {
 }
 
 void agent_attach() {
-    log_info("Agent", "A page attaches, %zu attached", turn_attached(1));
+    log_info("Sync", "Attached, %zu attached", turn_attached(1));
 }
 
 void agent_detach() {
     const size_t pages = turn_attached(-1);
-    log_info("Agent", "A page detaches, %zu attached", pages);
+    log_info("Sync", "Detached, %zu attached", pages);
     if (!pages) {
         core([&](double now) {
             turns_left(now);

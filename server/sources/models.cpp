@@ -3,6 +3,7 @@
 
 #include "engine/engine.h"
 #include "lib/api.h"
+#include "lib/log.h"
 
 #include <thread>
 
@@ -13,11 +14,14 @@ static std::vector<engine_group> models_items(const engine_reader & config) {
     std::vector<engine_group>   out(all.size());
     std::vector<std::thread>    asking;
     for (size_t i = 0; i < all.size(); i++) {
-        asking.emplace_back([&all, &out, i] {
+        asking.emplace_back([&all, &out, i, context = log_current()] {
+            const log_scope scope(context);
             try {
                 api_stop stop;
                 out[i] = models_group(all[i].server.name, api_models(all[i], stop), "");
             } catch (const std::exception & e) {
+                log_error("Engine", "Listing models of %s failed why=%s", all[i].server.name.c_str(),
+                          api_why(e).c_str());
                 out[i] = models_group(all[i].server.name, {}, e.what());
             }
         });

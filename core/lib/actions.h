@@ -20,12 +20,11 @@ constexpr int ACTION_CONFLICT  = 409;
 constexpr int ACTION_FAILED    = 500;
 
 // what an action answers: the status that keeps it from being applied, none
-// once applied, and why; the conversation it acted on, and the one a line
-// opened or went in, which the page is told
+// once applied, and why; the conversation it opened or a line went in, which
+// the page is told
 struct action_done {
     int         status = 0;
     std::string why;
-    std::string id;
     std::string created;
 };
 

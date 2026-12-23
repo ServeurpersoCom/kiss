@@ -26,8 +26,7 @@ static std::string validate(const engine_reader & config) {
 
 static void apply(const engine_reader & config) {
     for (const std::string & route : config.names("proxies")) {
-        log_info("Proxy", "Route proxy/%s proxies %s", route.c_str(),
-                 config.get("proxies url", route).value_or("").c_str());
+        log_info("Proxy", "Configured route proxy/%s", route.c_str());
     }
 }
 

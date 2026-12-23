@@ -33,7 +33,7 @@ interface Core extends WebAssembly.Exports {
 	library_open: Call;
 	follow(over: number, now: number): number;
 	act(now: number, seed: bigint, at: number, size: number): number;
-	turns: Call;
+	turns(now: number, at: number, size: number): number;
 	erased(now: number, at: number, size: number): number;
 	taken(now: number, at: number, size: number): number;
 	leave: Call;
@@ -57,7 +57,6 @@ interface Core extends WebAssembly.Exports {
 	unpack: Call;
 	served: Call;
 	reach: Call;
-	logged: Call;
 }
 
 // the system the module is built for, which the page gives it none of: no
@@ -87,7 +86,14 @@ system.environ_sizes_get = (count, size) => {
 // a value for a CSS property, each a text of its memory, and its time zone
 const text = (at: number, size: number) =>
 	new TextDecoder().decode(new Uint8Array(core.memory.buffer, at, size));
+// the console of the browser by level of the log, in the order of the core
+const WRITERS = ['error', 'info', 'debug'] as const;
 const page = {
+	// a line the core formatted, the page adding the time as every host does
+	log(level: number, module: number, length: number, at: number, size: number) {
+		const time = new Date().toISOString();
+		console[WRITERS[level]](`[${text(module, length)}] ${time} ${text(at, size)}`);
+	},
 	css_supports: (property: number, propertySize: number, value: number, valueSize: number) =>
 		Number(CSS.supports(text(property, propertySize), text(value, valueSize))),
 	// the minutes local time is ahead of UTC at a moment
@@ -489,8 +495,8 @@ export const host = {
 			call((at, size) => core.act(now, seed, at, size), JSON.stringify({ name, body }))
 		);
 	},
-	turns(): Awaited[] {
-		return JSON.parse(call(core.turns));
+	turns(now: number): Awaited[] {
+		return JSON.parse(call((at, size) => core.turns(now, at, size)));
 	},
 	// the conversations a batch erased go, as the core lets them go
 	erased(ids: readonly string[], now: number): void {
@@ -616,9 +622,5 @@ export const host = {
 	// no item has that name
 	reach(name: string): Reached | null {
 		return JSON.parse(call(core.reach, JSON.stringify({ name })));
-	},
-	// what the core logged as an error since the page last took it
-	logged(): string[] {
-		return JSON.parse(call(core.logged)).lines;
 	}
 };

@@ -16,6 +16,8 @@
 #include "server/client.conf.hpp"
 #include "version.h"
 
+#include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -94,6 +96,45 @@ static bool authorized(const httplib::Request & req, const bound_t & on, std::st
     return false;
 }
 
+// Only the explicitly named peer may supply a single X-Real-IP. This
+// affects diagnostics alone and never changes admission or the request.
+static log_origin origin(const httplib::Request & req) {
+    static std::atomic<uint64_t> next{ 0 };
+    log_origin                   from{ req.remote_addr, ++next };
+    if (!req.remote_addr.empty() && req.get_header_value_count("X-Real-IP") == 1 &&
+        engine_get("server log-proxy") == req.remote_addr) {
+        const std::string client = req.get_header_value("X-Real-IP");
+        if (listener_ip(client)) {
+            from.source = client + " via=" + req.remote_addr;
+        }
+    }
+    return from;
+}
+
+// who a request is from and when it came, for every line it logs
+struct request_log {
+    log_context                           context;
+    std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+};
+
+static const char * const TRACE = "log";
+
+static log_context request_context(const httplib::Request & req, const httplib::Response & res) {
+    const auto * trace = res.user_data.get<request_log>(TRACE);
+    return trace ? trace->context : log_context{ origin(req) };
+}
+
+// Never log an unrecognized path or a query string.
+static std::string route(const std::string & path) {
+    if (path == "/" || path == "/mcp" || path == "/client.conf" || path == EVENTS_PATH) {
+        return path;
+    }
+    if (path.find("/conversations/") == 0) {
+        return "/conversations";
+    }
+    return path.find("/proxy/") == 0 ? "/proxy" : "unknown";
+}
+
 // whether a request passes, else refused with why, the page told to send the
 // key
 static bool admitted(const httplib::Request & req, const bound_t & on, httplib::Response & res) {
@@ -101,7 +142,7 @@ static bool admitted(const httplib::Request & req, const bound_t & on, httplib::
     if (authorized(req, on, why)) {
         return true;
     }
-    log_error("HTTP", "Refused %s: %s", req.remote_addr.c_str(), why.c_str());
+    log_error("HTTP", "Refused why=%s", why.c_str());
     res.status = httplib::StatusCode::Unauthorized_401;
     res.set_header("WWW-Authenticate", "Bearer");
     res.set_content(why + "\n", TEXT_TYPE);
@@ -130,14 +171,45 @@ void http_routes(httplib::Server & server, const std::string & host, int port) {
     });
 
     server.set_pre_routing_handler([on](const httplib::Request & req, httplib::Response & res) {
-        if (!host_allowed(req, on)) {
-            log_error("HTTP", "Refused %s: Host %s names no loopback address of this server", req.remote_addr.c_str(),
-                      req.get_header_value("Host").c_str());
+        const bool allowed = host_allowed(req, on);
+        // the handler of the stream reads no response, so it numbers its own
+        if (allowed && req.path == EVENTS_PATH) {
+            return httplib::Server::HandlerResponse::Unhandled;
+        }
+        const log_scope scope({ origin(req) });
+        res.user_data.set(TRACE, request_log{ log_current() });
+        if (!allowed) {
+            log_error("HTTP", "Refused why=Host names no loopback address of this server");
             res.status = httplib::StatusCode::Forbidden_403;
             res.set_content("Host names no loopback address of this server\n", TEXT_TYPE);
             return httplib::Server::HandlerResponse::Handled;
         }
         return httplib::Server::HandlerResponse::Unhandled;
+    });
+
+    // what a handler throws has no other owner
+    server.set_exception_handler([](const httplib::Request & req, httplib::Response & res, std::exception_ptr thrown) {
+        const log_scope scope(request_context(req, res));
+        std::string     why = "unknown exception";
+        try {
+            std::rethrow_exception(thrown);
+        } catch (const std::exception & e) {
+            why = api_why(e);
+        } catch (...) {
+        }
+        log_error("HTTP", "Request failed why=%s", why.c_str());
+        res.status = httplib::StatusCode::InternalServerError_500;
+    });
+
+    // the access line of every request but the stream, which logs its own, told
+    // once the headers are ready, before any body; whoever refuses one tells why
+    server.set_logger([](const httplib::Request & req, const httplib::Response & res) {
+        using namespace std::chrono;
+        const log_scope scope(request_context(req, res));
+        const auto *    trace = res.user_data.get<request_log>(TRACE);
+        const auto      ms    = trace ? duration_cast<milliseconds>(steady_clock::now() - trace->start).count() : 0;
+        log_debug("HTTP", "%s %s status=%d headers=%lldms", req.method.c_str(), route(req.path).c_str(), res.status,
+                  (long long) ms);
     });
 
     // the page, gzipped at build time; the browser inflates it
@@ -176,6 +248,7 @@ void http_routes(httplib::Server & server, const std::string & host, int port) {
 
     server.Post("/mcp", [on](const httplib::Request & req, httplib::Response & res) {
         cors(req, res);
+        const log_scope scope(request_context(req, res));
         if (admitted(req, on, res)) {
             mcp_post(req, res, KISS_VERSION);
         }
@@ -201,6 +274,7 @@ void http_routes(httplib::Server & server, const std::string & host, int port) {
     const auto forward = [on](const httplib::Request & req, httplib::Response & res) {
         cors(req, res);
         res.set_header("Access-Control-Expose-Headers", "*");
+        const log_scope scope(request_context(req, res));
         if (admitted(req, on, res)) {
             proxy(req, res, req.matches[1], req.matches[2]);
         }
@@ -224,7 +298,9 @@ void http_routes(httplib::Server & server, const std::string & host, int port) {
     server.set_websocket_ping_interval(PING_SECONDS);
     server.set_websocket_max_missed_pongs(2);
     server.WebSocket(EVENTS_PATH, [on](const httplib::Request & req, httplib::ws::WebSocket & ws) {
-        sync_events(req, ws, [&req, &on](const std::string & headers) {
+        const log_scope scope({ origin(req) });
+        log_debug("HTTP", "GET %s status=%d", EVENTS_PATH, (int) httplib::StatusCode::SwitchingProtocol_101);
+        sync_events(ws, [&req, &on](const std::string & headers) {
             const json_doc   doc   = json_read(headers);
             yyjson_val *     key   = yyjson_obj_get(yyjson_doc_get_root(doc.get()), "Authorization");
             httplib::Request keyed = req;
@@ -236,6 +312,7 @@ void http_routes(httplib::Server & server, const std::string & host, int port) {
     });
     server.Post(ACTION_PATH, [on](const httplib::Request & req, httplib::Response & res) {
         cors(req, res);
+        const log_scope scope(request_context(req, res));
         if (admitted(req, on, res)) {
             sync_action(req, res, req.matches[1]);
         }

@@ -17,7 +17,11 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <iterator>
+
+// what a call the pages run answers once none is there
+static const char * const NO_PAGE = "No page is attached";
 
 // the number of the last question asked, so every question of this server
 // has its own and an answer names the one it settles: the moment it is asked,
@@ -73,7 +77,20 @@ std::string turn_explain(const std::exception & e) {
 }
 
 // the pulse of a turn as every page following its conversation shows it
-static void beat(const turn & t) {
+static void beat(turn & t) {
+    const pulse & p = t.p;
+    // A name can arrive one character at a time. Log the complete tool
+    // when it runs, never its deltas.
+    if (p.phase != t.reported || p.round != t.reported_round ||
+        (p.phase != PHASE_CALLING && p.name != t.reported_name)) {
+        const log_scope scope(turn_context(t));
+        t.reported       = p.phase;
+        t.reported_name  = p.name;
+        t.reported_round = p.round;
+        const bool named = !p.name.empty() && p.phase != PHASE_CALLING && p.phase != PHASE_RUNNING;
+        log_debug("Core", "round=%d phase=%s%s%s at=%.0fms", p.round, p.phase.c_str(), named ? " name=" : "",
+                  named ? p.name.c_str() : "", p.since - p.start);
+    }
     library_turn(t.id, pulse_json(t.p, t.first, t.entry));
 }
 
@@ -132,7 +149,7 @@ static void grow(turn & t, const std::function<void(conversation_entry &)> & cha
 // with the conversation as the library holds it
 static void logged(const std::string & id, const std::string & why) {
     if (!why.empty()) {
-        log_error("Agent", "%s is not written: %s", conversation_shown(id).c_str(), why.c_str());
+        log_error("Library", "Could not update conversation %s why=%s", conversation_shown(id).c_str(), why.c_str());
     }
 }
 
@@ -201,6 +218,7 @@ static void rest(turn & t, double now, const std::string & parent) {
         }
         library_waiting(t.id, t.waiting);
         if (enters) {
+            t.origin = next.origin;
             begin(t, now);
             return;
         }
@@ -212,6 +230,9 @@ static void rest(turn & t, double now, const std::string & parent) {
 // the reply starts: its clock, the tokens the last request held as the last
 // turn kept them, and the rounds it makes at most
 static void begin(turn & t, double now) {
+    const log_scope scope(turn_context(t));
+    t.reported.clear();
+    log_info("Core", "Reply started");
     t.p     = pulse_start(now);
     t.round = 0;
     t.asked = t.compact;
@@ -244,7 +265,7 @@ static void lined(turn & t, double now, const std::string & output, bool ok, boo
                          return std::string();
                      },
                      LIBRARY_UPDATE));
-    log_info("Agent", "%s ran %s", conversation_shown(t.id).c_str(), ok ? "a line" : "a line that failed");
+    log_info("Core", "Command %s in %.0fms", ok ? "done" : "failed", now - t.p.start);
     t.lining  = false;
     t.compact = compact && !t.stopped;
     if (t.compact && reply(t, now, [&](conversation &) { return t.first; }).empty()) {
@@ -257,8 +278,10 @@ static void lined(turn & t, double now, const std::string & output, bool ok, boo
 // the reply ends: after a stop no call runs, and the reply keeps what settled
 // before it, with what it spent once it streamed anything and the tokens its
 // last request held; a line that ran alone ends on what went wrong, and what
-// went wrong drops the messages that waited
-static void finish(turn & t, double now, const std::optional<std::string> & error) {
+// went wrong drops the messages that waited; why tells the log of an error
+// that quotes what an endpoint wrote
+static void finish(turn & t, double now, const std::optional<std::string> & error, const std::string & why = "") {
+    const log_scope scope(turn_context(t));
     t.mcp = {};
     t.live.reset();
     if (!t.question.kind.empty()) {
@@ -307,18 +330,26 @@ static void finish(turn & t, double now, const std::optional<std::string> & erro
                          return std::string();
                      },
                      LIBRARY_FINISH));
-    log_info("Agent", "%s %s in %.0f ms", conversation_shown(t.id).c_str(), error ? error->c_str() : "answered",
-             now - t.p.start);
+    const bool failed = error && !t.stopped;
+    log_at(failed ? LOG_ERROR : LOG_INFO, "Core", "Reply %s phase=%s system=%.0fms%s%s",
+           t.stopped ? "stopped" :
+           failed    ? "failed" :
+                       "done",
+           t.p.phase.c_str(), now - t.p.start, failed ? " why=" : "",
+           !failed     ? "" :
+           why.empty() ? error->c_str() :
+                         why.c_str());
     rest(t, now, t.entry);
 }
 
 // what the turn makes of what its host hands back: anything it throws ends
 // the turn on it, a turn the user stopped on that
 template <typename F> static void step(turn & t, double now, F && made) {
+    const log_scope scope(turn_context(t));
     try {
         made();
     } catch (const std::exception & e) {
-        finish(t, now, t.stopped ? TURN_STOPPED : turn_explain(e));
+        finish(t, now, t.stopped ? TURN_STOPPED : turn_explain(e), api_why(e));
     }
 }
 
@@ -398,6 +429,16 @@ static void asks(turn & t, std::vector<conversation_message> messages, const wor
     t.reply             = reply_ask(t.set.e, request, secrets);
 }
 
+// All latencies in a round refer to the attempt that delivered it.
+static void start_request(turn & t) {
+    t.sent_at = -1;
+    t.head_at = -1;
+    t.body_at = -1;
+    log_debug("HTTP", "Send endpoint=%s round=%d attempt=%d bytes=%zu", t.set.e.server.name.c_str(), t.p.round,
+              t.reply.attempt, t.reply.sent.body.size());
+    await(t, TURN_STREAMING);
+}
+
 // the round streamed into the reply, the history compacted as it stands; a
 // turn that compacts wrote the summary alone
 static void stream(turn & t, double now) {
@@ -415,8 +456,8 @@ static void stream(turn & t, double now) {
     reading(t, [&](const std::vector<const conversation_entry *> & history) {
         asks(t, compaction_compacted(history), secrets);
     });
-    log_info("Agent", "%s round %zu: %s/%s", conversation_shown(t.id).c_str(), t.round + 1, e.server.name.c_str(),
-             t.set.model.c_str());
+    log_info("Core", "round=%d endpoint=%s model=%s", t.p.round, e.server.name.c_str(), t.set.model.c_str());
+
     pulse_mark(t.p, PHASE_CONNECTING, e.server.name, now);
     beat(t);
     grow(t, [&](conversation_entry & x) {
@@ -426,14 +467,14 @@ static void stream(turn & t, double now) {
     t.calls.clear();
     t.usage.reset();
     t.summary = false;
-    await(t, TURN_STREAMING);
+    start_request(t);
 }
 
 // the summary the steps a request folds go into, streamed into a round of the
 // reply that keeps the steps it does not fold
 static void summarize(turn & t, double now, int kept) {
     const endpoint & e = t.set.e;
-    log_info("Agent", "%s compacting, %d steps kept", conversation_shown(t.id).c_str(), kept);
+    log_info("Core", "Compacting round=%d kept=%d", t.p.round, kept);
     pulse_mark(t.p, PHASE_COMPACTING, e.server.name, now);
     beat(t);
     grow(t, [&](conversation_entry & x) {
@@ -446,7 +487,7 @@ static void summarize(turn & t, double now, int kept) {
     t.usage.reset();
     t.cut     = false;
     t.summary = true;
-    await(t, TURN_STREAMING);
+    start_request(t);
 }
 
 // the tools the MCP servers of the round listed, each named as the model
@@ -457,16 +498,19 @@ static void name(turn & t) {
     listed.swap(t.set.served);
     engine_with([&](const engine_reader & config) {
         for (mcp_tool & served : listed) {
-            served.served          = mcp_unique(t.set.taken, served.server, served.name);
-            served.item            = mcp_item(served.server, served.name);
-            const std::string told = "MCP server " + served.server + ": " +
-                                     (served.served.empty() ? mcp_left_out(served.server, served.name) :
-                                                              "tool " + served.name + " served as " + served.served);
-            if (served.served != served.name && t.renamed.insert(told).second) {
-                if (served.served.empty()) {
-                    log_error("Agent", "%s", told.c_str());
-                } else {
-                    log_info("Agent", "%s", told.c_str());
+            served.served = mcp_unique(t.set.taken, served.server, served.name);
+            served.item   = mcp_item(served.server, served.name);
+            if (served.served != served.name) {
+                const std::string told =
+                    "MCP server " + served.server + ": " +
+                    (served.served.empty() ? mcp_left_out(served.server, served.name) :
+                                             "tool " + served.name + " served as " + served.served);
+                if (t.renamed.insert(told).second) {
+                    if (served.served.empty()) {
+                        log_error("MCP", "Invalid tool from %s", served.server.c_str());
+                    } else {
+                        log_info("MCP", "%s", told.c_str());
+                    }
                 }
             }
             if (!served.served.empty() && config.get("tools use", served.item).value_or(USE_NEVER) != USE_NEVER) {
@@ -561,6 +605,7 @@ static void picked(turn & t, double now, const std::string & unanswered) {
     if (lists.signature != signature) {
         lists = { signature, {} };
     }
+    log_debug("Core", "Cached %zu models of %s", models.size(), server.name.c_str());
     lists.paths[t.set.e.speaks->models] = std::move(models);
     if (t.set.model.empty()) {
         t.set.model = models_only(kept(t));
@@ -596,6 +641,7 @@ static void serve(turn & t, double now) {
             await(t, TURN_LISTING);
             return;
         }
+        log_debug("MCP", "Reusing %zu tools of %s", t.mcp.tools.size(), server.name.c_str());
         take(t, t.mcp.tools);
     }
     name(t);
@@ -614,12 +660,7 @@ static void listed(turn & t, double now, const std::string & unanswered) {
     } catch (const std::exception & e) {
         t.down.insert(signature(server));
         const std::vector<mcp_tool> last = mcp_kept(server);
-        if (last.empty()) {
-            log_error("Agent", "MCP server %s serves no tool: %s", server.name.c_str(), e.what());
-        } else {
-            log_error("Agent", "MCP server %s serves the %zu tools it listed last: %s", server.name.c_str(),
-                      last.size(), e.what());
-        }
+        log_error("MCP", "Listing %s failed cached=%zu why=%s", server.name.c_str(), last.size(), api_why(e).c_str());
         take(t, last);
         serve(t, now);
         return;
@@ -632,7 +673,10 @@ static void listed(turn & t, double now, const std::string & unanswered) {
     serve(t, now);
 }
 
-const remote_request & turn_sent(const turn & t) {
+const remote_request & turn_sent(turn & t, double now) {
+    if (t.state == TURN_STREAMING && t.sent_at < 0) {
+        t.sent_at = now;
+    }
     switch (t.state) {
         case TURN_LISTING:
         case TURN_CALLING:
@@ -647,6 +691,9 @@ const remote_request & turn_sent(const turn & t) {
 bool turn_head(turn & t, uint64_t n, double now, int status, const std::string & said, const api_headers & headers) {
     if (t.awaited != n) {
         return false;
+    }
+    if (t.state == TURN_STREAMING) {
+        t.head_at = now;
     }
     switch (t.state) {
         case TURN_LISTING:
@@ -783,6 +830,11 @@ bool turn_piece(turn & t, uint64_t n, double now, const char * piece, size_t siz
             models_piece(t.models, piece, size);
             return true;
         case TURN_STREAMING:
+            // A keepalive or a partial event can precede both the start
+            // signal and the first useful delta.
+            if (size && t.body_at < 0) {
+                t.body_at = now;
+            }
             return reply_piece(t.reply, piece, size, [&](const api_delta & d) {
                 if (t.summary) {
                     summarized(t, now, d);
@@ -803,19 +855,32 @@ static void replied(turn & t, double now, const std::string & unanswered) {
     const auto       again = reply_end(t.reply, unanswered);
     if (again) {
         // the endpoint asked again, the clock running since it first failed
-        log_info("Agent", "%s %s answers %d, attempt %d/%d", conversation_shown(t.id).c_str(), e.server.name.c_str(),
-                 again->status, again->attempt, again->attempts);
+        log_info("Core", "Retry endpoint=%s status=%d attempt=%d/%d pause=%.0fms", e.server.name.c_str(), again->status,
+                 again->attempt, again->attempts, again->pause * 1000);
         pulse_retry(t.p, e.server.name, again->status, again->attempt, again->attempts, now);
         beat(t);
         t.pause = again->pause;
         await(t, TURN_PAUSING);
         return;
     }
+    const double begun = t.p.begun;
+    const double first = t.p.first;
     pulse_close(t.p, t.usage);
+    if (log_enabled(LOG_INFO)) {
+        const auto delay = [&](double at) -> std::string {
+            return at < 0 || t.sent_at < 0 ? "-" : std::to_string((long long) std::llround(at - t.sent_at)) + "ms";
+        };
+        // the count of the endpoint alone, never the estimate of the pulse
+        const std::string tokens = t.usage ? std::to_string(std::llround(*t.usage)) : "-";
+        log_info("Core", "round=%d %s=%s/%s attempt=%d headers=%s body=%s start=%s first=%s elapsed=%s tokens=%s",
+                 t.p.round, t.summary ? "summary" : "model", e.server.name.c_str(), t.set.model.c_str(),
+                 t.reply.attempt, delay(t.head_at).c_str(), delay(t.body_at).c_str(), delay(begun).c_str(),
+                 delay(first).c_str(), delay(now).c_str(), tokens.c_str());
+    }
     // the request holds the whole history: it leaves once answered
     std::string().swap(t.reply.sent.body);
     if (!t.reply.refusal.empty()) {
-        finish(t, now, t.reply.refusal);
+        finish(t, now, t.reply.refusal, "the model refused");
         return;
     }
     if (t.summary) {
@@ -870,13 +935,22 @@ void turn_ended(turn & t, uint64_t n, double now, const std::string & unanswered
 
 void turn_woken(turn & t, uint64_t n, double now) {
     if (awaits(t, n, TURN_PAUSING)) {
-        await(t, TURN_STREAMING);
+        const log_scope scope(turn_context(t));
+        start_request(t);
     }
 }
 
 // the outcome of the call enters it, with its arguments as the conversation
-// keeps them
-static void settle(turn & t, const std::string & result, bool ok, const std::vector<conversation_image> & images) {
+// keeps them; a tool that answers a failure did its work, why tells the one
+// that could not
+static void settle(turn &                                  t,
+                   const std::string &                     result,
+                   bool                                    ok,
+                   const std::vector<conversation_image> & images,
+                   const std::string &                     why = "") {
+    log_at(why.empty() ? LOG_INFO : LOG_ERROR, "Tools", "%s %s bytes=%zu images=%zu%s%s",
+           t.tool.item.empty() ? "unknown" : t.p.name.c_str(), ok ? "done" : "failed", result.size(), images.size(),
+           why.empty() ? "" : " why=", why.c_str());
     grow(t, [&](conversation_entry & e) {
         conversation_call & x = e.rounds[t.at].calls[t.call];
         x.args                = t.tool.kept;
@@ -888,6 +962,7 @@ static void settle(turn & t, const std::string & result, bool ok, const std::vec
 
 // the call settled, the next one goes
 static void called(turn & t, double now) {
+    log_debug("Tools", "round=%d call=%zu elapsed=%.0fms", t.p.round, t.call + 1, now - t.p.since);
     t.call++;
     next_call(t, now);
 }
@@ -901,11 +976,11 @@ static yyjson_val * arguments(const turn & t, const json_doc & doc) {
 // the MCP server asked for the call, as it stands: an exchange with it is
 // awaited, or the user is asked the input it asks for, or what it answered
 // enters the call, within the budget of a call
-static void calling(turn & t, double now) {
+static void calling(turn & t, double now, const std::string & why = "") {
     switch (t.mcp.state) {
         case MCP_DONE:
             settle(t, seal_text(output_bounded(t.mcp.outcome.text, t.budget), t.mcp.typed), t.mcp.outcome.ok,
-                   t.mcp.outcome.images);
+                   t.mcp.outcome.images, why);
             t.mcp = {};
             t.live.reset();
             called(t, now);
@@ -923,12 +998,14 @@ static void calling(turn & t, double now) {
 // an exchange with the server asked for the call ended; a server that does
 // not answer answers its error
 static void exchanged(turn & t, double now, const std::string & unanswered) {
+    std::string why;
     try {
         mcp_end(t.mcp, unanswered);
     } catch (const std::exception & e) {
         t.mcp.outcome.text = e.what();
+        why                = api_why(e);
     }
-    calling(t, now);
+    calling(t, now, why);
 }
 
 // the call goes to its tool: its arguments checked, then the call written as
@@ -939,7 +1016,7 @@ static void send(turn & t, double now) {
     yyjson_val *      args    = arguments(t, doc);
     const std::string refused = x.own ? tools_check(*x.own, args) : x.paged ? tools_check(turn_page_tool(), args) : "";
     if (!refused.empty()) {
-        settle(t, refused, false, {});
+        settle(t, refused, false, {}, refused);
         called(t, now);
         return;
     }
@@ -952,10 +1029,10 @@ static void send(turn & t, double now) {
 // run: the pages run theirs, an MCP server is asked for its own, the host
 // runs any other
 static void sent(turn & t, double now) {
-    turn_tool &       x      = t.tool;
-    const json_doc    doc    = json_read(x.args);
-    yyjson_val *      args   = arguments(t, doc);
-    const std::string name   = conversation_shown(t.id);
+    turn_tool &    x    = t.tool;
+    const json_doc doc  = json_read(x.args);
+    yyjson_val *   args = arguments(t, doc);
+
     const std::string unkept = library_unwritten(t.id);
     if (!unkept.empty()) {
         logged(t.id, unkept);
@@ -963,14 +1040,14 @@ static void sent(turn & t, double now) {
         called(t, now);
         return;
     }
-    log_info("Agent", "%s calls %s", name.c_str(), call_of(t).name.c_str());
+    log_info("Tools", "Running %s", call_of(t).name.c_str());
     if (x.paged) {
         // the lines of the call each attached page runs on its own
         // configuration, the first answer winning; once no page is attached
         // it answers so
-        log_info("Agent", "%s asks the pages to run a call", name.c_str());
+        log_info("Tools", "Waiting for a page");
         if (!turn_attached()) {
-            settle(t, "No page is attached", false, {});
+            settle(t, NO_PAGE, false, {}, NO_PAGE);
             called(t, now);
             return;
         }
@@ -1055,8 +1132,9 @@ static void call(turn & t, double now) {
     const json_doc doc   = json_read(x.args);
     const bool     known = x.own || x.paged || x.server;
     if (!known || (!x.args.empty() && !yyjson_is_obj(arguments(t, doc)))) {
-        x.kept = JSON_OBJECT;
-        settle(t, known ? "The arguments are not a JSON object" : "Unknown tool \"" + made.name + "\"", false, {});
+        x.kept                = JSON_OBJECT;
+        const std::string why = known ? "The arguments are not a JSON object" : "Unknown tool \"" + made.name + "\"";
+        settle(t, why, false, {}, why);
         called(t, now);
         return;
     }
@@ -1068,7 +1146,7 @@ static void call(turn & t, double now) {
         yyjson_mut_obj_add_str(asked.get(), q, "kind", ASK_CALL);
         json_put(asked.get(), q, "tool", made.name);
         json_put(asked.get(), q, "args", x.kept);
-        log_info("Agent", "%s asks the user for %s", conversation_shown(t.id).c_str(), made.name.c_str());
+        log_info("Tools", "Waiting for approval of %s", made.name.c_str());
         ask(t, now, asked.get(), ASK_CALL);
         await(t, TURN_GRANTING);
         return;
@@ -1084,6 +1162,8 @@ static void next_call(turn & t, double now) {
         return;
     }
     pulse_mark(t.p, PHASE_RUNNING, call_of(t).name, now);
+    // each call has its own clock, one after another of the same tool too
+    t.p.since = now;
     beat(t);
     call(t, now);
 }
@@ -1112,8 +1192,6 @@ static void always(const turn & t) {
 // always, or refuse; a tool set to never while the question stood is refused, whatever
 // the answer
 static void granted(turn & t, double now, const std::string & verdict) {
-    const std::string name = call_of(t).name;
-    log_info("Agent", "%s %s: %s", conversation_shown(t.id).c_str(), name.c_str(), verdict.c_str());
     bool off = false;
     engine_with([&](const engine_reader & config) {
         off = config.get("tools use", t.tool.item).value_or(USE_NEVER) == USE_NEVER;
@@ -1141,7 +1219,7 @@ static void answered(turn & t, double now, const tool_outcome & out) {
     if (!out.image.empty()) {
         images.push_back({ out.mime, out.image });
     }
-    settle(t, out.text, out.ok, images);
+    settle(t, out.text, out.ok, images, out.level == LOG_ERROR ? out.outcome : "");
     t.asked = out.compact || t.asked;
     called(t, now);
 }
@@ -1156,7 +1234,7 @@ static void form(turn & t, double now, const std::string & server, const std::st
     yyjson_mut_obj_add_str(made.get(), q, "kind", ASK_FORM);
     json_put(made.get(), q, "server", server);
     yyjson_mut_obj_add_val(made.get(), q, "input", yyjson_val_mut_copy(made.get(), yyjson_doc_get_root(in.get())));
-    log_info("Agent", "%s asks the user to fill a form of %s", conversation_shown(t.id).c_str(), server.c_str());
+    log_info("MCP", "Waiting for a form from %s", server.c_str());
     ask(t, now, made.get(), ASK_FORM);
 }
 
@@ -1254,6 +1332,11 @@ std::string turn_answered(turn & t, const std::string & kind, uint64_t number, c
                stands == ASK_FORM ? "the question awaits a response" :
                                     "the question awaits an output";
     }
+    {
+        const log_scope actor({ log_current().origin, t.id, t.first, t.entry });
+        log_info("Sync", "Answered %s question=%llu%s%s", kind.c_str(), (unsigned long long) number,
+                 kind == ASK_CALL ? " verdict=" : "", kind == ASK_CALL ? answer.c_str() : "");
+    }
     step(t, now, [&] {
         const turn_state asked = t.state;
         withdraw(t, now);
@@ -1278,7 +1361,8 @@ bool turn_waits(turn & t, const std::string & id, const std::string & text) {
     if (t.state == TURN_DONE) {
         return false;
     }
-    t.waiting.push_back({ id, text });
+    t.waiting.push_back({ id, text, log_current().origin });
+    log_info("Core", "Queued message=%s position=%zu", id.c_str(), t.waiting.size());
     library_waiting(t.id, t.waiting);
     return true;
 }
@@ -1315,7 +1399,7 @@ void turn_left(turn & t, double now) {
     }
     step(t, now, [&] {
         withdraw(t, now);
-        settle(t, "No page is attached", false, {});
+        settle(t, NO_PAGE, false, {}, NO_PAGE);
         called(t, now);
     });
 }
@@ -1334,6 +1418,7 @@ std::string turn_answer(turn &                                             t,
                         bool                                               compact,
                         double                                             now,
                         uint64_t                                           seed) {
+    t.origin              = log_current().origin;
     t.id                  = id;
     t.seed                = seed;
     t.compact             = compact;
@@ -1346,9 +1431,12 @@ std::string turn_answer(turn &                                             t,
 }
 
 void turn_command(turn & t, const std::string & id, const std::string & input, double now, uint64_t seed) {
+    t.origin = log_current().origin;
     t.id     = id;
     t.seed   = seed;
     t.first  = conversation_next(t.seed);
+    const log_scope scope(turn_context(t));
+    log_info("Core", "Command started");
     t.line   = input;
     t.lining = true;
     t.p      = pulse_start(now);

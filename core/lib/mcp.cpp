@@ -141,7 +141,8 @@ static json_doc answer(const mcp_asked & m, const std::string & unanswered) {
     }
     // a status that refuses holds no result, whatever its body says
     if (x.status >= HTTP_REFUSED) {
-        throw api_error(url + " answers " + std::to_string(x.status) + " " + trim(x.all));
+        const std::string why = url + " answers " + std::to_string(x.status);
+        throw api_error(why + " " + trim(x.all), "", why);
     }
     if (x.found) {
         return x.found;
@@ -161,9 +162,10 @@ static json_doc result(const mcp_asked & m, const std::string & method, const st
     yyjson_val * root = yyjson_doc_get_root(d.get());
     yyjson_val * err  = yyjson_obj_get(root, "error");
     if (err) {
-        yyjson_val * message = yyjson_obj_get(err, "message");
-        throw api_error(m.server.url + " " + method + ": " +
-                        (yyjson_is_str(message) ? yyjson_get_str(message) : "error"));
+        yyjson_val *      message = yyjson_obj_get(err, "message");
+        const std::string why     = m.server.url + " " + method + ": error";
+        throw api_error(yyjson_is_str(message) ? m.server.url + " " + method + ": " + yyjson_get_str(message) : why, "",
+                        why);
     }
     if (!answers(root) || !yyjson_is_obj(yyjson_obj_get(root, "result"))) {
         throw api_error(m.server.url + " " + method + ": answers no result of the request");

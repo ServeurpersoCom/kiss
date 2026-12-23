@@ -41,9 +41,9 @@ modules
     hostname <word>                 the host name
     key <secret>                    required off loopback
     working-directory <path>        the start directory
-    log-level errors|informational|debugging
-                                    debugging
+    log-level error|info|debug      debug
     log-buffer <bytes>              65536, the log show logging keeps
+    log-proxy <ip>                  trust X-Real-IP from this peer only, off by default
   shells
     command <name> <line>           bash, zsh, powershell, pwsh, where found
     timeout <name> <seconds>        290
@@ -197,7 +197,7 @@ server/lib/proxy.cpp|h     the proxy of the servers the proxies module names
 server/lib/console.cpp|h   the console of the interactive mode, opened on a terminal in the
                            foreground
 server/lib/term.h          the terminal of the console, per OS: raw mode, a key, the width
-server/lib/logging.cpp|h   the log of the server: [Module] Line
+server/lib/log-server.cpp|h the UTC clock, stderr and the last lines of the server
 server/lib/job.cpp|h       spawn, pipes, tree kill, per OS
 server/lib/base64.cpp|h    bytes as base64 text and back
 server/lib/file.cpp|h      the files the tools on files reach: a path, a text loaded whole, a write
@@ -266,7 +266,7 @@ to WebAssembly: the same words, the same batches, the same laws, from the same f
 fixed words, a module then a key; a key of a collection takes the item name next, and the value
 comes last. A word that names something already there may be any prefix that names it alone, the way
 Cisco IOS reads a line: a command, a module, a key, a filter, the value of an enum (`set server
-log-level inf` sets `informational`), `all` and `memory`, the item of `no` and `show`, and a
+log-level inf` sets `info`), `all` and `memory`, the item of `no` and `show`, and a
 configuration (`copy run start`); the configuration keeps the whole word. A word that may be new is
 written whole: the item of a `set`, and every value but the one of an enum.
 
@@ -391,8 +391,9 @@ therefore lists every candidate shell and each machine serves the ones it has.
 | `server hostname`            | string | the prompt and the prefix of every tool name, as IOS's hostname |
 | `server key`                 | secret | bearer key, required off loopback                               |
 | `server working-directory`   | string | working directory of every tool, the start directory by default |
-| `server log-level`           | enum   | `errors`, `informational` or `debugging`, what the log tells    |
+| `server log-level`           | enum   | `error`, `info` or `debug`, what the log tells                  |
 | `server log-buffer`          | number | bytes of the last lines of the log `show logging` keeps         |
+| `server log-proxy`           | string | single trusted peer for X-Real-IP, administrator only           |
 | `shells command <name>`      | string | command line that runs a script read on stdin                   |
 | `shells timeout <name>`      | number | seconds a call may run                                          |
 | `files shell`                | string | the shell whose machine the tools on files act on, none here    |
@@ -479,7 +480,7 @@ hears nothing for 45 seconds knows its stream gone and opens another; the server
 seconds and lets go of a page that answers neither of two pings in a row. A WebSocket counts in
 none of the six connections a browser opens to a site in HTTP/1.1, which all its tabs share, so no
 number of pages blocks another.
-The server keeps no log of events: it holds, for each page, what that page has, and sends what it
+The server keeps no replay history of sync events. It holds what each page has and sends what it
 lacks, so a page that comes back gets every conversation as it stands. The first event sets every
 conversation, with the protocol of the events and the moment of the server on its clock, in
 milliseconds since 1970; a page that does not read that protocol stops following the server and says
@@ -628,49 +629,69 @@ terminal it runs in the foreground of opens the console; anything else, `/dev/nu
 Windows service, `nohup`, `< /dev/null` or a start with `&` from a shell, runs it as a daemon that
 leaves stdin alone.
 
-Its log goes to stderr, one line per event in the form of every GGML project of the house,
-`[Module] Line`, and opens on the version. A server tells everything that happens, as the console
-of a router does by default: `server log-level` sets how much, at once, no restart.
-
-- `errors`: what fails or is refused, a request without its key, a call refused or killed, a
-  listener that cannot bind.
-- `informational`, and the above: the events, a client that connects, each call with its why as it
-  starts and its outcome with its duration as it ends, each change of the configuration.
-- `debugging`, the default, and the above: the detail, each request with its method, address and
-  era, every other argument of a call, a text by its first line, and the bytes a call sends back.
-
-`show logging` prints the last lines of the log, as IOS keeps them with `logging buffered`:
-`server log-buffer` sets how many bytes stay, every line of the start included, so the console, KiSS
-through the config tool, and the model asked to diagnose read what happened without the terminal of
-the machine.
+The server writes one line per event to stderr. Each line starts with its component, UTC time
+to the millisecond, level and source. A source is an IPv4 or IPv6 address, `console` or `-`
+when no client owns the event. The server numbers incoming requests as `req` for its lifetime.
+Follow `c` across a conversation and `t` across a turn. An action from a second page has its
+own address and request number. A queued message keeps its sender until its reply starts, with
+the same turn and a new `reply` entry. A batch of writes can serve several clients, so each file
+carries its conversation alone.
 
 ```
-[Server] KiSS Operating System, server 5633ee7 (2026-10-11) on linux
-[Server] Listening on http://127.0.0.1:8089
-[MCP] server/discover from 192.168.1.20, 2026-07-28
-[MCP] Client kiss 5633ee7 connects from 192.168.1.20
-[MCP] tools/call from 192.168.1.20, 2026-07-28
-[MCP] Call forge_server_bash: Builds the server
-[MCP] Call forge_server_bash: command cd kiss && ./build.sh (2 lines)
-[MCP] Call forge_server_bash: exit 0 in 5321 ms
-[MCP] Call forge_server_bash: 1838 bytes back by SSE
-[HTTP] Refused 203.0.113.7: the key is missing or wrong
+[Sync] 2026-12-23T09:00:00.000Z info 2001:db8::8 req=7 Action send
+[Core] 2026-12-23T09:00:00.002Z info 2001:db8::8 req=7 c=abc t=def Reply started
+[Core] 2026-12-23T09:00:00.060Z debug 2001:db8::8 req=7 c=abc t=def round=1 phase=waiting name=e at=58ms
+[Core] 2026-12-23T09:00:01.110Z info 2001:db8::8 req=7 c=abc t=def round=1 model=e/m attempt=1 headers=50ms body=75ms start=100ms first=1100ms elapsed=1100ms tokens=40
 ```
+
+The example shortens the IDs. The core reports phase changes from the same pulse the page
+displays. `at` counts from the start of the reply, excluding time spent answering a question.
+Each attempt measures its own delays from the moment the host takes the request to send it. `headers` marks the status and headers,
+`body` the first nonempty block delivered to the core, even a keepalive, `start` the model's
+explicit start event, `first` the first reasoning, text or tool delta and `elapsed` the end of
+the exchange. `tokens` is the output count the endpoint gave. What it did not tell reads
+`-`, never an estimate. The line that ends a reply gives its whole time as `system`, on the clock
+of `at`.
+
+`set server log-level` changes the detail immediately. Each level includes the preceding ones.
+
+- `error` records what is refused and what fails for good.
+- `info` adds actions, turns, round summaries, retries, tools and configuration changes.
+- `debug` is the default. It adds the access line of each request, phase transitions and storage
+  operations. A stream of text in the same phase adds no line per token. An access line is written
+  before the body: its `headers` is the time until the headers were ready, and a WebSocket has none.
+
+An event is one line, written by the module that knows its cause, at the level of its final
+outcome. A retry that recovers is no error, nor is a tool that ran and answered a failure. An error
+ends on `why=`, in the words of KiSS: the URL and status of an endpoint, never the body it answered,
+which the conversation shows.
+
+`show logging` returns the same lines sent to stderr, retaining whole lines within
+`server log-buffer` bytes (65536 by default). `set server log-buffer 0` clears the buffer
+and stops retention. Stderr continues. The log omits prompts, streamed text, tool arguments,
+raw commands and request query strings. The common formatter masks configured secrets,
+replaces control characters and bounds what follows the time to 1024 bytes. The buffer may contain addresses and conversation identifiers
+and is available to callers allowed to run `show logging`.
+
+By default the source is the socket peer. Only an administrator can set
+`set server log-proxy 127.0.0.1` for a reverse proxy on that address. Enable it only if the
+proxy overwrites `X-Real-IP` on every request and only that proxy can connect from the trusted
+address. One valid IPv4 or IPv6 value becomes the source, with the peer retained as `via`.
+Missing, repeated or invalid values leave the peer alone. The setting affects logging only.
+`no server log-proxy` restores the default.
 
 The console is the interactive mode, as the console port of a Cisco router: the prompt names the
 server, each line runs as a batch of the administrator, and the log passes above the line being
 typed, which it never cuts.
 
 ```
-[Server] KiSS Operating System, server 5633ee7 (2026-10-11) on linux
-[Server] Listening on http://127.0.0.1:8089
+[Server] 2026-12-23T09:00:00.000Z info - KiSS Operating System, server 5633ee7 (2026-10-11) on linux
+[Server] 2026-12-23T09:00:00.001Z info - Listening on http://127.0.0.1:8089
 forge# show version
 ! KiSS Operating System
 ! server forge 5633ee7 (2026-10-11) on linux
 forge# set server listen-port 9000
-[Engine] Configured by the administrator
-- set server listen-port 8089
-+ set server listen-port 9000
+[Engine] 2026-12-23T09:01:00.000Z info console Configured by the administrator
 forge# copy run start
 ! copied running-config to startup-config
 ```
@@ -825,8 +846,8 @@ prefixed name is logged once a turn, and a tool whose prefixed name is taken too
 model API takes, is left out with an error:
 
 ```
-[Agent] MCP server exa serves the 3 tools it listed last: https://mcp.exa.ai/mcp does not answer
-[Agent] MCP server twin: tool config served as twin_config
+[MCP] 2026-12-23T09:02:00.000Z error 192.0.2.1 req=12 c=abc t=def Listing exa failed cached=3 why=https://mcp.exa.ai/mcp does not answer: Connection refused
+[MCP] 2026-12-23T09:02:00.100Z info 192.0.2.1 req=12 c=abc t=def MCP server twin: tool config served as twin_config
 ```
 
 The model reads the system prompt alone.

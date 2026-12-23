@@ -64,7 +64,8 @@ api_error reply_failure(const endpoint &    e,
         message = trim(body);
     }
     const std::string fix = among(KEY_REFUSED, status) ? KEY_FIX : status == HTTP_UNKNOWN ? ENDPOINT_URL_FIX : "";
-    return api_error(e.server.url + " answers " + std::to_string(status) + " " + message, fix);
+    const std::string why = e.server.url + " answers " + std::to_string(status);
+    return api_error(why + " " + message, fix, why);
 }
 
 bool api_events::feed(const char * piece, size_t n, const std::function<bool(const std::string &)> & event) {
@@ -140,10 +141,12 @@ bool reply_piece(reply_asked & a, const char * piece, size_t n, const std::funct
             try {
                 d = a.read(trim(event));
             } catch (const std::exception &) {
-                throw api_error(url + " sent an event that does not read: " + trim(event));
+                const std::string why = url + " sent an event that does not read";
+                throw api_error(why + ": " + trim(event), "", why);
             }
             if (d && d->error) {
-                throw api_error(d->error->empty() ? url + " broke the stream" : *d->error);
+                const std::string why = url + " broke the stream";
+                throw api_error(d->error->empty() ? why : *d->error, "", why);
             }
             if (d) {
                 if (d->stop_kind == API_REFUSAL_PIECE) {

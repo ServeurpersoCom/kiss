@@ -311,7 +311,8 @@ void library_remove(const words_t & ids) {
         ++g_went;
         ++g_version;
         g_changed.notify_all();
-        log_info("Library", "Erased %s", id.c_str());
+        const log_scope scope({ log_current().origin, id });
+        log_info("Library", "Erased");
     }
 }
 
@@ -324,7 +325,8 @@ library_took library_taken(std::vector<conversation>                  found,
         g_held.erase(std::remove_if(g_held.begin(), g_held.end(), [&](const held & h) { return h.c.id == id; }),
                      g_held.end());
         ++g_went;
-        log_info("Library", "Let go of %s, erased elsewhere", id.c_str());
+        const log_scope scope({ log_current().origin, id });
+        log_info("Library", "Erased elsewhere");
     }
     for (conversation & c : found) {
         const auto it = find_held(c.id);
@@ -333,7 +335,8 @@ library_took library_taken(std::vector<conversation>                  found,
         h.structure = g_version + 1;
         h.c         = std::move(c);
         h.known     = entries_of(h.c);
-        log_info("Library", "Took %s, stored elsewhere", h.c.id.c_str());
+        const log_scope scope({ log_current().origin, h.c.id });
+        log_info("Library", "Stored elsewhere");
         if (it == g_held.end()) {
             g_held.push_back(std::move(h));
             continue;

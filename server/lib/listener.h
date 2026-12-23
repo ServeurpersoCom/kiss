@@ -24,3 +24,6 @@ bool listener_run();
 
 // stops the listener, from a signal handler as well
 void listener_stop();
+
+// A single numeric IPv4 or IPv6 address, with no port or list.
+bool listener_ip(const std::string & address);

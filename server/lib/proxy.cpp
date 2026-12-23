@@ -129,7 +129,7 @@ static void refuse(httplib::Response & res,
                    httplib::StatusCode status,
                    const std::string & why) {
     const std::string text = seal_text(why, r.secrets);
-    log_error("Proxy", "Route proxy/%s: %s", route.c_str(), text.c_str());
+    log_error("Proxy", "Route proxy/%s refused status=%d why=%s", route.c_str(), (int) status, text.c_str());
     res.status = status;
     res.set_content(text + "\n", TEXT_TYPE);
 }
@@ -290,8 +290,7 @@ void proxy(const httplib::Request & req, httplib::Response & res, const std::str
             return;
         }
     }
-    log_debug("Proxy", "Route proxy/%s: %s %s %d", route.c_str(), req.method.c_str(),
-              (rest.empty() ? "/" : rest).c_str(), status);
+    log_debug("Proxy", "Route proxy/%s %s status=%d", route.c_str(), req.method.c_str(), status);
     res.status            = status;
     const words_t secrets = r->secrets;
     for (const auto & h : answer.headers) {
