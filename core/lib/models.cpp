@@ -8,8 +8,10 @@
 
 #include <cstring>
 
-// the command that fixes a chat model that names no endpoint
-static const char * const MODEL_FIX = "set chat model <endpoint/model>";
+// the command that fixes a key that names no model
+static std::string model_fix(const char * key) {
+    return std::string("set ") + key + " <endpoint/model>";
+}
 
 std::vector<endpoint> models_endpoints(const engine_reader & config) {
     std::vector<endpoint> out;
@@ -71,13 +73,15 @@ api_named models_end(const models_asked & a, const std::string & unanswered) {
     return out;
 }
 
-std::pair<endpoint, std::string> models_pick(const std::vector<endpoint> & all, const std::string & chosen) {
+std::pair<endpoint, std::string> models_pick(const std::vector<endpoint> & all,
+                                             const std::string &           chosen,
+                                             const char *                  key) {
     if (all.empty()) {
         throw api_error("no endpoint yet", ENDPOINT_URL_FIX);
     }
     if (chosen.empty()) {
         if (all.size() != 1) {
-            throw api_error("chat model is not set", MODEL_FIX);
+            throw api_error(std::string(CHAT_MODEL) + " is not set", model_fix(CHAT_MODEL));
         }
         return { all[0], "" };
     }
@@ -87,7 +91,20 @@ std::pair<endpoint, std::string> models_pick(const std::vector<endpoint> & all, 
             return { e, chosen.substr(cut + std::strlen(MODEL_SEPARATOR)) };
         }
     }
-    throw api_error("chat model " + chosen + " names no endpoint", MODEL_FIX);
+    throw api_error(std::string(key) + " " + chosen + " names no endpoint", model_fix(key));
+}
+
+std::string models_named(const engine_reader & config, const char * key) {
+    const std::string value = config.get(key).value_or("");
+    if (value.empty()) {
+        return "";
+    }
+    for (const std::string & name : config.names("endpoints")) {
+        if (starts_with(value, name + MODEL_SEPARATOR)) {
+            return "";
+        }
+    }
+    return std::string(key) + " " + value + " names no endpoint -> " + model_fix(key);
 }
 
 engine_group models_group(const std::string &              endpoint,
@@ -102,7 +119,7 @@ engine_group models_group(const std::string &              endpoint,
 
 std::string models_only(const api_named & list) {
     if (list.size() != 1) {
-        throw api_error("chat model is not set", MODEL_FIX);
+        throw api_error(std::string(CHAT_MODEL) + " is not set", model_fix(CHAT_MODEL));
     }
     return list[0].first;
 }

@@ -193,6 +193,36 @@ int main() {
     }
 
     {
+        // the model a conversation keeps stands over chat model
+        const auto kept = [&](turn & t, const std::string & model) {
+            turn first;
+            open(first, START);
+            turn_stopped(first, START);
+            library_change(id, [&](conversation & c) {
+                c.model = model;
+                return std::string();
+            });
+            turn_answer(t, id, [](conversation & c) { return c.entries[0].id; }, false, START, SEED + 1);
+            reply = t.entry;
+            if (t.state == TURN_PICKING) {
+                answered(t, START, HTTP_OK, JSON_TYPE, LIST);
+            }
+        };
+        turn own;
+        kept(own, "e/own");
+        law(own.state == TURN_STREAMING && own.reply.sent.body.find("\"model\":\"own\"") != std::string::npos,
+            "a round answers with the model its conversation keeps, whatever chat model names");
+        turn_stopped(own, START);
+        turn lost;
+        kept(lost, "gone/x");
+        law(lost.state == TURN_DONE &&
+                answer().error ==
+                    std::optional<std::string>("Conversation model gone/x names no endpoint -> set conversation model "
+                                               "<endpoint/model>"),
+            "a conversation whose endpoint is gone answers with no other: " + answer().error.value_or(""));
+    }
+
+    {
         const engine_group listed = models_group("e", { "m" }, "");
         law(listed.group == "endpoints e" && listed.names == words_t{ "e/m" } && listed.error.empty(),
             "the source of the models names an endpoint by its group, each model as chat model takes it");

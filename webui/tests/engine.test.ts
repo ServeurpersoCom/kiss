@@ -707,31 +707,50 @@ describe('a title', () => {
 		shelf([talk('c', 'hello', 1)]);
 		const conversation = { id: 'c' };
 		const title = () => local.library.list().find((c) => c.id === 'c')?.title;
-		expect((await k.run('title "Bonjour le monde"', 'llm', { conversation })).text).toBe(
-			'- title hello\n+ title "Bonjour le monde"'
-		);
+		expect(
+			(await k.run('set conversation title "Bonjour le monde"', 'llm', { conversation })).text
+		).toBe('- set conversation title hello\n+ set conversation title "Bonjour le monde"');
 		expect(title()).toBe('Bonjour le monde');
-		expect((await k.run('title new one\nshow title', 'user', { conversation })).text).toBe(
-			'title "new one"\n- title "Bonjour le monde"\n+ title "new one"'
+		expect(
+			(
+				await k.run('set conversation title new one\nshow conversation title', 'user', {
+					conversation
+				})
+			).text
+		).toBe(
+			'set conversation title "new one"\n- set conversation title "Bonjour le monde"\n+ set conversation title "new one"'
 		);
-		const failed = await k.run('title other\nset display tool-calls wide', 'llm', { conversation });
+		const failed = await k.run('set conversation title other\nset display tool-calls wide', 'llm', {
+			conversation
+		});
 		expect(failed.ok).toBe(false);
 		expect(title()).toBe('new one');
-		const long = await k.run(`title ${'a'.repeat(TITLE_LENGTH + 1)}`, 'llm', { conversation });
+		const long = await k.run(`set conversation title ${'a'.repeat(TITLE_LENGTH + 1)}`, 'llm', {
+			conversation
+		});
 		expect(long.text).toContain(`${TITLE_LENGTH} characters at most`);
 		const wide = '🙂'.repeat(TITLE_LENGTH);
-		await k.run(`title ${wide}`, 'llm', { conversation });
+		await k.run(`set conversation title ${wide}`, 'llm', { conversation });
 		expect(title()).toBe(wide);
-		expect((await k.run('title "a\\nb"', 'llm', { conversation })).text).toContain('one line');
-		expect((await k.run('title ""', 'llm', { conversation })).text).toContain('a word at least');
-		expect((await k.run('title x', 'llm')).text).toContain('no conversation here');
-		expect((await k.run('title', 'user', { conversation })).text).toBe('! <title>');
-		expect(k.suggest('title ', 'user', {}, { conversation })).toEqual([wide, '<title>']);
-		expect(k.suggest('title ', 'user')).toEqual(['<title>']);
-		expect((await k.run('show title extra', 'user', { conversation })).text).toBe(
-			'% nothing goes after show title: extra'
+		expect((await k.run('set conversation title "a\\nb"', 'llm', { conversation })).text).toContain(
+			'one line'
 		);
-		await k.run('title "Bonjour le monde"', 'llm', { conversation });
+		expect((await k.run('set conversation title ""', 'llm', { conversation })).text).toContain(
+			'a word at least'
+		);
+		expect((await k.run('set conversation title x', 'llm')).text).toContain('no conversation here');
+		expect((await k.run('set conversation title', 'user', { conversation })).text).toBe(
+			'! <string>'
+		);
+		expect(k.suggest('set conversation title ', 'user', {}, { conversation })).toEqual([
+			wide,
+			'<string>'
+		]);
+		expect(k.suggest('set conversation title ', 'user')).toEqual(['<string>']);
+		expect((await k.run('show conversation title extra', 'user', { conversation })).text).toBe(
+			'% nothing goes after show conversation title: extra'
+		);
+		await k.run('set conversation title "Bonjour le monde"', 'llm', { conversation });
 		await k.run('copy running-config a', 'user');
 		expect(localStorage.getItem(storeName('configs'))).not.toContain('Bonjour');
 	});
@@ -741,10 +760,12 @@ describe('a word after set, no or show', () => {
 	it('competes with the modules, a prefix of both being ambiguous', async () => {
 		const k = await page();
 		expect((await k.run('show d', 'user')).text).toBe('% ambiguous word "d": diff display');
-		expect((await k.run('show t', 'user')).text).toBe('% ambiguous word "t": title tools');
+		expect((await k.run('show conv', 'user')).text).toBe(
+			'% ambiguous word "conv": conversation conversations'
+		);
 		expect((await k.run('show dis', 'user')).text).toContain('set display thinking inference');
 		expect((await k.run('show tool', 'user')).ok).toBe(true);
-		expect((await k.run('show ti', 'user')).text).toContain('no conversation here');
+		expect((await k.run('show conversation', 'user')).text).toContain('no conversation here');
 	});
 });
 
@@ -1058,7 +1079,7 @@ describe('the conversations', () => {
 			'% unknown configuration or conversation "zz"'
 		);
 		expect((await k.run('export', 'llm', s)).text).toBe('% no conversation here');
-		expect((await k.run('export conversations\nshow title', 'llm', s)).text).toContain(
+		expect((await k.run('export conversations\nshow conversation', 'llm', s)).text).toContain(
 			'runs alone'
 		);
 		const refused = { ...s, offer: async () => false };
@@ -1682,7 +1703,8 @@ describe('every key', () => {
 		const { engine } = await import('../src/lib/shared.js');
 		const untaken: string[] = [];
 		for (const def of engine.keys()) {
-			if (def.kind === 'secret') continue;
+			// a secret is asked, and a conversation holds its own, no configuration
+			if (def.kind === 'secret' || def.module === 'conversation') continue;
 			const key = `${def.module} ${def.name}`;
 			const item = def.named ? ` ${ITEMS[key] ?? ITEMS[def.module] ?? 'm'}` : '';
 			const bounds = [def.min, def.max, 1, 2].filter((n) => n !== undefined).map(String);

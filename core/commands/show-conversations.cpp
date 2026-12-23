@@ -1,5 +1,6 @@
 // show-conversations.cpp: show conversations, newest first, each by its id,
-// its date and its title when it has one, the one the batch was sent in marked
+// its date, its title and its own model when it has them, the one the batch
+// was sent in marked
 
 #include "engine/registry.h"
 #include "engine/run.h"
@@ -14,11 +15,15 @@ static step_t compile_show_conversations(const words_t & args) {
     return [](context & ctx) {
         words_t out;
         library_each([&](const conversation & c) {
-            // the conversation of the batch under the title the batch gives it
-            const bool        here  = c.id == ctx.conversation;
-            const std::string title = here && ctx.title ? *ctx.title : c.title;
+            // the conversation of the batch as the batch leaves it
+            const bool   here = c.id == ctx.conversation;
+            conversation shown;
+            if (here) {
+                library_keeps(shown, ctx.here);
+            }
+            const conversation & as = here ? shown : c;
             out.push_back(comment((here ? MARK : "") + conversation_shown(c.id) + " " + local_time(c.updated) +
-                                  conversation_titled(title)));
+                                  conversation_titled(as.title) + (as.model.empty() ? "" : " on " + as.model)));
         });
         return out.empty() ? comment("no conversation yet") : join(out, "\n");
     };

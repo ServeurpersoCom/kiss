@@ -3,6 +3,7 @@
 #include "commands/show.h"
 
 #include "engine/near.h"
+#include "engine/parse.h"
 #include "engine/registry.h"
 #include "engine/run.h"
 #include "engine/schema.h"
@@ -25,8 +26,11 @@ static words_t effective_lines(const engine_module & m,
             continue;
         }
         const auto value = config.get(key, only_item);
+        const auto under = k.over.empty() ? std::nullopt : config.get(k.over, "");
         if (value) {
             out.push_back(show_line(stored(key, only_item), *value));
+        } else if (under && !under->empty()) {
+            out.push_back(comment(key + " is not set, " + k.over + " gives " + quote(*under)));
         } else if (!only_key.empty() && (!only_item.empty() || !k.named)) {
             out.push_back(comment(stored(key, only_item) + " is not set"));
         }
@@ -145,7 +149,13 @@ static step_t compile_show(const words_t & args) {
     // a module with sources lists their items, and an item names one set or
     // one they serve
     return [module, key, item](context & ctx) {
-        const reader config(ctx.draft);
+        // what the conversation keeps reads over the draft
+        layer seen = ctx.draft;
+        if (find_module(module)->here) {
+            const layer & here = engine_layer(ctx, module);
+            seen.insert(here.begin(), here.end());
+        }
+        const reader config(seen);
         const auto * sources = engine_sourced(ctx, module);
         words_t      known   = config.names(module);
         if (sources) {

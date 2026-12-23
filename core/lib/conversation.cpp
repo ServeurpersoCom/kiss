@@ -213,7 +213,7 @@ static const check_t & file() {
                 { "leaf",    parent       },
                 { "entries", array(entry) }
         },
-            { { "pinned", yes } });
+            { { "pinned", yes }, { "model", string } });
         return object({
             { MARK,            constant(CONVERSATIONS) },
             { "conversations", array(conversation)     }
@@ -396,6 +396,7 @@ std::vector<conversation> conversation_parse(const std::string & text) {
         got.updated = yyjson_get_num(yyjson_obj_get(c, "updated"));
         got.pinned  = yyjson_obj_get(c, "pinned") != nullptr;
         got.leaf    = link_of(yyjson_obj_get(c, "leaf"));
+        got.model   = field_text(c, "model");
         size_t       j, m;
         yyjson_val * e;
         yyjson_arr_foreach(yyjson_obj_get(c, "entries"), j, m, e) {
@@ -554,6 +555,9 @@ static yyjson_mut_val * conversation_val(yyjson_mut_doc * d, const conversation 
     yyjson_mut_obj_add_val(d, o, "updated", number_val(d, c.updated));
     if (c.pinned) {
         yyjson_mut_obj_add_true(d, o, "pinned");
+    }
+    if (!c.model.empty()) {
+        json_ref(d, o, "model", c.model);
     }
     add_link(d, o, "leaf", c.leaf);
     yyjson_mut_val * entries = yyjson_mut_obj_add_arr(d, o, "entries");

@@ -72,7 +72,7 @@ static step_t compile_set(const words_t & args) {
         if (kind == ENGINE_SECRET && ctx.role == ENGINE_MCP) {
             fail(s + " is a secret, a typed value would reach the model -> set " + s + " alone asks the user");
         }
-        ctx.draft[s] = value;
+        engine_layer(ctx, module)[s] = value;
         return std::string();
     };
 }

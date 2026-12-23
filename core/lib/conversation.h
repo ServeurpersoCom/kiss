@@ -103,7 +103,14 @@ struct conversation {
     std::vector<conversation_entry> entries;
     // the entry the thread ends on, none while the conversation is empty
     std::optional<std::string>      leaf;
+    // the model it answers with, endpoint/model, empty for the one chat model
+    // names
+    std::string                     model = {};
 };
+
+// the keys that set what a conversation keeps of its own
+constexpr const char * CONVERSATION_MODEL = "conversation model";
+constexpr const char * CONVERSATION_TITLE = "conversation title";
 
 // a file of conversations read whole, or refused with where it goes wrong:
 // every conversation once, each a tree, then the lines it gained since, one a

@@ -39,6 +39,9 @@ static void keep(context & ctx, const std::string & what, const layer & kept) {
 // every key of it in one write, a server with the key it just took
 static step_t compile_key(const words_t & args) {
     const std::string module = schema_module(args[0]);
+    if (find_module(module)->here) {
+        fail("no configuration holds the keys of " + module);
+    }
     if (args.size() == 2 && collection(module)) {
         // the word names an item, though it reads as a key of the module
         // too: a server may be named key; such a key alone, which misses its
@@ -107,10 +110,12 @@ static step_t compile_write(const words_t & args) {
     };
 }
 
-// memory or erase, or the words of a key
+// memory or erase, or the words of a key a configuration holds
 static words_t next_write(const completing & c) {
     words_t out = schema_next(c.config, c.args, false, true, {});
     if (c.args.empty()) {
+        out.erase(std::remove_if(out.begin(), out.end(), [](const std::string & m) { return find_module(m)->here; }),
+                  out.end());
         out.insert(out.begin(), { MEMORY, ERASE });
     }
     return out;

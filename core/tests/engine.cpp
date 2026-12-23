@@ -348,9 +348,9 @@ int main() {
         "a set near an item served names it");
     law(extend_line("show ru", { "running-config" }) == "show running-config " &&
             extend_line("copy st", { "startup-config", "start-b" }) == "copy start" &&
-            extend_line("title ", { "<title>" }) == "title ",
+            extend_line("set conversation title ", { "<string>" }) == "set conversation title ",
         "a line completes as far as the words that follow agree, a word in <> never typed");
-    law(extend_line("title ", { "\xC3\x89tude", "\xC3\x88tre" }) == "title ",
+    law(extend_line("set conversation title ", { "\xC3\x89tude", "\xC3\x8Atre" }) == "set conversation title ",
         "the start two words share ends on a whole character");
     const auto offers = [](const std::string & line, const std::string & word) {
         const words_t all = engine_suggest(line);

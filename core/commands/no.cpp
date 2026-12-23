@@ -58,7 +58,7 @@ static step_t compile_no(const words_t & args) {
     const key_words kw = schema_read(args);
     return [kw](context & ctx) {
         const std::string item = kw.item.empty() ? "" : choose(kw.item, reader(ctx.draft).names(kw.module), kw.module);
-        take_back(ctx.draft, stored(kw.key, item));
+        take_back(engine_layer(ctx, kw.module), stored(kw.key, item));
         return std::string();
     };
 }

@@ -17,7 +17,6 @@ commands
   show saves [name]
   show diff <config> <config>
   show css
-  show title
   show conversations
   show version
   copy <config> <config>
@@ -28,7 +27,6 @@ commands
   erase <id>|conversations|<config>
   export [<id>|conversations|<config>]
   import
-  title <title>
   compact                           the history folds into a summary now
   attach
   detach
@@ -41,6 +39,9 @@ modules
   chat
     model <model>                   the one model of the one endpoint
     system-prompt <text>            none
+  conversation                      kept by the conversation a line runs in, by no configuration
+    model <model>                   none, chat model
+    title <title>                   its first message, 60 characters at most
   display
     thinking closed|open|inference  inference
     tool-calls closed|open|inference
@@ -181,7 +182,7 @@ of the CSS property it names, which the engine asks the browser to check as the 
 1. Every line compiles before the first one runs: the command resolves, whether it runs alone is
    checked, its arguments parse, its filter compiles.
 2. The lines run in order on a draft, a copy of the running configuration; a command of the page
-   runs there too, and a title waits for the batch to hold.
+   runs there too, and what a line gives the conversation waits for the batch to hold.
 3. What the user is to answer stops the batch once every line ran, before the rules.
 4. The rules of every module hold on the draft, then the page verifies the modules it verifies.
 5. The draft replaces the running configuration, the modules whose keys changed apply to the page,
@@ -209,8 +210,8 @@ Every word completes, on Tab or by a click on the words under the composer: the 
 items set and those the modules know (the models of every endpoint, the tools of every server),
 listed again each time a line opens on the CLI, the filters after a pipe, and for a value its
 current one, a secret aside, and the items of the module it
-names: `set chat model hf/` offers every model of `hf`. `title` offers the title the conversation
-holds, to change it from there.
+names: `set chat model hf/` offers every model of `hf`, and `set conversation title` the title the
+conversation holds, to change it from there.
 
 ### The firewall
 
@@ -268,7 +269,7 @@ command = "set" key [ value ]                a secret left out is asked
         | "no" key [ value ] | "no" module item  a value is left as IOS does
         | "show" module [ word [ item ] ] | "show" module item
         | "show running-config" [ "all" ]    the overlays, or the state of every key
-        | "show" ( "startup-config" | "css" | "version" | "title" )
+        | "show" ( "startup-config" | "css" | "version" )
         | "show saves" [ save ]              every save, or one as the lines that set it
         | "show conversations"
         | "show diff" config config
@@ -277,7 +278,6 @@ command = "set" key [ value ]                a secret left out is asked
         | "write" key                        alone, that key kept, the startup-config else as it was
         | "write" module name                alone, that item kept whole, in one write
         | "write erase"                      alone, IOS's erase startup-config
-        | "title" value                      the title of this conversation
         | "compact"                          the history of this conversation folds now
         | "attach" | "detach"                the page follows its KiSS server, or leaves it
         | "export" [ "conversations" | config | id ] alone, the only line sent
@@ -293,8 +293,8 @@ pattern = the rest of the line as written    a regular expression minding case, 
 
 One verb per gesture: `set` and `no` write a line of the configuration, `copy` a configuration
 whole, `write memory` the running-config to the startup-config as IOS saves, `erase` removes a
-configuration or conversations whole, `title` writes the conversation, `import` adds
-conversations, and `show` reads every one of them.
+configuration or conversations whole, `import` adds conversations, and `show` reads every one of
+them.
 
 Every line stands alone, a key named whole, so the CLI has no mode to enter or leave and no line
 depends on another. An output by group writes each header as a note before its lines, so a whole
@@ -312,15 +312,16 @@ lower case, keys and values verbatim. Everything else the page tells the user or
 with a capital, the result of a call KiSS writes, the error of a turn, the status line, unless it
 opens on a URL, written as it is; what a server answers goes as it came.
 
-| Module      | Keys                                                                                                                                                                                       |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `chat`      | `model`, `system-prompt`                                                                                                                                                                   |
-| `display`   | `thinking`, `tool-calls`, `rendering <thinking or reply>`, `preview-argument`                                                                                                              |
-| `endpoints` | `url <name>` guarded, `protocol <name>`, `key <name>` secret, `auth-header <name>`, `headers <name>`, `timeout <name>`, `max-retries <name>`, `retry-pause <name>`, `proxy <name>` guarded |
-| `mcp`       | `url <name>` guarded, `key <name>` secret, `auth-header <name>`, `headers <name>`, `timeout <name>`, `proxy <name>` guarded                                                                |
-| `models`    | `temperature` to `reasoning_effort <endpoint/model>`, `compaction-trigger-tokens <endpoint/model>`, `compaction-preserve-steps <endpoint/model>`                                           |
-| `style`     | `bg` to `sidebar-max`, the variables of the page, `sheet <name>`                                                                                                                           |
-| `tools`     | `max-rounds`, `max-output`, `max-shown`, `use <tool>` guarded when opening, `preview-argument <tool>`                                                                                      |
+| Module         | Keys                                                                                                                                                                                       |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `chat`         | `model`, `system-prompt`                                                                                                                                                                   |
+| `conversation` | `model`, `title`, of the conversation a line runs in, in no configuration                                                                                                                  |
+| `display`      | `thinking`, `tool-calls`, `rendering <thinking or reply>`, `preview-argument`                                                                                                              |
+| `endpoints`    | `url <name>` guarded, `protocol <name>`, `key <name>` secret, `auth-header <name>`, `headers <name>`, `timeout <name>`, `max-retries <name>`, `retry-pause <name>`, `proxy <name>` guarded |
+| `mcp`          | `url <name>` guarded, `key <name>` secret, `auth-header <name>`, `headers <name>`, `timeout <name>`, `proxy <name>` guarded                                                                |
+| `models`       | `temperature` to `reasoning_effort <endpoint/model>`, `compaction-trigger-tokens <endpoint/model>`, `compaction-preserve-steps <endpoint/model>`                                           |
+| `style`        | `bg` to `sidebar-max`, the variables of the page, `sheet <name>`                                                                                                                           |
+| `tools`        | `max-rounds`, `max-output`, `max-shown`, `use <tool>` guarded when opening, `preview-argument <tool>`                                                                                      |
 
 ### Laws
 
@@ -413,11 +414,16 @@ Each one is held by a test in `tests/`, and each guarantee checked by mutation.
 - No style sheet applies while a question stands, whatever it sets meanwhile: no sheet rewrites
   the card the user answers. The variables of the page stay, the page and the card keeping their
   look. The lines a server takes back from an attached page answer no to what they asked it.
-- `title` renames the conversation the batch was sent in, with the batch, as it does on a server: a
-  line of the engine, told as a key that changes is, `- title old` then `+ title new`, and read by
-  `show title` and `show conversations` of the same batch; a title is no configuration: no save
-  keeps it, no `copy` moves it. The lines a server has an attached page run reach no conversation,
-  which the server holds: its own `config` tool takes the title.
+- `conversation` holds what the conversation the batch was sent in keeps of its own, its model and its
+  title, written, taken back, shown and told as the keys of any module, with the batch, as on a
+  server; it is no configuration: no save keeps it, no `copy` moves it, `show running-config` leaves
+  it out. The lines a server has an attached page run reach no conversation, which the server holds:
+  its own `config` tool takes them.
+- `chat model` is the default, `conversation model` stands over it in one conversation until `no
+  conversation model`. A conversation that opens starts on the model of the one the user last wrote
+  in, a message or a line, on the default when that one keeps none. A default that moves under a
+  model the conversation keeps says so. An endpoint gone leaves the conversation on an error that
+  names it, never on another model.
 - A conversation takes its title from its first message; one the CLI opened has none until then, and
   reads `CLI` where a title would: its title is a name, never a line typed.
 - `erase` removes nothing before the user confirms it, whoever asks; a word naming a configuration
@@ -547,9 +553,9 @@ pause; it stores the conversations in the browser; it runs the lines of `config`
 the page. The core reaches no network, clock or store itself: the page gives it the moment and the
 chance with each call.
 
-A turn picks the endpoint and the model `chat model` names, `endpoint/model`; left empty, it takes
-the one model of the one endpoint, any other choice being the user's, since a router loads whatever
-model it is asked for. The tools the model sees are those of KiSS, then those of every MCP server,
+A turn picks the endpoint and the model its conversation keeps, else those `chat model` names,
+`endpoint/model`; left empty, it takes the one model of the one endpoint, any other choice being the
+user's, since a router loads whatever model it is asked for. The tools the model sees are those of KiSS, then those of every MCP server,
 those set to `never` left out; a server that fails serves the tools it listed last, and a name served
 twice stays with the first, both told to the user on save and in `show tools`, never to the model,
 so the tools and the system prompt stay the same from round to round. Each round streams its

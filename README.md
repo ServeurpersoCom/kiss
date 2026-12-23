@@ -108,6 +108,9 @@ set endpoints key gpt
 
 Then `show models`, `set chat model claude/<model>`, and `copy run start` to keep it.
 
+That is the default. `set conversation model gpt/<model>` answers with another one in this conversation
+alone, and `no conversation model` goes back.
+
 ## A real CLI, the Cisco IOS way
 
 ```

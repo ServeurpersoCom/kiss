@@ -43,10 +43,20 @@ void models_piece(models_asked & a, const char * piece, size_t n);
 // lists none, a list cut short or that does not read among them
 api_named models_end(const models_asked & a, const std::string & unanswered);
 
-// the endpoint and the model chat model names, endpoint/model; empty, the one
+// the key that names the model of every conversation without one of its own
+constexpr const char * CHAT_MODEL = "chat model";
+
+// why the value of a key that names a model, endpoint/model, names no endpoint
+// of the configuration, empty when it does or names nothing; the model itself
+// is left to the endpoint
+std::string models_named(const engine_reader & config, const char * key);
+
+// the endpoint and the model a key names, endpoint/model; empty, the one
 // endpoint, its model left empty for its list to tell; throws why it names
 // none
-std::pair<endpoint, std::string> models_pick(const std::vector<endpoint> & all, const std::string & chosen);
+std::pair<endpoint, std::string> models_pick(const std::vector<endpoint> & all,
+                                             const std::string &           chosen,
+                                             const char *                  key = CHAT_MODEL);
 
 // the one model a list holds, the model of an endpoint chat model does not
 // name; throws when the list holds none, or several

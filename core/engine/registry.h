@@ -81,9 +81,14 @@ struct context {
     // marks it
     std::string                conversation = {};
     bool                       compact      = false;
-    // the title that conversation takes once the batch holds
-    std::optional<std::string> title        = {};
+    // what that conversation keeps of its own, its model and its title, as it
+    // takes them once the batch holds
+    layer                      here         = {};
 };
+
+// the layer a line moves the keys of a module in: the draft, or what the
+// conversation keeps, failing outside one
+layer & engine_layer(context & ctx, const std::string & module);
 
 // whether the user lets a step do what question says, answered yes under
 // key, the question asked as the batch ends until then: an MCP client always

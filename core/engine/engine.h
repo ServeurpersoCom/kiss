@@ -64,6 +64,9 @@ struct engine_key {
     bool                                            admin = false;
     // the module whose items its value names, chat model one of models
     std::string                                     of;
+    // the key of the configuration its value stands over, conversation model
+    // over chat model
+    std::string                                     over;
     // what its value holds beyond its kind, as whoever declares the key
     // checks it: why it refuses one, empty when it takes it
     std::function<std::string(const std::string &)> check;
@@ -115,6 +118,10 @@ struct engine_module {
     // batch that changes its keys applies, a page the routes of a proxy: the
     // batch waits for what the host found of the configuration it writes
     bool                                                                                verified = false;
+    // its values stand in the conversation a batch runs in, not in the
+    // configuration: no save keeps them, and its rule reads those a batch
+    // changes over the configuration
+    bool                                                                                here     = false;
 };
 
 // a file in modules/ registers its module by existing

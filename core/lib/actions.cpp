@@ -122,6 +122,22 @@ static bool a_response(yyjson_val * response) {
     return (a == MCP_ACCEPT && yyjson_is_obj(yyjson_obj_get(response, "content"))) || a == MCP_CANCEL;
 }
 
+// the model of the conversation the user last wrote in, a message or a line,
+// empty when it has none of its own
+static std::string last_model() {
+    std::string model;
+    double      last = -1;
+    library_each([&](const conversation & c) {
+        const auto wrote = std::find_if(c.entries.rbegin(), c.entries.rend(),
+                                        [](const conversation_entry & e) { return e.role != ROLE_ASSISTANT; });
+        if (wrote != c.entries.rend() && wrote->time > last) {
+            last  = wrote->time;
+            model = c.model;
+        }
+    });
+    return model;
+}
+
 // a line entering a conversation, opened by it when the page named none: a
 // message of the user, which waits for the turn of its conversation while
 // one goes, or a line the host runs as its config tool does
@@ -134,11 +150,12 @@ static refusal enter(acting & a, const char * field, const char * missing, bool 
         return message ? taken(turns_wait(a.id, conversation_next(a.seed), line)) : refusal{ CONFLICT, AGENT_BUSY };
     }
     if (!a.named) {
-        // a conversation the line opens, without a title until a message names
-        // it
+        // a conversation the line opens, on the model of the one the user last
+        // wrote in, without a title until a message names it
         conversation c;
         c.id      = conversation_next(a.seed);
         c.updated = std::floor(a.now);
+        c.model   = last_model();
         library_create(c);
         a.id = c.id;
         const log_scope scope({ log_current().origin, a.id });

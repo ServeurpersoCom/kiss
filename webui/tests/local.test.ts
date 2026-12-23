@@ -206,7 +206,10 @@ describe('a detached page', () => {
 
 	it('runs the lines its model calls its config tool with, with the rights of a model, once the user lets the call, each time', async () => {
 		const k = await page();
-		const lines = { description: 'blue', lines: 'set chat system-prompt blue\ntitle Blue' };
+		const lines = {
+			description: 'blue',
+			lines: 'set chat system-prompt blue\nset conversation title Blue'
+		};
 		const sent = network(
 			endpoint([calling('config', lines)], [{ content: 'done' }], [calling('config', lines)])
 		);
@@ -968,7 +971,7 @@ describe('a detached page', () => {
 		await k.pin(id);
 		await vi.waitFor(() => expect(k.app.conversations[0].unwritten).toBe('the quota is spent'));
 		browser.full = null;
-		await k.send('/show title');
+		await k.send('/show conversation');
 		await vi.waitFor(() => expect(k.app.conversations[0].unwritten).toBeUndefined());
 		expect((browser.kept.get(id) as Conversation).pinned).toBe(true);
 	});

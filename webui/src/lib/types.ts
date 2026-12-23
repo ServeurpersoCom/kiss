@@ -121,6 +121,8 @@ export interface Conversation {
 	updated: number;
 	// kept atop the sidebar, set only when pinned
 	pinned?: true;
+	// the model it answers with, endpoint/model, none for the one of chat model
+	model?: string;
 	entries: Entry[];
 	// the entry the thread ends on, none while the conversation is empty
 	leaf: string | null;

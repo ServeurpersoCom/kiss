@@ -289,6 +289,16 @@ static engine_result failed(std::optional<size_t> line, bool alone, const std::s
     return r;
 }
 
+layer & engine_layer(context & ctx, const std::string & module) {
+    if (!find_module(module)->here) {
+        return ctx.draft;
+    }
+    if (ctx.conversation.empty()) {
+        fail("no conversation here");
+    }
+    return ctx.here;
+}
+
 // every line compiles before the first one runs, then runs on a copy of the
 // target, which it replaces only when all of them succeed and the rules of
 // every module hold; the batch answers with what it changed, and on the
@@ -300,7 +310,7 @@ static engine_result failed(std::optional<size_t> line, bool alone, const std::s
 // the configuration that runs nor in the one the next start runs. A copy
 // writes its configuration, the startup-config or a save, an erase removes
 // one, and the conversations erased go, once the rules hold and before it
-// replaces the target
+// replaces the target; so does what the conversation it runs in keeps change
 static engine_result batch(layer &                target,
                            const std::string &    text,
                            engine_role            role,
@@ -325,14 +335,16 @@ static engine_result batch(layer &                target,
     layer   draft = target;
     words_t asks;
     context ctx{ draft, role, typed, asks };
-    ctx.answers      = answers;
-    ctx.before       = &target;
-    ctx.wants        = wants;
-    ctx.conversation = conversation;
-    words_t    out;
+    ctx.answers       = answers;
+    ctx.before        = &target;
+    ctx.wants         = wants;
+    ctx.conversation  = conversation;
+    ctx.here          = library_kept(conversation);
+    const layer stood = ctx.here;
+    words_t     out;
     // a step that read what the host has not answered yet says nothing that
     // holds: the batch stops there, whatever it printed or refused
-    const auto waits = [&] {
+    const auto  waits = [&] {
         return wants && !wants->empty();
     };
     for (size_t i = 0; i < steps.size(); i++) {
@@ -395,9 +407,17 @@ static engine_result batch(layer &                target,
     if (!wanted.empty()) {
         return { true, "", wanted };
     }
+    // what the batch gives the conversation, read over the draft by the rules
+    layer given = draft;
+    for (const std::string & s : changed(stood, ctx.here)) {
+        const auto it = ctx.here.find(s);
+        if (it != ctx.here.end()) {
+            given[s] = it->second;
+        }
+    }
     words_t broken;
     for (const engine_module & m : schema_modules()) {
-        const std::string reason = m.validate ? m.validate(reader(draft)) : "";
+        const std::string reason = m.validate ? m.validate(reader(given)) : "";
         if (!reason.empty()) {
             broken.push_back(m.name + ": " + reason);
         }
@@ -435,26 +455,19 @@ static engine_result batch(layer &                target,
             archive_erase(name);
             out.push_back(comment("erased " + name));
         }
-        if (ctx.title) {
-            // told as a key that changes is: the title it had, the one it takes
-            std::string       before;
+        if (ctx.here != stood) {
             const std::string why = library_change(
                 ctx.conversation,
                 [&](::conversation & c) {
-                    before  = c.title;
-                    c.title = *ctx.title;
+                    library_keeps(c, ctx.here);
                     return std::string();
                 },
                 LIBRARY_UPDATE);
             if (!why.empty()) {
                 return failed(std::nullopt, alone, why);
             }
-            if (before != *ctx.title) {
-                if (!before.empty()) {
-                    out.push_back(std::string(GONE_PREFIX) + "title " + quote(before));
-                }
-                out.push_back(std::string(COME_PREFIX) + "title " + quote(*ctx.title));
-            }
+            const words_t taken = diff(stood, ctx.here);
+            out.insert(out.end(), taken.begin(), taken.end());
         }
     } catch (const std::runtime_error & e) {
         return failed(std::nullopt, alone, e.what());
@@ -489,6 +502,13 @@ static engine_result batch(layer &                target,
         log_info("Engine", "Configured by %s", role == ENGINE_ADMIN ? "the administrator" : "an MCP client");
     }
     out.insert(out.end(), change.begin(), change.end());
+    // a key that moves under one the conversation keeps changes nothing here
+    for (const auto & kv : ctx.here) {
+        if (kv.second && moved.count(find_key(kv.first)->over)) {
+            out.push_back(
+                comment("this conversation keeps " + kv.first + " " + quote(*kv.second) + " -> " + no_line(kv.first)));
+        }
+    }
     engine_result r{ true, join(out, "\n"), {}, ctx.compact, saved, ctx.forget };
     r.unchanged = out.empty() && !ctx.compact;
     if (r.unchanged) {
@@ -783,7 +803,10 @@ std::vector<std::string> engine_complete(const std::string &  text,
             }
             return names;
         }
-        return complete(tokenize(line), partial, reader(g_running), known, hosted, conversation);
+        layer       seen = g_running;
+        const layer here = library_kept(conversation);
+        seen.insert(here.begin(), here.end());
+        return complete(tokenize(line), partial, reader(seen), known, hosted, conversation);
     } catch (...) {
         // a line still being typed may not read yet: nothing follows it
         return {};

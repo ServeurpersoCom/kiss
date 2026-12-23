@@ -45,11 +45,11 @@ static std::optional<conversation> held(const std::string & id) {
 
 // what a host does for the turn of a conversation: the line that runs alone
 // runs as the config tool runs it, and the turn, done, is let go
-static void settled(const std::string & id) {
+static void settled(const std::string & id, double now = NOW) {
     for (const std::shared_ptr<turn> & t : turns_all()) {
         if (t->id == id && t->state == TURN_RUNNING) {
             const json_doc doc = json_read(t->tool.args);
-            turn_ran(*t, t->awaited, NOW, tools_config(yyjson_doc_get_root(doc.get()), {}, id, [] { return true; }));
+            turn_ran(*t, t->awaited, now, tools_config(yyjson_doc_get_root(doc.get()), {}, id, [] { return true; }));
         }
     }
     turns_leave(id);
@@ -143,7 +143,7 @@ int main() {
         "an answer to a question that does not stand is a conflict, one that is no answer does not hold");
 
     events();
-    const action_done title = run("command", "{\"id\":" + quoted(id) + ",\"input\":\"title Demo\"}");
+    const action_done title = run("command", "{\"id\":" + quoted(id) + ",\"input\":\"set conversation title Demo\"}");
     settled(id);
     const std::string written = events();
     law(title.status == 0 && written.find("{\"add\":[" + quoted(id) + ",\"entries\"],") != std::string::npos &&
@@ -310,6 +310,77 @@ int main() {
         turns_leave(id);
         actions_taken({}, { lined }, NOW);
         law(!held(lined), "a conversation erased elsewhere goes");
+    }
+
+    // the model of a conversation: chat model until one of its own stands over
+    // it, and a new conversation starts as the one the user last wrote in
+    {
+        engine_run("set endpoints url f http://f/v1", ENGINE_ADMIN);
+        double     at  = NOW;
+        const auto say = [&](const std::string & in) {
+            const std::string body = "{\"text\":\"hello\"" + (in.empty() ? "" : ",\"id\":" + quoted(in)) + "}";
+            const std::string to   = actions_run("send", body, ++at, seed++).created;
+            turns_stop(to, at);
+            turns_leave(to);
+            return to;
+        };
+        const auto line = [&](const std::string & in, const std::string & input) {
+            actions_run("command", "{\"id\":" + quoted(in) + ",\"input\":\"" + input + "\"}", ++at, seed++);
+            settled(in, at);
+            return held(in)->entries.back().output;
+        };
+        const std::string a = say("");
+        const std::string b = say("");
+        events();
+        const std::string took  = line(b, "set conversation model f/big");
+        const std::string moved = events();
+        const std::string c     = say("");
+        const bool        alone = held(a)->model.empty() && held(b)->model == "f/big" && held(c)->model == "f/big";
+        events();
+        const std::string gave = line(c, "no conversation model");
+        const std::string back = events();
+        const std::string d    = say("");
+        say(b);
+        const std::string e = say("");
+        law(took == "+ set conversation model f/big" && gave == "- set conversation model f/big" && alone &&
+                held(c)->model.empty() && held(d)->model.empty() && held(b)->model == "f/big" &&
+                held(e)->model == "f/big",
+            "a conversation keeps its model, a new one starting as the one the user last wrote in: " + took);
+        law(moved.find("{\"set\":[" + quoted(b) + ",\"model\"],\"value\":\"f/big\"}\n") != std::string::npos &&
+                back.find("{\"set\":[" + quoted(c) + ",\"model\"],\"value\":null}\n") != std::string::npos,
+            "a page following is told the model alone, then that none stands");
+        const conversation kept = *held(b);
+        law(conversation_parse(conversation_file({ &kept }, {}))[0].model == "f/big",
+            "a file holds the model of its conversation");
+        law(line(b, "show conversation") == "set conversation model f/big\nset conversation title hello" &&
+                line(c, "show conversation") ==
+                    "! conversation model is not set, chat model gives e/m\nset conversation title hello",
+            "show conversation writes what it keeps, or the default its model falls to: " +
+                held(c)->entries.back().output);
+        law(line(a, "set conversation model nowhere/x") ==
+                    "% conversation: conversation model nowhere/x names no endpoint -> set conversation model "
+                    "<endpoint/model>" &&
+                held(a)->model.empty(),
+            "a conversation takes no model that names no endpoint");
+        law(line(a, "set conversation model \\\"\\\"") ==
+                "% conversation model: an empty model names nothing -> no conversation model",
+            "an empty model is no way to keep none: " + held(a)->entries.back().output);
+        law(engine_run("set conversation model f/big", ENGINE_ADMIN).text == "% no conversation here" &&
+                engine_run("write conversation model", ENGINE_ADMIN).ok == false &&
+                line(b, "show running-config all").find("conversation") == std::string::npos,
+            "no configuration holds what a conversation keeps");
+        const words_t writes = engine_suggest("write ", b);
+        law(std::find(writes.begin(), writes.end(), "conversation") == writes.end() &&
+                std::find(writes.begin(), writes.end(), "chat") != writes.end(),
+            "a write offers the modules a configuration holds alone");
+        law(line(b, "set chat model e/n")
+                        .find("! this conversation keeps conversation model f/big -> no conversation "
+                              "model") != std::string::npos &&
+                line(a, "set chat model e/m").find("keeps") == std::string::npos,
+            "a default that moves under the model a conversation keeps says so there alone");
+        engine_run("no endpoints f", ENGINE_ADMIN);
+        law(line(b, "set conversation title Other").find("+ set conversation title Other") != std::string::npos,
+            "a conversation whose endpoint is gone still takes a line");
     }
 
     law(run("stop", "{\"id\":" + quoted(id) + "}").status == ACTION_MALFORMED &&

@@ -867,34 +867,40 @@ int main() {
             return title;
         };
         const std::string before = titled();
-        const std::string first  = ran("title A first title\nshow title");
+        const std::string first  = ran("set conversation title A first title\nshow conversation title");
         // the line of the list, which the lines of the change follow
         const bool        listed =
-            ran("title Told at once\nshow conversations").find(" \"Told at once\"\n") != std::string::npos;
-        ran("title A first title");
+            ran("set conversation title Told at once\nshow conversations").find(" \"Told at once\"\n") !=
+            std::string::npos;
+        ran("set conversation title A first title");
         const std::string held   = titled();
-        const std::string second = ran("title Second");
-        law(first == "title \"A first title\"\n" + (before.empty() ? "" : "- title " + quote(before) + "\n") +
-                         "+ title \"A first title\"" &&
-                held == "A first title" && second == "- title \"A first title\"\n+ title Second" &&
-                ran("title Second") == "! no change" && ran("show title") == "title Second" && listed,
+        const std::string second = ran("set conversation title Second");
+        law(first == "set conversation title \"A first title\"\n" +
+                         (before.empty() ? "" : "- set conversation title " + quote(before) + "\n") +
+                         "+ set conversation title \"A first title\"" &&
+                held == "A first title" &&
+                second == "- set conversation title \"A first title\"\n+ set conversation title Second" &&
+                ran("set conversation title Second") == "! no change" &&
+                ran("show conversation title") == "set conversation title Second" && listed,
             "a title names the conversation of its batch once the batch holds: " + first + " / " + second);
         // a page completes the line it types in a conversation by naming it
         httplib::Request  typed;
         httplib::Response words;
-        typed.body = "{\"line\":\"title \",\"id\":" + json_quote(c.id) + "}";
+        typed.body = "{\"line\":\"set conversation title \",\"id\":" + json_quote(c.id) + "}";
         sync_action(typed, words, "complete");
-        const words_t offered = engine_suggest("title ", c.id);
-        law(std::find(offered.begin(), offered.end(), titled()) != offered.end() &&
-                engine_suggest("title ") == words_t{ "<title>" } &&
-                words.body == "{\"words\":[" + json_quote(titled()) + ",\"<title>\"]}",
+        const words_t offered = engine_suggest("set conversation title ", c.id);
+        law(std::find(offered.begin(), offered.end(), quote(titled())) != offered.end() &&
+                engine_suggest("set conversation title ") == words_t{ "<string>" } &&
+                words.body == "{\"words\":[" + json_quote(quote(titled())) + ",\"<string>\"]}",
             "a title completes with the one its conversation holds, to change it from there: " + words.body);
-        law(engine_run("title Nowhere", ENGINE_ADMIN).text == "% no conversation here" &&
-                ran("title " + std::string(TITLE_LENGTH + 1, 'x')) == "% a title holds 60 characters at most" &&
-                ran("title " + std::string(TITLE_LENGTH - 1, 'x') + "\xC3\xA9").find("+ title") != std::string::npos &&
+        law(engine_run("set conversation title Nowhere", ENGINE_ADMIN).text == "% no conversation here" &&
+                ran("set conversation title " + std::string(TITLE_LENGTH + 1, 'x')) ==
+                    "% conversation title: a title holds 60 characters at most" &&
+                ran("set conversation title " + std::string(TITLE_LENGTH - 1, 'x') + "\xC3\xA9")
+                        .find("+ set conversation title") != std::string::npos &&
                 titled().size() == TITLE_LENGTH + 1,
             "a title holds 60 characters at most, in a conversation alone");
-        ran("title " + (before.empty() ? std::string("Kept") : before));
+        ran("set conversation title " + (before.empty() ? std::string("Kept") : before));
     }
     // a batch that asks several things asks them under one question, each on
     // a line of its own as the lines of the batch, the CLI as written

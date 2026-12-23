@@ -61,10 +61,10 @@ tool turn_page_tool() {
     tool t;
     t.suffix      = AGENT_CLIENT_TOOL;
     t.description = prompts_page_description({
-        { "page",         "every KiSS page attached to this server"              },
+        { "page",         "every KiSS page attached to this server"                       },
         { "conversation",
-         " A page holds no conversation of this server, this one included: title, show title and "
-          "compact fail there, they are lines of the config tool of the server." }
+         " A page holds no conversation of this server, this one included: its conversation "
+          "keys and compact fail there, they are lines of the config tool of the server." }
     });
     t.input       = prompts_page_input();
     return t;
@@ -359,11 +359,16 @@ static void configure(turn & t) {
     turn_round & set = t.set;
     set              = {};
     set.taken        = { AGENT_CLIENT_TOOL };
+    library_read(t.id, [&](const conversation & c) { set.chosen = c.model; });
     words_t named;
     engine_with([&](const engine_reader & config) {
         set.endpoints = models_endpoints(config);
-        set.chosen    = config.get("chat model").value_or("");
-        set.system    = config.get("chat system-prompt").value_or("");
+        if (set.chosen.empty()) {
+            set.chosen = config.get(CHAT_MODEL).value_or("");
+        } else {
+            set.chosen_by = CONVERSATION_MODEL;
+        }
+        set.system = config.get("chat system-prompt").value_or("");
         for (const std::string & name : config.names("mcp")) {
             set.servers.push_back(remote_of(config, "mcp", name, BEARER));
             named.push_back(name);
@@ -583,7 +588,7 @@ static void waits(turn & t, double now, const char * module, const std::string &
 // names none, and what it says of the model when its protocol reads it,
 // unless it listed some before
 static void pick(turn & t, double now) {
-    const auto named = models_pick(t.set.endpoints, t.set.chosen);
+    const auto named = models_pick(t.set.endpoints, t.set.chosen, t.set.chosen_by);
     t.set.e          = named.first;
     t.set.model      = named.second;
     t.models         = models_ask(t.set.e);

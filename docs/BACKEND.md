@@ -26,8 +26,6 @@ commands
   write erase                       erase startup-config, as IOS writes it
   erase <config>
   erase conversations|<id>          every one but the pinned ones, or one by its id
-  title <title>                     in a conversation only: the title it takes
-  show title
   compact                           in a conversation only: its history folds now
   <command> | begin|count|exclude|include <pattern>
   exit, quit                        the console only: stop the server
@@ -73,6 +71,9 @@ modules
   chat
     model <endpoint/model>          the one model of the one endpoint
     system-prompt <text>            none
+  conversation                      in a conversation only, kept by it and by no configuration
+    model <endpoint/model>          none, chat model
+    title <title>                   its first message, 60 characters at most
   models
     temperature, top_p, top_k, min_p, max_tokens, presence_penalty,
     frequency_penalty, seed, reasoning_effort <endpoint/model> <value>
@@ -282,8 +283,7 @@ write, the startup-config else as it was,
 and `erase running-config`, back to the factory configuration, `erase startup-config`, gone so the
 server starts on the factory configuration, or `erase <name>`, a save gone; `show conversations`,
 and `erase conversations`, every one but the pinned ones, or `erase <id>`, one by its id, a prefix
-being enough; `title` and `show title`, the title of the conversation a batch runs in, 60 characters
-at most; and one of its own, `show logging`. A configuration is the running-config, the
+being enough; and one of its own, `show logging`. A configuration is the running-config, the
 startup-config, or a save by its name: `copy running-config lab` keeps the running configuration as
 the save `lab`, `copy lab running-config` goes back to it, `show saves` lists them, oldest first.
 Every configuration kept is a file of one folder, `configs/<name>.conf`, the startup-config one of
@@ -508,6 +508,7 @@ indices of the file format:
 | `{"set":["<id>","entries",<n>],"value":{...}}` | the reply whole once it ends |
 | `{"set":["<id>","leaf"],"value":"..."}` | the entry the thread ends on |
 | `{"set":["<id>","title"],"value":"..."}` | the title the conversation takes |
+| `{"set":["<id>","model"],"value":"..."}` | the model the conversation keeps, `null` once it keeps none |
 | `{"set":["<id>","pinned"],"value":true}` | pin the conversation, `null` to remove the pin |
 | `{"set":["<id>","updated"],"value":<n>}` | the moment the reply entered, which orders the conversations |
 | `{"set":[...,"calls",<n>],"value":{...}}` | a call whole, once its outcome came |
@@ -519,7 +520,7 @@ indices of the file format:
 
 A page gets new entries in order, then the fields that changed since it last read. A CLI line
 adds its entry and moves the leaf. Browsing moves only the leaf, even when the branch is long.
-A pin or a title can change while a reply grows. Only a new answer changes the time that orders
+A pin, a title or a model can change while a reply grows. Only a new answer changes the time that orders
 the conversations.
 
 A reply brings its entry and the message it answers when that too enters. As the reply grows it

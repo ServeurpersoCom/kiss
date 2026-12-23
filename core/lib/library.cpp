@@ -26,6 +26,7 @@ struct held {
     // Last change of each field, shared by every follower.
     uint64_t                  leaf      = 0;
     uint64_t                  title     = 0;
+    uint64_t                  model     = 0;
     uint64_t                  updated   = 0;
     uint64_t                  pinned    = 0;
     std::string               live;
@@ -129,6 +130,28 @@ bool library_read(const std::string & id, const std::function<void(const convers
     return true;
 }
 
+layer library_kept(const std::string & id) {
+    layer out;
+    library_read(id, [&](const conversation & c) {
+        if (!c.model.empty()) {
+            out[CONVERSATION_MODEL] = c.model;
+        }
+        if (!c.title.empty()) {
+            out[CONVERSATION_TITLE] = c.title;
+        }
+    });
+    return out;
+}
+
+void library_keeps(conversation & c, const layer & kept) {
+    const auto held = [&](const char * key) {
+        const auto it = kept.find(key);
+        return it == kept.end() ? "" : it->second.value_or("");
+    };
+    c.model = held(CONVERSATION_MODEL);
+    c.title = held(CONVERSATION_TITLE);
+}
+
 void library_create(const conversation & c) {
     std::lock_guard<std::mutex> lock(g_mutex);
     held                        h;
@@ -157,6 +180,7 @@ std::string library_change(const std::string &                                id
         saved = c;
     } else if (update) {
         saved.title   = c.title;
+        saved.model   = c.model;
         saved.leaf    = c.leaf;
         saved.updated = c.updated;
         saved.pinned  = c.pinned;
@@ -166,6 +190,7 @@ std::string library_change(const std::string &                                id
         if (update) {
             c.entries.resize(count);
             c.title   = std::move(saved.title);
+            c.model   = std::move(saved.model);
             c.leaf    = std::move(saved.leaf);
             c.updated = saved.updated;
             c.pinned  = saved.pinned;
@@ -182,6 +207,7 @@ std::string library_change(const std::string &                                id
         };
         mark(it->leaf, saved.leaf != c.leaf);
         mark(it->title, saved.title != c.title);
+        mark(it->model, saved.model != c.model);
         mark(it->updated, saved.updated != c.updated);
         mark(it->pinned, saved.pinned != c.pinned);
         if (!changed) {
@@ -695,6 +721,10 @@ std::string library_follow(library_follower & f, int wait_ms, double now) {
         }
         if (h.title > seen) {
             out += set_event(json_quote(h.c.id) + ",\"title\"", json_quote(seal_text(h.c.title, secrets)));
+        }
+        if (h.model > seen) {
+            out += set_event(json_quote(h.c.id) + ",\"model\"",
+                             h.c.model.empty() ? "null" : json_quote(seal_text(h.c.model, secrets)));
         }
         if (h.updated > seen) {
             out += set_event(json_quote(h.c.id) + ",\"updated\"", std::to_string((int64_t) h.c.updated));

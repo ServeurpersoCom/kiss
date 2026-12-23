@@ -140,7 +140,7 @@ describe('the engine of the server, hosting the page', () => {
 		expect(k.suggest('export s', 'user')).toEqual(['startup-config']);
 		expect(k.suggest('export startup-config ', 'user')).toEqual([]);
 		expect(k.suggest('exp', 'user')).toEqual(['export']);
-		expect(k.suggest('title ', 'user')).toEqual(['<title>']);
+		expect(k.suggest('set conversation title ', 'user')).toEqual(['<string>']);
 	});
 
 	it('completes a line as far as the words that follow agree, on a whole character, and names a word by its start', async () => {
@@ -149,8 +149,10 @@ describe('the engine of the server, hosting the page', () => {
 		expect(engine.extend('show ru', ['running-config'])).toBe('show running-config ');
 		expect(engine.extend('show s', ['saves', 'startup-config', 'style'])).toBe('show s');
 		expect(engine.extend('copy st', ['startup-config', 'start-b'])).toBe('copy start');
-		expect(engine.extend('title ', ['<title>'])).toBe('title ');
-		expect(engine.extend('title ', ['Étude', 'Ètre'])).toBe('title ');
+		expect(engine.extend('set conversation title ', ['<string>'])).toBe('set conversation title ');
+		expect(engine.extend('set conversation title ', ['Étude', 'Être'])).toBe(
+			'set conversation title '
+		);
 		expect(engine.extend('show x | in', ['include'])).toBe('show x | include ');
 		expect(engine.choose('run', ['running-config', 'startup-config'], 'configuration')).toBe(
 			'running-config'

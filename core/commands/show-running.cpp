@@ -22,6 +22,9 @@ static step_t compile_show_running(const words_t & args) {
         if (every) {
             words_t shown;
             for (const std::string & m : module_names()) {
+                if (find_module(m)->here) {
+                    continue;
+                }
                 shown.push_back(show_module(reader(ctx.draft), m, "", "", engine_sourced(ctx, m)));
             }
             return join(shown, "\n");
