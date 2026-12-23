@@ -1,5 +1,5 @@
 #pragma once
-// keychain.h: the keychain of the server: the one reader of the value of a
+// keychain.h: the keychain of a host: the one reader of the value of a
 // secret beside the engine that holds it, as the header of a route leaves
 // and as the key of a client is checked, and the one filter what goes back to
 // a client passes, every secret in the running configuration read <removed>:

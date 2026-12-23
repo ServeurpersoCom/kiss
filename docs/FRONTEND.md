@@ -683,6 +683,8 @@ One line under the turn says what the system does now, redrawn at every frame of
 - `Running config - 47 ms` while the tool runs
 - `Compacting local - 2,104 ms - 310 tokens - 48.2 t/s` while the summary streams
 - `Round 2 - Running config - 47 ms` from the second round on
+- `Connection lost - https://kiss.example/mcp does not answer` while an attached page has no stream
+  from its server, whose turn may go on
 
 It hides while a question of the turn stands, as the time the user takes is none of the system. A
 request asks the endpoint to count its tokens, `stream_options` of OpenAI, one per chunk counting

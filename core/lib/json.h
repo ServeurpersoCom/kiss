@@ -1,5 +1,5 @@
 #pragma once
-// json.h: the JSON the server reads and writes, over yyjson: a document that
+// json.h: the JSON the core and its hosts read and write, over yyjson: a document that
 // frees itself, a string value as a text, a value as the JSON that writes it
 
 #include "yyjson.h"

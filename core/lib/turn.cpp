@@ -23,13 +23,13 @@
 // what a call the pages run answers once none is there
 static const char * const NO_PAGE = "No page is attached";
 
-// the number of the last question asked, so every question of this server
+// the number of the last question asked, so every question of this host
 // has its own and an answer names the one it settles: the moment it is asked,
 // in milliseconds, or the next number free, so no question of a start
 // before bore it and a page that kept one takes no other for it
 static uint64_t g_asked = 0;
 
-// the pages attached to this server
+// the pages attached to this host
 static std::atomic<size_t> g_pages{ 0 };
 
 // One signature per endpoint, with a list for each path its protocols
@@ -1207,7 +1207,7 @@ static void granted(turn & t, double now, const std::string & verdict) {
     send(t, now);
 }
 
-// what a tool of this server answered, or that the user answered nothing to
+// what a tool of this host answered, or that the user answered nothing to
 // what it asked: it enters the call, or the line that ran alone; whether its
 // batch asks the conversation to compact
 static void answered(turn & t, double now, const tool_outcome & out) {
@@ -1240,7 +1240,7 @@ static void form(turn & t, double now, const std::string & server, const std::st
 
 // the response of the user to the form: an MCP server takes it as it is,
 // every text typed in it sealed out of the results of this call; a tool of
-// this server runs again with what they typed and let, one they cancel
+// this host runs again with what they typed and let, one they cancel
 // answering nothing
 static void filled(turn & t, double now, const std::string & response) {
     const json_doc answer = json_read(response);

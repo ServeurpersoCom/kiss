@@ -47,6 +47,13 @@ describe('the line of a turn', () => {
 			'Retrying hf - Error 429 - Attempt 2/1800 - 3,200 ms'
 		);
 	});
+
+	it('tells what keeps its stream from coming, no clock running meanwhile', () => {
+		const writing = told({ phase: 'writing', since: 10, first: 10, last: 40, tokens: 3 });
+		const lost = 'Connection lost - http://kiss/mcp does not answer';
+		expect(line(writing, 60, 'http://kiss/mcp does not answer')).toBe(lost);
+		expect(line(writing, 60, '')).toBe('Writing - 50 ms - 3 tokens - 66.7 t/s');
+	});
 });
 
 describe('what a turn spent', () => {

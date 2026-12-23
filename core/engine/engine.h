@@ -1,5 +1,5 @@
 #pragma once
-// engine.h: the CLI of the server, which the page runs too, compiled to
+// engine.h: the CLI of KiSS, which every host runs, the page compiled to
 // WebAssembly
 //
 // A key is two fixed words, a module then a key; a key of a collection takes
@@ -99,11 +99,11 @@ struct engine_module {
     // the rule across keys, checked on every change: why the configuration
     // breaks it, empty when it holds
     std::function<std::string(const engine_reader &)>                                   validate;
-    // readies the server for the running configuration a batch is about to
+    // readies the host for the running configuration a batch is about to
     // apply, the last step that may refuse it: why it cannot, empty when it
-    // can, and then the server already works on it
+    // can, and then the host already works on it
     std::function<std::string(const engine_reader &)>                                   prepare;
-    // mirrors the running configuration into the server after a change
+    // mirrors the running configuration into the host after a change
     std::function<void(const engine_reader &)>                                          apply;
     // what an item does, as notes show <module> writes after its lines
     std::function<std::vector<std::string>(const engine_reader &, const std::string &)> notes;
@@ -198,7 +198,7 @@ struct engine_result {
 using engine_typed                = std::map<std::string, std::string>;
 constexpr const char * ENGINE_YES = "true";
 
-// the platform this server runs on: linux, macos or windows
+// the platform this host runs on: linux, macos or windows
 const char * engine_platform();
 
 // whoever hosts the turns of the conversations, which engine_run hands the

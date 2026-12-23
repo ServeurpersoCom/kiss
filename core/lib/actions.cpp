@@ -124,7 +124,7 @@ static bool a_response(yyjson_val * response) {
 
 // a line entering a conversation, opened by it when the page named none: a
 // message of the user, which waits for the turn of its conversation while
-// one goes, or a line this server runs as its config tool does
+// one goes, or a line the host runs as its config tool does
 static refusal enter(acting & a, const char * field, const char * missing, bool message) {
     std::string line;
     if (!text_field(a.body, field, line) || trim(line).empty()) {

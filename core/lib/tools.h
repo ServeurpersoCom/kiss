@@ -56,10 +56,10 @@ constexpr const char * USE_NEVER   = TOOL_USES[0];
 constexpr const char * USE_ASK     = TOOL_USES[1];
 constexpr const char * USE_ALWAYS  = TOOL_USES[2];
 
-// the tool the CLI of this server is reached by
+// the tool the CLI of this host is reached by
 constexpr const char * TOOL_CONFIG = "config";
 
-// a call of the config tool, in a conversation of the agent of this server, by
+// a call of the config tool, in a conversation of the agent of this host, by
 // its id, or for a client that has none, the id empty; a batch whose tick
 // answers false once its sources answered applies nothing
 tool_outcome tools_config(yyjson_val *         args,

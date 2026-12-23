@@ -3,7 +3,7 @@
 // reaches no socket and reads no clock: at every moment it awaits one thing,
 // which its state names, of whoever hosts it; the host does that one thing,
 // sends a request, waits a pause, writes the file of the conversation, runs
-// a tool of this server, or waits for the user, and hands back what came of
+// a tool of its own, or waits for the user, and hands back what came of
 // it under the number the turn awaits it by, with the moment it came. What comes under another number changes
 // nothing, so a host is free to answer late, twice or never. The calls of
 // every turn come one at a time: the host serializes them.
@@ -32,7 +32,7 @@
 // endpoint to the request it sends, the summary of the history first when it
 // folds; the pause before the endpoint is asked again; then for each call the
 // verdict of the user, the file of the conversation, the call written as sent
-// in it before it reaches its tool, the tool of this server as it runs, the
+// in it before it reaches its tool, the tool of the host as it runs, the
 // answer of the MCP server asked for the call, the form the tool or that
 // server asks the user to fill, or the pages the call is theirs to run;
 // nothing once done
@@ -70,9 +70,9 @@ constexpr const char * ASK_RUN  = "run";
 // what one round reads of the running configuration, as it stands when the
 // round starts: the endpoints, the model chosen, the system prompt, the
 // parameters of every model, numbers as numbers, the tokens that compact the
-// history of a model and the steps its summary keeps, each tool of the server
+// history of a model and the steps its summary keeps, each tool of the host
 // not off, whether the pages serve theirs, the MCP servers, and every name a
-// tool of this server or of the pages holds, on or off, so the name of a tool
+// tool of the host or of the pages holds, on or off, so the name of a tool
 // of an MCP server never depends on what the user turns off; then what the
 // round makes of it: how many of its MCP servers listed their tools, the
 // endpoint and the model picked, and each tool of every MCP server its item
@@ -95,7 +95,7 @@ struct turn_round {
     std::vector<mcp_tool>            served;
 };
 
-// the tool a call reaches: a tool of this server, which the host runs, with
+// the tool a call reaches: a tool of the host, which runs it, with
 // what the user typed when it runs again, or a tool of an MCP server, by the
 // name that server knows it by, or the tool of the pages, which they run
 // themselves; its arguments as the call wrote them, and as the conversation
@@ -196,11 +196,11 @@ inline log_context turn_context(const turn & t) {
     return { t.origin, t.id, t.first, t.entry };
 }
 
-// the pages attached to this server, which run the config tool of the pages:
+// the pages attached to this host, which run the config tool of the pages:
 // how many, once more of them came or left
 size_t turn_attached(int more = 0);
 
-// the config tool of the attached pages, as the agent of this server sees it
+// the config tool of the attached pages, as the agent of this host sees it
 tool turn_page_tool();
 
 // what went wrong, with the command that fixes it when the endpoint is the
@@ -245,7 +245,7 @@ void turn_woken(turn & t, uint64_t n, double now);
 // tells whether the file of the conversation holds it
 void turn_kept(turn & t, uint64_t n, double now);
 
-// the tool of this server t.tool.own as it runs, as TURN_RUNNING awaits it:
+// the tool of the host t.tool.own as it runs, as TURN_RUNNING awaits it:
 // the output it gives so far, then what it answered
 void turn_partial(turn & t, uint64_t n, const std::string & text);
 void turn_ran(turn & t, uint64_t n, double now, const tool_outcome & out);

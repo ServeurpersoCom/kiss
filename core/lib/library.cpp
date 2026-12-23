@@ -1,4 +1,4 @@
-// library.cpp: the conversations of the server, held under one lock, each
+// library.cpp: the conversations of a host, held under one lock, each
 // with the version of the library it last changed at, the version of its
 // last change a page needs whole, and whether its file is owed
 

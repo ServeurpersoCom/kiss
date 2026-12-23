@@ -1,5 +1,5 @@
 #pragma once
-// library.h: the conversations of the server, held in memory, nothing of it
+// library.h: the conversations of a host, held in memory, nothing of it
 // reaching a file: each change applies at once and wakes the pages that
 // follow, and leaves the file of its conversation owed to whoever keeps the
 // files, which takes what is owed and writes it
@@ -19,7 +19,7 @@
 // snapshot and makes the next write of each file whole
 void library_seal(words_t secrets);
 
-// the conversations the library holds as the server starts, as their files
+// the conversations the library holds as its host starts, as their files
 // held them
 void library_load(std::vector<conversation> found);
 

@@ -464,7 +464,7 @@ static engine_result batch(layer &                target,
         return running && std::any_of(moved.begin(), moved.end(),
                                          [&](const std::string & k) { return starts_with(k, m.name + " "); });
     };
-    // a module whose keys changed readies the server last, nothing applied
+    // a module whose keys changed readies the host last, nothing applied
     // when it cannot; a batch that saves or erases runs alone and changes no
     // key a module readies, so nothing it wrote waits on this
     for (const engine_module & m : schema_modules()) {

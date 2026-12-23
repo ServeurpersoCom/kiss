@@ -76,11 +76,16 @@ const PHASES: Record<Phase, string> = {
 	compacting: 'compacting'
 };
 
-// the line of a turn at a moment, each of its parts capital: its round from the
+// what the line of a turn says once the stream that tells it is cut
+const LOST = 'Connection lost';
+
+// the line of a turn at a moment, what keeps its stream from coming in place of
+// a clock nothing sets any more; else each of its parts capital: its round from the
 // second on, the phase and its clock, and while it streams its tokens and their
 // rate, from its second token, between its first chunk and its last, when its
 // chunks are tokens
-export function line(p: Pulse, now: number): string {
+export function line(p: Pulse, now: number, problem = ''): string {
+	if (problem) return [LOST, problem].join(PART_SEPARATOR);
 	const parts = p.round > 1 ? [`round ${p.round}`] : [];
 	parts.push(p.name ? `${PHASES[p.phase]} ${p.name}` : p.phase);
 	if (p.phase === 'retrying') parts.push(`error ${p.status}`, `attempt ${p.attempt}/${p.attempts}`);

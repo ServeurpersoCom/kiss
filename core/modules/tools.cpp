@@ -1,9 +1,9 @@
-// tools.cpp: the tools module, which the page runs too: every setting of a
+// tools.cpp: the tools module, which every host runs: every setting of a
 // tool the agent of its host calls; a tool of this
-// server is named here by its own name, bash, view, as an interface of a
+// host is named here by its own name, bash, view, as an interface of a
 // router is, the name <hostname>_server_bash being how a client sees it, and
 // a tool of an MCP server by its item, exa/search; its items, the tools of
-// this server, of the pages and of every MCP server, as sources/tools.cpp asks
+// this host, of the pages and of every MCP server, as sources/tools.cpp asks
 // them
 
 #include "lib/tools.h"
