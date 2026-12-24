@@ -359,6 +359,17 @@ __attribute__((export_name("engine_attempt"))) int engine_attempt_call(const cha
         yyjson_mut_obj_add_uint(d, o, "line", r.line);
         words_put(d, o, "why", r.why);
         words_put(d, o, "forgot", r.forgot);
+        yyjson_mut_val * sends = yyjson_mut_obj_add_arr(d, o, "sends");
+        for (const engine_message & m : r.sends) {
+            yyjson_mut_val * one = yyjson_mut_arr_add_obj(d, sends);
+            json_put(d, one, "to", m.to);
+            json_put(d, one, "source", m.source);
+            yyjson_mut_obj_add_bool(d, one, "copy", m.copy);
+            json_put(d, one, "model", m.model);
+            json_put(d, one, "text", m.text);
+            json_put(d, one, "from", m.from);
+            yyjson_mut_obj_add_uint(d, one, "hops", m.hops);
+        }
         yyjson_mut_val * wanted = yyjson_mut_obj_add_arr(d, o, "wants");
         for (const engine_asked & asked : wants.sources) {
             asking(d, wanted, asked);
@@ -830,6 +841,30 @@ __attribute__((export_name("erased"))) int erased(double now, const char * text,
         }
         actions_erased(ids, now);
         return std::string();
+    });
+}
+
+// a message a batch sends, as engine_attempt gives it, enters its conversation
+// as lib/actions has it; whether it did, and the line that tells it
+__attribute__((export_name("sent"))) int sent(double now, uint64_t seed, const char * text, size_t size) {
+    return answering(text, size, [=](const std::string & input) {
+        const json_doc doc = json_read(input);
+        yyjson_val *   v   = yyjson_doc_get_root(doc.get());
+        engine_message m;
+        m.to                   = json_text(yyjson_obj_get(v, "to"));
+        m.source               = json_text(yyjson_obj_get(v, "source"));
+        m.copy                 = yyjson_is_true(yyjson_obj_get(v, "copy"));
+        m.model                = json_text(yyjson_obj_get(v, "model"));
+        m.text                 = json_text(yyjson_obj_get(v, "text"));
+        m.from                 = json_text(yyjson_obj_get(v, "from"));
+        m.hops                 = (size_t) yyjson_get_num(yyjson_obj_get(v, "hops"));
+        const engine_told told = actions_sent(m, now, seed);
+        const json_mut    out  = json_new();
+        yyjson_mut_val *  o    = yyjson_mut_obj(out.get());
+        yyjson_mut_doc_set_root(out.get(), o);
+        yyjson_mut_obj_add_bool(out.get(), o, "ok", told.first);
+        json_put(out.get(), o, "text", told.second);
+        return json_write(out.get());
     });
 }
 

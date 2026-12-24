@@ -110,6 +110,12 @@ void engine_erasing(std::function<void(const words_t &)> erase) {
     g_erase = std::move(erase);
 }
 
+static std::function<engine_told(const engine_message &)> g_send;
+
+void engine_sending(std::function<engine_told(const engine_message &)> send) {
+    g_send = std::move(send);
+}
+
 // a batch stops without applying anything when a step reads the items of a
 // module whose sources have not answered: they are asked here, outside the
 // lock of the engine, as they ask over the network, and the batch runs again
@@ -121,8 +127,8 @@ engine_result engine_run(const std::string &           text,
                          const std::function<bool()> & alive) {
     engine_answers answers;
     for (;;) {
-        engine_wants        wants;
-        const engine_result r = engine_attempt(text, role, typed, conversation, alive, answers, wants, clock_now());
+        engine_wants  wants;
+        engine_result r = engine_attempt(text, role, typed, conversation, alive, answers, wants, clock_now());
         if (wants.empty()) {
             // out of the lock of the engine, as the host stops turns that read
             // the configuration
@@ -132,6 +138,11 @@ engine_result engine_run(const std::string &           text,
                 } else {
                     library_remove(r.forgot);
                 }
+            }
+            for (const engine_message & m : r.sends) {
+                const engine_told told = g_send ? g_send(m) : engine_told{ false, "% no conversation answers here" };
+                r.ok                   = r.ok && told.first;
+                r.text += (r.text.empty() ? "" : "\n") + told.second;
             }
             return r;
         }

@@ -4,6 +4,7 @@
 // its body, the moment and a seed, and gets what it answers; the turns they
 // start, stop and answer are those of the agent of that host
 
+#include "engine/engine.h"
 #include "lib/conversation.h"
 #include "lib/library.h"
 
@@ -61,6 +62,13 @@ void actions_missed(double now, uint64_t seed);
 // another hand erased since is gone as the batch said, and holds none of the
 // others back, where the erase action of the user refuses them all
 void actions_erased(const std::vector<std::string> & ids, double now);
+
+// a message a batch sends enters the conversation it names, waiting for its
+// turn while one goes, or one it opens, on the model it names or that of the
+// conversation it comes from, a copy of whose thread it starts from when it asks
+// one; the model answers it there; the line that tells it, or why it does not
+// enter, and whether it did
+engine_told actions_sent(const engine_message & m, double now, uint64_t seed);
 
 // what another writer of the same files stored is taken, what this one
 // holds that the other could not know kept, as the library says. The turn of

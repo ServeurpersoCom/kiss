@@ -35,10 +35,13 @@ std::string turns_answer(const std::string &                                id,
 // runs there, empty once it runs
 std::string turns_command(const std::string & id, const std::string & input, double now, uint64_t seed);
 
-// a message of the user sent in a conversation while its turn goes waits for
-// that turn, to enter under the id entry names; AGENT_BUSY when the turn is
+// a message sent in a conversation while its turn goes waits for that turn, to
+// enter under the id entry names, by who wrote it when the user did not; AGENT_BUSY when the turn is
 // done and not let go yet, empty once it waits
-std::string turns_wait(const std::string & id, const std::string & entry, const std::string & text);
+std::string turns_wait(const std::string &         id,
+                       const std::string &         entry,
+                       const std::string &         text,
+                       const conversation_writer & by = {});
 
 // a message that waits for the turn of a conversation, under the id entry
 // names, says something else, or leaves that turn; false when none waits

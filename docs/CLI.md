@@ -25,6 +25,7 @@ erase <id> [<id> ...] | conversations | <config>: delete conversations, or a con
 help [word] | all: this help, or the one of a word
 no <key> [name] [value] | <module> <name>: take back a key, or an item whole
 prune: delete the versions edits and retries left, all but the thread shown
+send new [on <model>] <message> | copy [on <model>] <message> | <id> <message>: write to another conversation, whose model answers there
 set <key> [name] <value>: set a key
 show <key> [name] | <module> [name]: what is set
 show conversations: the conversations, by id
@@ -104,6 +105,27 @@ no mcp exa
 An edited message or an answer asked again keeps its old version beside the new
 one. prune deletes every version the thread does not show, with what follows it.
 The user is asked first. Nothing brings them back.
+```
+
+### send
+
+```
+send new: one that opens for it, on the model of this one unless on names another
+send copy: the same, holding a copy of this thread
+send <id>: one that stands; while it answers, it reads the message at its next step
+
+A message a model sends tells where it comes from and how to answer. The answer
+enters here as a message and has this model go on: end the reply, never wait for
+it. show messages <id> last reads what the other wrote without sending it.
+In quotes, \n starts a new line.
+
+Example:
+! find a model, have it read something and answer here
+show models
+send new on hugging-face/Qwen/Qwen4-35B-A3B "Read /srv/app/main.c and send me the bugs you find"
+! say more to it, by its id
+show conversations
+send 4f2a "Look at the tests too"
 ```
 
 ### set
@@ -288,6 +310,17 @@ Example:
 ! smaller images, for a model that reads them slowly
 set files max-dimension 1280
 set files jpeg-quality 70
+```
+
+### max-hops
+
+```
+max-hops <number>: how many messages models may send each other before the user writes again, the user agreeing [30]
+
+A message of the user starts the count again. 0 keeps models from sending any.
+
+Example:
+set max-hops 50
 ```
 
 ### mcp: the MCP servers, whose tools the model gets

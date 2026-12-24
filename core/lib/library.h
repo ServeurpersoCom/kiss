@@ -81,13 +81,13 @@ void library_turn(const std::string & id, const std::string & pulse);
 void library_asking(const std::string & id, const std::string & question);
 
 // a message of the user that waits for a turn: the id it enters under, what
-// it says, and the number of the automation that wrote it, 0 for the user
+// it says, and who wrote it when the user did not
 struct turn_waiting {
     // Never serialized. The reply starts on behalf of the sender, not the last observer.
-    std::string id;
-    std::string text;
-    log_origin  origin     = {};
-    size_t      automation = 0;
+    std::string         id;
+    std::string         text;
+    log_origin          origin = {};
+    conversation_writer by     = {};
 };
 
 // the messages waiting for a turn, held in memory only, every follower woken

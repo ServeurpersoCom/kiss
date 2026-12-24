@@ -52,3 +52,14 @@ std::string prompts_scheduled(const std::string & moment, const std::string & te
                                                                         { "text",   text   }
     });
 }
+
+std::string prompts_sent(const std::string & id, const std::string & text) {
+    return prompts_marked(json_text(entry("sent", "message")), {
+                                                                   { "id",   id   },
+                                                                   { "text", text }
+    });
+}
+
+std::string prompts_copy() {
+    return json_text(entry("sent", "copy"));
+}

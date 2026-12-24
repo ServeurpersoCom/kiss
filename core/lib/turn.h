@@ -270,9 +270,9 @@ void turn_failed(turn & t, uint64_t n, double now, const std::string & why);
 // turn, no such question standing, empty once it does
 std::string turn_answered(turn & t, const std::string & kind, uint64_t number, const std::string & answer, double now);
 
-// a message of the user sent while the turn goes waits for it, to enter
-// under that id; false once the turn is done
-bool turn_waits(turn & t, const std::string & id, const std::string & text);
+// a message sent while the turn goes waits for it, to enter under that id, by
+// who wrote it when the user did not; false once the turn is done
+bool turn_waits(turn & t, const std::string & id, const std::string & text, const conversation_writer & by = {});
 
 // a message that waits for the turn says something else, or leaves it, by
 // the id it would enter under; false when none waits under that id

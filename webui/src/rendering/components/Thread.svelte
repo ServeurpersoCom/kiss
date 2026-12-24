@@ -24,7 +24,7 @@
 	const waiting = $derived(
 		(app.current?.waiting ?? [])
 			.filter((w) => !thread.some((e) => e.id === w.id))
-			.map((w): Entry => ({ role: 'user', text: w.text, id: w.id, parent: null, time: 0 }))
+			.map((w): Entry => ({ role: 'user', ...w, parent: null, time: 0 }))
 	);
 
 	function onscroll() {

@@ -252,6 +252,10 @@ void agent_erase(const std::vector<std::string> & ids) {
     });
 }
 
+engine_told agent_send(const engine_message & m) {
+    return core([&](double now) { return actions_sent(m, now, random_seed()); });
+}
+
 action_done agent_act(const std::string & name, const std::string & body) {
     return core([&](double now) { return actions_run(name, body, now, random_seed()); });
 }

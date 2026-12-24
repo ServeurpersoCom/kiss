@@ -340,6 +340,7 @@ int main() {
     laws_factory();
     engine_start((root / "configs").u8string(), "test");
     engine_erasing(agent_erase);
+    engine_sending(agent_send);
     store_open((root / "conversations").u8string());
     {
         // the keys of the servers of a page, as the core tells what comes next

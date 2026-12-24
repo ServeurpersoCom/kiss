@@ -61,35 +61,37 @@ struct engine_copied {
 // it holds, the startup-config or a save each, and the conversations it
 // erases then
 struct context {
-    layer &                    draft;
-    engine_role                role;
-    const engine_typed &       typed;
-    words_t &                  asks;
-    std::vector<engine_ask>    questions    = {};
-    std::vector<engine_copied> copies       = {};
-    words_t                    erases       = {};
-    words_t                    forget       = {};
+    layer &                     draft;
+    engine_role                 role;
+    const engine_typed &        typed;
+    words_t &                   asks;
+    std::vector<engine_ask>     questions    = {};
+    std::vector<engine_copied>  copies       = {};
+    words_t                     erases       = {};
+    words_t                     forget       = {};
+    // the messages it sends then
+    std::vector<engine_message> sends        = {};
     // the last entry of the thread its conversation keeps, every other branch
     // leaving then; empty while none leaves
-    std::string                thread       = {};
+    std::string                 thread       = {};
     // what the host answered so far, and what a step read that it has not
     // answered yet: the batch stops for the host to answer and runs again; no
     // wants, as at the start, and nothing is asked of the host
-    const engine_answers *     answers      = nullptr;
+    const engine_answers *      answers      = nullptr;
     // the configuration the batch replaces, the one that runs
-    const layer *              before       = nullptr;
-    engine_wants *             wants        = nullptr;
+    const layer *               before       = nullptr;
+    engine_wants *              wants        = nullptr;
     // the id of the conversation the batch runs in, empty outside one: compact
     // asks to compact its history once the batch holds, show conversations
     // marks it
-    std::string                conversation = {};
-    bool                       compact      = false;
+    std::string                 conversation = {};
+    bool                        compact      = false;
     // what that conversation keeps of its own, its model, its title and its
     // schedule, as it takes them once the batch holds
-    layer                      here         = {};
+    layer                       here         = {};
     // now, in milliseconds since the epoch, none on a host that runs no
     // schedule
-    double                     now          = 0;
+    double                      now          = 0;
 };
 
 // the layer a line moves the keys of a module in: the draft, or what the

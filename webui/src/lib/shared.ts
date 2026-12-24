@@ -35,6 +35,7 @@ interface Core extends WebAssembly.Exports {
 	act(now: number, seed: bigint, at: number, size: number): number;
 	turns(now: number, at: number, size: number): number;
 	erased(now: number, at: number, size: number): number;
+	sent(now: number, seed: bigint, at: number, size: number): number;
 	taken(now: number, at: number, size: number): number;
 	leave: Call;
 	ask: Call;
@@ -185,6 +186,14 @@ export interface Attempt {
 	erased: string[];
 	// the conversations the batch erased, which the page lets go
 	forgot: string[];
+	// the messages the batch sends, which the page has enter their conversations
+	sends: Outgoing[];
+}
+
+// a message a batch sends, as the core reads it back: the conversation it goes
+// to, none for one that opens, and what the core alone reads of it
+export interface Outgoing {
+	to: string;
 }
 
 // a key the page declares of its own, as a module of the page writes it: css
@@ -508,6 +517,13 @@ export const host = {
 	},
 	turns(now: number): Awaited[] {
 		return JSON.parse(call((at, size) => core.turns(now, at, size)));
+	},
+	// a message a batch sends enters its conversation, the model answering it:
+	// whether it did, and the line that tells it
+	sent(message: Outgoing, now: number, seed: bigint): { ok: boolean; text: string } {
+		return JSON.parse(
+			call((at, size) => core.sent(now, seed, at, size), JSON.stringify(message))
+		) as { ok: boolean; text: string };
 	},
 	// the conversations a batch erased go, as the core lets them go
 	erased(ids: readonly string[], now: number): void {

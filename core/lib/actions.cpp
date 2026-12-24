@@ -10,6 +10,7 @@
 #include "lib/json.h"
 #include "lib/library.h"
 #include "lib/mcp.h"
+#include "lib/prompts-page.h"
 #include "lib/turns.h"
 
 #include <algorithm>
@@ -109,14 +110,15 @@ static refusal answer(acting & a, const std::function<std::string(conversation &
 // a message of the user entering the conversation of an action after the
 // entry parent names, else after the thread, the model answering it; the
 // conversation takes its title from it while it has none; automation is the
-// number of the one whose message it rewrites, which wrote it still
+// number of the one whose message it rewrites, which wrote it still, where one
+// a model sent becomes the user's
 static refusal say(acting &                                          a,
                    const std::string &                               text,
                    const std::optional<std::optional<std::string>> & parent     = std::nullopt,
                    size_t                                            automation = 0) {
     const std::string entry = conversation_next(a.seed);
     return answer(a, [&](conversation & c) {
-        return c.entries[conversation_say(c, parent ? *parent : c.leaf, text, entry, a.now, {}, automation)].id;
+        return c.entries[conversation_say(c, parent ? *parent : c.leaf, text, entry, a.now, {}, { automation })].id;
     });
 }
 
@@ -129,10 +131,11 @@ static bool a_response(yyjson_val * response) {
 // what a line that scheduled a message says once its moment went by
 static const char * const MISSED = "% missed, KiSS was not running";
 
-// whether the user wrote an entry: a message, but one that came due or of
-// an automation, or a line, but the trace of one missed
+// whether the user wrote an entry: a message, but one that came due, of an
+// automation or of another model, or a line, but the trace of one missed
 static bool written(const conversation_entry & e) {
-    return e.role == ROLE_USER ? e.scheduled.empty() && !e.automation : e.role == ROLE_CLI && e.output != MISSED;
+    return e.role == ROLE_USER ? e.scheduled.empty() && !e.automation && e.from.empty() :
+                                 e.role == ROLE_CLI && e.output != MISSED;
 }
 
 // the model of the conversation the user last wrote in, a message or a line,
@@ -251,6 +254,73 @@ void actions_erased(const words_t & ids, double now) {
         }
     }
     library_remove(gone);
+}
+
+// a conversation starts on the thread of another, each entry under an id of its
+// own; in the reply that goes on, the call that copies it answers that this is
+// the copy, and what had not settled stays out
+static void copied(conversation & c, const conversation & of, const std::string & live, uint64_t & seed) {
+    for (const conversation_entry * e : conversation_path(of, live.empty() ? of.leaf.value_or("") : live)) {
+        conversation_entry x = *e;
+        if (x.id == live) {
+            for (conversation_round & r : x.rounds) {
+                for (conversation_call & call : r.calls) {
+                    if (call.sent && !call.ok) {
+                        call.result = prompts_copy();
+                        call.ok     = true;
+                    }
+                }
+            }
+            x.rounds = conversation_settled(x.rounds);
+        }
+        const std::string id = conversation_next(seed);
+        x.id                 = id;
+        x.parent             = c.leaf;
+        c.leaf               = id;
+        c.entries.push_back(std::move(x));
+    }
+}
+
+engine_told actions_sent(const engine_message & m, double now, uint64_t seed) {
+    std::string id = m.to;
+    if (id.empty()) {
+        const std::string live = library_live(m.source);
+        conversation      c;
+        c.id      = conversation_next(seed);
+        c.updated = std::floor(now);
+        if (!library_read(m.source, [&](const conversation & of) {
+                c.model = of.model;
+                if (m.copy) {
+                    copied(c, of, live, seed);
+                }
+            })) {
+            c.model = last_model();
+        }
+        c.model = m.model.empty() ? c.model : m.model;
+        library_create(c);
+        id = c.id;
+    } else if (!known(id)) {
+        return { false, ERROR_PREFIX + std::string("unknown conversation \"") + id + "\"" };
+    }
+    const log_scope scope({ log_current().origin, id });
+    log_info("Library", "%s from=%s", m.to.empty() ? "Created conversation" : "Message sent",
+             m.source.empty() ? "-" : conversation_shown(m.source).c_str());
+    const std::string         entry = conversation_next(seed);
+    const conversation_writer by    = { 0, m.from, m.hops };
+    const std::string         why =
+        turns_busy(id) ?
+                    turns_wait(id, entry, m.text, by) :
+                    turns_answer(
+                id,
+                [&](conversation & c) { return c.entries[conversation_say(c, c.leaf, m.text, entry, now, {}, by)].id; },
+                false, now, seed);
+    if (!why.empty()) {
+        return { false, ERROR_PREFIX + why };
+    }
+    std::string title;
+    library_read(id, [&](const conversation & c) { title = conversation_titled(c.title); });
+    return { true, (m.to.empty() ? COME_PREFIX + std::string("conversation ") : comment("sent to ")) +
+                       conversation_shown(id) + title };
 }
 
 library_took actions_taken(std::vector<conversation> found, const words_t & gone, double now) {

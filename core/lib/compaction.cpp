@@ -69,8 +69,8 @@ static view_t view(const std::vector<const conversation_entry *> & history) {
 }
 
 // the history a view reads as: the summary as a user message, then the steps,
-// a scheduled message behind the moment it was set for, the same at every
-// request so its endpoint reuses what it cached, the rounds of one turn in a
+// a scheduled message behind the moment it was set for, one a model sent behind
+// where it comes from, the same at every request so its endpoint reuses what it cached, the rounds of one turn in a
 // row as one assistant message
 static std::vector<conversation_message> render(const std::vector<const conversation_entry *> & history,
                                                 const view_t &                                  v) {
@@ -88,7 +88,11 @@ static std::vector<conversation_message> render(const std::vector<const conversa
     for (const step_t & s : v.steps) {
         const conversation_entry & m = *history[s.message];
         if (m.role != ROLE_ASSISTANT) {
-            out.push_back({ m.role, m.scheduled.empty() ? m.text : prompts_scheduled(m.scheduled, m.text), {} });
+            out.push_back({ m.role,
+                            !m.scheduled.empty() ? prompts_scheduled(m.scheduled, m.text) :
+                            !m.from.empty()      ? prompts_sent(conversation_shown(m.from), m.text) :
+                                                   m.text,
+                            {} });
             turn.reset();
             continue;
         }

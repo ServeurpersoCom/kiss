@@ -284,6 +284,28 @@ describe('a detached page', () => {
 		expect(JSON.stringify(c().entries)).not.toContain('too late');
 	});
 
+	it('has a model write to a conversation it opens, whose answer comes back to it', async () => {
+		const k = await page();
+		const lines = (l: string) => calling('config', { description: 'v', lines: l });
+		const sent = network(
+			endpoint([lines('send new look')], [{ content: 'asked' }], [{ content: 'seen' }])
+		);
+		await k.run(`${WITH_E}\nset tools use config always\nno automation 2`, 'user');
+		const id = await k.say('go');
+		await k.over(id);
+		const there = k.app.conversations.find((c) => c.id !== id)!;
+		await k.over(there.id);
+		expect(k.last(id).rounds[0].calls[0].result).toBe(
+			`+ conversation ${there.id.slice(0, 8)} look`
+		);
+		expect(there.entries[0]).toMatchObject({ role: 'user', text: 'look', from: id });
+		const asked = sent
+			.filter((r) => r.url === `${E}/chat/completions`)
+			.map((r) => String(r.init.body));
+		expect(asked.some((body) => body.includes(`run send ${id.slice(0, 8)} <message>`))).toBe(true);
+		expect((await k.run('send new hi', 'llm')).text).toBe('% no conversation here');
+	});
+
 	it('asks in the conversation of a turn what its lines ask the user, the time they take leaving its clock', async () => {
 		const k = await page();
 		const { host } = await import('../src/lib/shared.js');

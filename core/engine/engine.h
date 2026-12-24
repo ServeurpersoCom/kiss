@@ -190,29 +190,47 @@ inline bool engine_asks_draft(engine_role role) {
     return role == ENGINE_ADMIN;
 }
 
+// a message a batch sends: the conversation it goes to, none for one that opens
+// for it, the one the batch runs in, whether the one that opens holds a copy of
+// its thread, and on which model, none for that of the source; what it says, and
+// when a model wrote it, the conversation it comes from and how many models sent
+// each other in a row up to it
+struct engine_message {
+    std::string to;
+    std::string source;
+    bool        copy = false;
+    std::string model;
+    std::string text;
+    std::string from;
+    size_t      hops = 0;
+};
+
 // what a batch answers: whether it holds and what it printed; a batch an MCP
 // client sends with a set line of a secret and no value, or giving an item a
 // url neither the running nor the startup configuration holds, applies
 // nothing and names in asks what the user is to answer, the text left empty
 struct engine_result {
-    bool                     ok;
-    std::string              text;
-    std::vector<engine_ask>  asks;
+    bool                        ok;
+    std::string                 text;
+    std::vector<engine_ask>     asks;
     // the batch asks the conversation it ran in to compact its history
-    bool                     compact   = false;
+    bool                        compact   = false;
     // the batch copied the running configuration: its host tells what the
     // checks of its modules find in it
-    bool                     saved     = false;
+    bool                        saved     = false;
     // the conversations the batch erases, which whoever hosts their turns
     // lets go, stopping the turn of each first
-    std::vector<std::string> forgot    = {};
+    std::vector<std::string>    forgot    = {};
     // of a batch that holds and changed nothing: its text says only that
-    bool                     unchanged = false;
+    bool                        unchanged = false;
     // of a batch that fails: the line that failed, from 1, none for a batch
     // of one line or one that fails whole, and why, line by line, as the
     // text says it after what opens each of its lines
-    size_t                   line      = 0;
-    std::vector<std::string> why       = {};
+    size_t                      line      = 0;
+    std::vector<std::string>    why       = {};
+    // the messages the batch sends, which whoever hosts the turns has enter
+    // their conversations, telling what came of each after its text
+    std::vector<engine_message> sends     = {};
 };
 
 // the values the user typed, by stored key: proxies key deepwiki, a yes
@@ -227,6 +245,12 @@ const char * engine_platform();
 // conversations a batch erases, so the turn of each stops before it goes;
 // with no host they go at once
 void engine_erasing(std::function<void(const std::vector<std::string> &)> erase);
+
+// the same host, handed each message a batch sends, once the batch holds: the
+// line that tells what came of it, and whether it entered; with no host none
+// enters
+using engine_told = std::pair<bool, std::string>;
+void engine_sending(std::function<engine_told(const engine_message &)> send);
 
 // the words that may complete a line being typed, as Tab and ? of the console
 // complete it: the commands, their keys and items, a filter after a pipe, each

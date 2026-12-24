@@ -28,6 +28,10 @@ void agent_quit();
 // the conversations a batch erased go, as lib/actions lets them go
 void agent_erase(const std::vector<std::string> & ids);
 
+// a message a batch sends enters its conversation, the model answering it; the
+// line that tells what came of it, and whether it entered
+engine_told agent_send(const engine_message & m);
+
 // an action of the user of a page, as lib/actions runs it, at the moment and
 // with the chance of the server: the turns it starts run, those it stops
 // stop

@@ -530,7 +530,8 @@ static engine_result batch(layer &                target,
         }
     }
     engine_result r{ true, join(out, "\n"), {}, ctx.compact, saved, ctx.forget };
-    r.unchanged = out.empty() && !ctx.compact;
+    r.sends     = ctx.sends;
+    r.unchanged = out.empty() && !ctx.compact && ctx.sends.empty();
     if (r.unchanged) {
         r.text = comment("no change");
     }

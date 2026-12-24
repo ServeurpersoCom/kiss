@@ -15,7 +15,7 @@ import { ERROR_PREFIX, REMOVED, RUNNING_CONFIG, STARTUP_CONFIG, beyond, comment 
 import { FACTORY_FILE, NEWLINE, SITE_CONFIG_URL, SPACE, storeName } from '../lib/config.js';
 import factoryText from '../../client.conf?raw';
 import { commands, modules } from './registry.js';
-import { erase, told } from '../lib/local.js';
+import { deliver, erase, told } from '../lib/local.js';
 import {
 	engine,
 	type Ask,
@@ -373,6 +373,11 @@ export async function run(text: string, role: Role, scope: Scope = {}): Promise<
 				// the conversations the batch erased go as those the user erases do,
 				// the turn of each stopped first
 				if (attempt.forgot.length) erase(attempt.forgot);
+				for (const message of attempt.sends) {
+					const sent = deliver(message);
+					attempt.ok &&= sent.ok;
+					lines.push(sent.text);
+				}
 			}
 			return {
 				ok: attempt.ok,

@@ -619,6 +619,9 @@ static std::string waiting_json(const held & h) {
         yyjson_mut_val * one = yyjson_mut_arr_add_obj(made.get(), list);
         json_put(made.get(), one, "id", w.id);
         json_put(made.get(), one, "text", seal_text(w.text, g_sealed));
+        if (!w.by.from.empty()) {
+            json_put(made.get(), one, "from", w.by.from);
+        }
     }
     return json_write(made);
 }

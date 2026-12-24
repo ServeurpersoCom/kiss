@@ -31,5 +31,9 @@
 	},
 	"scheduled": {
 		"message": "Scheduled message of {moment}, the user is away:\n\n{text}"
+	},
+	"sent": {
+		"message": "Message from conversation {id}. To answer it, run send {id} <message> with your config tool.\n\n{text}",
+		"copy": "You are now in the copy."
 	}
 }

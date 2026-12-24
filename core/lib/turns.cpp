@@ -34,9 +34,12 @@ std::string turns_command(const std::string & id, const std::string & input, dou
     return "";
 }
 
-std::string turns_wait(const std::string & id, const std::string & entry, const std::string & text) {
+std::string turns_wait(const std::string &         id,
+                       const std::string &         entry,
+                       const std::string &         text,
+                       const conversation_writer & by) {
     const auto it = g_turns.find(id);
-    return it != g_turns.end() && turn_waits(*it->second, entry, text) ? "" : AGENT_BUSY;
+    return it != g_turns.end() && turn_waits(*it->second, entry, text, by) ? "" : AGENT_BUSY;
 }
 
 bool turns_reword(const std::string & id, const std::string & entry, const std::string & text) {

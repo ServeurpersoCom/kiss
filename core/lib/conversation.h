@@ -87,6 +87,10 @@ struct conversation_entry {
     std::string                       scheduled;
     // user, the number of the automation that wrote it, 0 for the user
     size_t                            automation = 0;
+    // user, the conversation whose model sent it, empty for the user, and how
+    // many models sent each other in a row up to it
+    std::string                       from;
+    size_t                            hops = 0;
     // assistant, compaction when it writes the summary of the history alone
     std::vector<conversation_round>   rounds;
     std::optional<std::string>        error;
@@ -118,6 +122,9 @@ struct conversation {
 constexpr const char * CONVERSATION_MODEL = "conversation model";
 constexpr const char * CONVERSATION_TITLE = "conversation title";
 constexpr const char * CONVERSATION_AT    = "conversation at";
+
+// the key of the messages models may send each other in a row
+constexpr const char * MAX_HOPS = "max-hops";
 
 // a file of conversations read whole, or refused with where it goes wrong:
 // every conversation once, each a tree, then the lines it gained since, one a
@@ -170,22 +177,34 @@ size_t conversation_append(conversation &                     c,
                            const std::string &                id,
                            double                             now);
 
+// who wrote a message when the user did not: the automation of a number, or the
+// model of the conversation from names, after so many in a row between models
+struct conversation_writer {
+    size_t      automation = 0;
+    std::string from       = {};
+    size_t      hops       = 0;
+};
+
 // a message of the user entering the conversation the same way, scheduled the
-// moment it was set for when it came due, automation the number of the one that
-// wrote it; the conversation takes its title from it while it has none; returns
+// moment it was set for when it came due, by who wrote it; the conversation takes its title from it while it has none; returns
 // its index
 size_t conversation_say(conversation &                     c,
                         const std::optional<std::string> & parent,
                         const std::string &                text,
                         const std::string &                id,
                         double                             now,
-                        const std::string &                scheduled  = {},
-                        size_t                             automation = 0);
+                        const std::string &                scheduled = {},
+                        const conversation_writer &        by        = {});
 
 // the entries from the first one to the one an id names, that one last, none
 // when no entry has it: the history of a reply, read where the conversation
 // holds it
 std::vector<const conversation_entry *> conversation_path(const conversation & c, const std::string & id);
+
+// how many messages models sent each other in a row up to an entry: those the
+// last message counts, but one an automation or a schedule wrote, which the
+// user did not write either
+size_t conversation_hops(const conversation & c, const std::string & id);
 
 // a message of a history as the model reads it: one of the user, or the
 // rounds of one turn of the assistant, where the conversation holds them

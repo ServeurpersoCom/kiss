@@ -4,7 +4,16 @@
 	import Status from './Status.svelte';
 	import Icon from './Icon.svelte';
 	import Dialog from './Dialog.svelte';
-	import { CLI, COPIED_MS, KEY_ENTER, KEY_ESCAPE, SLASH, ago, stamp } from '../../lib/config.js';
+	import {
+		CLI,
+		COPIED_MS,
+		KEY_ENTER,
+		KEY_ESCAPE,
+		SLASH,
+		ago,
+		shown,
+		stamp
+	} from '../../lib/config.js';
 	import { clock } from '../clock.svelte.js';
 	import { following, source } from '../../lib/conversation.js';
 	import {
@@ -113,6 +122,12 @@
 	</button>
 {/snippet}
 
+{#snippet sender()}
+	{#if message.role === 'user' && message.from}
+		<span class="time" title="conversation {message.from}">From {shown(message.from)}</span>
+	{/if}
+{/snippet}
+
 {#snippet when()}
 	<span class="time" title={stamp(message.time)}>{ago(message.time, clock.now)}</span>
 {/snippet}
@@ -190,6 +205,7 @@
 					<Icon name="close" />
 				</button>
 			{:else if waiting}
+				{@render sender()}
 				<button onclick={begin} aria-label="Edit">
 					<Icon name="edit" />
 				</button>
@@ -197,6 +213,7 @@
 					<Icon name="close" />
 				</button>
 			{:else if message.role === 'user'}
+				{@render sender()}
 				{#if message.scheduled}
 					<span class="time" title={message.scheduled}>Scheduled</span>
 				{/if}

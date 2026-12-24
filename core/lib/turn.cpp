@@ -207,11 +207,10 @@ static void rest(turn & t, double now, const std::string & parent) {
     if (!t.waiting.empty()) {
         const turn_waiting next = t.waiting.front();
         t.waiting.erase(t.waiting.begin());
-        t.compact = false;
-        const bool enters =
-            reply(t, now, [&](conversation & c) {
-                return c.entries[conversation_say(c, parent, next.text, next.id, now, {}, next.automation)].id;
-            }).empty();
+        t.compact         = false;
+        const bool enters = reply(t, now, [&](conversation & c) {
+                                return c.entries[conversation_say(c, parent, next.text, next.id, now, {}, next.by)].id;
+                            }).empty();
         if (!enters) {
             t.waiting.clear();
         }
@@ -295,7 +294,7 @@ static std::optional<turn_waiting> automation(turn & t) {
             all.erase(e->automation);
         }
         if (!all.empty() && all.begin()->first <= said) {
-            due = turn_waiting{ conversation_next(t.seed), all.begin()->second, t.origin, all.begin()->first };
+            due = turn_waiting{ conversation_next(t.seed), all.begin()->second, t.origin, { all.begin()->first } };
         }
     });
     return due;
@@ -1413,11 +1412,11 @@ std::string turn_answered(turn & t, const std::string & kind, uint64_t number, c
     return "";
 }
 
-bool turn_waits(turn & t, const std::string & id, const std::string & text) {
+bool turn_waits(turn & t, const std::string & id, const std::string & text, const conversation_writer & by) {
     if (t.state == TURN_DONE) {
         return false;
     }
-    t.waiting.push_back({ id, text, log_current().origin });
+    t.waiting.push_back({ id, text, log_current().origin, by });
     log_info("Core", "Queued message=%s position=%zu", id.c_str(), t.waiting.size());
     library_waiting(t.id, t.waiting);
     return true;

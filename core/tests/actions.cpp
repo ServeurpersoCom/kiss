@@ -21,6 +21,7 @@
 #include "lib/conversation.h"
 #include "lib/json.h"
 #include "lib/library.h"
+#include "lib/prompts-page.h"
 #include "lib/tools.h"
 #include "lib/turns.h"
 #include "tests/factory.h"
@@ -324,7 +325,7 @@ int main() {
         turns_leave(in);
         std::string wrote;
         library_change(in, [&](conversation & c) {
-            wrote = c.entries[conversation_say(c, c.leaf, "auto", "auto", NOW, {}, 1)].id;
+            wrote = c.entries[conversation_say(c, c.leaf, "auto", "auto", NOW, {}, { 1 })].id;
             return std::string();
         });
         run("edit", "{\"id\":" + quoted(in) + ",\"entry\":" + quoted(wrote) + ",\"text\":\"mended\"}");
@@ -336,6 +337,106 @@ int main() {
         turns_leave(in);
         run("erase", "{\"ids\":[" + quoted(in) + "]}");
         engine_run("no automation 1", ENGINE_ADMIN);
+    }
+
+    // what a batch sends to other conversations
+    {
+        engine_sending([&](const engine_message & m) { return actions_sent(m, NOW, seed++); });
+        const auto over = [](const std::string & in) {
+            turns_stop(in, NOW);
+            turns_leave(in);
+        };
+        const std::string here = run("send", "{\"text\":\"one\"}").created;
+        over(here);
+        library_change(here, [](conversation & c) {
+            c.model = "e/m";
+            return std::string();
+        });
+        const auto model = [](const std::string & line, const std::string & in) {
+            return engine_run(line, ENGINE_MCP, {}, in).text;
+        };
+        // the conversation a line tells it opened
+        const auto opened_by = [&](const std::string & told) {
+            std::string out;
+            library_each([&](const conversation & c) {
+                out = told.find("+ conversation " + conversation_shown(c.id)) == 0 ? c.id : out;
+            });
+            over(out);
+            return out;
+        };
+        const std::string there = opened_by(model("send new \"look\\nhere\"", here));
+        const auto        first = held(there);
+        law(first && first->model == "e/m" && first->entries.size() == 2 && first->entries[0].text == "look\nhere" &&
+                first->entries[0].from == here && first->entries[0].hops == 1,
+            "a model opens a conversation on the model of its own, its message naming where it comes from");
+        model("send " + conversation_shown(there) + " more", here);
+        over(there);
+        const std::string back = model("send " + here + " found it", there);
+        over(here);
+        const auto answered = held(here);
+        law(back.find("! sent to " + conversation_shown(here)) == 0 && answered->entries[2].text == "found it" &&
+                answered->entries[2].from == there && answered->entries[2].hops == 2,
+            "an answer goes back the same way, one message further: " + back);
+        engine_run("set max-hops 2", ENGINE_ADMIN);
+        const std::string kept = model("send " + there + " again", here);
+        law(kept == "% max-hops is 2: the user writes before models send more" && held(there)->entries.size() == 4,
+            "models stop sending once that many went without the user: " + kept);
+        law(engine_run("set max-hops 9", ENGINE_MCP).asks.size() == 1, "a model asks the user to go further");
+        engine_run("send " + there + " mine", ENGINE_ADMIN, {}, here);
+        over(there);
+        law(held(there)->entries[4].from.empty() && held(there)->entries[4].hops == 0 &&
+                model("send " + here + " on", there).find("! sent to") == 0,
+            "a message the user sends is theirs, and the count starts again from it");
+        over(here);
+        engine_run("no max-hops", ENGINE_ADMIN);
+        law(model("send new x", "") == "% no conversation here" &&
+                model("send " + here + " x", here) == "% a conversation sends nothing to itself" &&
+                model("send new on none/m x", here).find("names no endpoint") != std::string::npos,
+            "a model out of a conversation sends nothing, nor one to itself, nor on a model of no endpoint");
+
+        // the reply that copies its conversation goes on: one call ran, one
+        // copies it, one is still to go
+        library_change(
+            here,
+            [&](conversation & c) {
+                conversation_entry e;
+                e.role = ROLE_ASSISTANT;
+                conversation_say(c, c.leaf, "split", "u", NOW);
+                conversation_append(c, c.leaf, e, "live", NOW);
+                return std::string();
+            },
+            LIBRARY_REPLY);
+        library_grow(here, "live", [](conversation_entry & e) {
+            conversation_round r;
+            r.calls.resize(3);
+            r.calls[0].result = "ran";
+            r.calls[0].ok     = true;
+            r.calls[0].sent   = true;
+            r.calls[1].sent   = true;
+            e.rounds.push_back(r);
+        });
+        const size_t      thread = conversation_path(*held(here), "live").size();
+        const std::string copy   = opened_by(model("send copy go left", here));
+        const auto        c      = held(copy);
+        const auto        path   = conversation_path(*c, *c->leaf);
+        const auto &      calls  = path[thread - 1]->rounds.at(0).calls;
+        law(path.size() == thread + 2 && c->title == "go left" && path[thread]->text == "go left" &&
+                path[0]->id != held(here)->entries[0].id && calls.size() == 2 && calls[0].result == "ran" &&
+                calls[1].ok == true && calls[1].result == prompts_copy(),
+            "a copy holds the thread up to the call that made it, which answers so, then the message");
+
+        library_follower page;
+        library_follow(page, NOW);
+        run("command", "{\"id\":" + quoted(there) + ",\"input\":\"show version\"}");
+        model("send " + there + " wait", here);
+        const std::string events = library_follow(page, NOW);
+        law(events.find("\"text\":\"wait\",\"from\":" + quoted(here)) != std::string::npos,
+            "a message for a conversation whose turn goes waits for it, told with where it comes from");
+        for (const std::string & gone : { here, there, copy }) {
+            over(gone);
+        }
+        run("erase", "{\"ids\":[" + quoted(here) + "," + quoted(there) + "," + quoted(copy) + "]}");
+        engine_sending({});
     }
 
     // a message leaves with all that follows it, as the page has it

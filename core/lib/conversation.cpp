@@ -191,8 +191,9 @@ static const check_t & file() {
             return all;
         };
         const fields_t messages = {
-            { USER, object(with({ { "role", constant(USER) }, { "text", string } }),
-             { { "scheduled", string }, { "automation", number } }) },
+            { USER,
+             object(with({ { "role", constant(USER) }, { "text", string } }),
+             { { "scheduled", string }, { "automation", number }, { "from", string }, { "hops", number } }) },
             { ASSISTANT, object(with({ { "role", constant(ASSISTANT) }, { "rounds", array(round) } }),
              { { "error", string }, { "stats", stats }, { "compaction", yes } }) },
             { CLI, object(with(
@@ -312,6 +313,8 @@ static conversation_entry entry_of(yyjson_val * v) {
             e.text       = field_text(v, "text");
             e.scheduled  = field_text(v, "scheduled");
             e.automation = (size_t) yyjson_get_num(yyjson_obj_get(v, "automation"));
+            e.from       = field_text(v, "from");
+            e.hops       = (size_t) yyjson_get_num(yyjson_obj_get(v, "hops"));
             break;
         case ROLE_ASSISTANT:
             yyjson_arr_foreach(yyjson_obj_get(v, "rounds"), i, n, x) {
@@ -517,6 +520,10 @@ static yyjson_mut_val * message_val(yyjson_mut_doc * d, const conversation_entry
             }
             if (e.automation) {
                 yyjson_mut_obj_add_uint(d, o, "automation", e.automation);
+            }
+            if (!e.from.empty()) {
+                json_put(d, o, "from", e.from);
+                yyjson_mut_obj_add_uint(d, o, "hops", e.hops);
             }
             break;
         case ROLE_ASSISTANT:
@@ -736,7 +743,7 @@ size_t conversation_say(conversation &                     c,
                         const std::string &                id,
                         double                             now,
                         const std::string &                scheduled,
-                        size_t                             automation) {
+                        const conversation_writer &        by) {
     if (c.title.empty()) {
         c.title = conversation_cut(text, TITLE_LENGTH);
     }
@@ -744,8 +751,20 @@ size_t conversation_say(conversation &                     c,
     e.role       = ROLE_USER;
     e.text       = text;
     e.scheduled  = scheduled;
-    e.automation = automation;
+    e.automation = by.automation;
+    e.from       = by.from;
+    e.hops       = by.hops;
     return conversation_append(c, parent, std::move(e), id, now);
+}
+
+size_t conversation_hops(const conversation & c, const std::string & id) {
+    size_t hops = 0;
+    for (const conversation_entry * e : conversation_path(c, id)) {
+        if (e->role == ROLE_USER && !e->automation && e->scheduled.empty()) {
+            hops = e->hops;
+        }
+    }
+    return hops;
 }
 
 // an entry follows one that stands before it, so one walk over the entries

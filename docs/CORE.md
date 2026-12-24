@@ -95,9 +95,9 @@ A line takes one filter, after its first pipe outside quotes, as IOS does: `| in
 ### Words
 
 A key is two fixed words, a module then a key, but for the modules that are one key each, `model`,
-`system-prompt` and `automation`, what every conversation starts from. A key of a collection takes
-the item name next, and the value always comes last. The word after a collection names a key when it
-names one, else an item.
+`system-prompt`, `automation` and `max-hops`, what every conversation starts from. A key of a
+collection takes the item name next, and the value always comes last. The word after a collection
+names a key when it names one, else an item.
 
 A word that names something already there may be any prefix that names it alone, the way Cisco IOS
 reads a line: a command, a module, a key, a filter, the value of an enum (`set tools use bash al`
@@ -402,6 +402,34 @@ this message was scheduled`. A message the user writes meanwhile brings the ques
 
 A server that was off at the moment skips the message: as it starts, the line that set it enters the
 conversation, `% missed, KiSS was not running`. A detached page keeps no schedule, as it may close.
+
+### Messages between conversations
+
+```
+send new on hugging-face/Qwen/Qwen4-35B-A3B "Read /srv/app/main.c and send me the bugs you find"
+send copy "Try the other way, and tell me which one is shorter"
+send 4f2a "Look at the tests too"
+```
+
+`send` writes to another conversation, whose model answers there: one that opens for the message,
+one that opens on a copy of this thread, or one that stands. There is no other notion: what opens is
+a conversation as any, which the user reads, writes in and erases. It opens on the model of the one
+that sends, unless `on` names another.
+
+The message a model sends holds `from`, the conversation it comes from, and `hops`, how many
+messages models sent each other in a row up to it. Its reader sees it behind a line that says where
+it comes from and how to answer, the text of `sent` in the `prompts.json` of the page, so no model is
+to tell it. Nothing comes back by itself: the other one answers with a `send` of its own, or is read
+with `show messages <id> last`. What the user types is theirs: no `from`, and the count starts again
+from it. A message for a conversation that answers waits as one of the user does, and enters
+between two rounds.
+
+`max-hops` bounds the count, 30 by default, and a model asks the user to raise it. It bounds a
+chain, not how many conversations a model opens. A model out of a conversation, an MCP client,
+sends nothing.
+
+A copy holds the thread up to the call that made it, which answers there that this is the copy; the
+calls after it in the same round stay out.
 
 ## Events and actions
 

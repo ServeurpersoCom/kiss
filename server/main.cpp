@@ -102,6 +102,7 @@ int main(int argc, char ** argv) {
         log_error("Engine", "%s skips %s", STARTUP_CONFIG, s.c_str());
     }
     engine_erasing(agent_erase);
+    engine_sending(agent_send);
     store_open(conversations);
     quit_thread([] {
         while (!quit_ending()) {

@@ -2,7 +2,15 @@ import type { Role } from '../engine/engine.js';
 import type { Outcome } from './types.js';
 import { DB_NAME, SECOND_MS, storeName } from './config.js';
 import { keepConversations, listConversations, takeConversations } from './db.js';
-import { host, type Asked, type Awaited, type Named, type Sent, type Server } from './shared.js';
+import {
+	host,
+	type Asked,
+	type Awaited,
+	type Named,
+	type Outgoing,
+	type Sent,
+	type Server
+} from './shared.js';
 
 // a request that carries a key follows no redirect, as those of the server do
 // not: the key would go to an address the configuration does not name
@@ -313,6 +321,14 @@ export function act(name: string, body: object): { id?: string } {
 export function erase(ids: readonly string[]): void {
 	host.erased(ids, now());
 	tend();
+}
+
+// a message a batch sends enters its conversation, the turn that answers it
+// tended; whether it did, and the line that tells it
+export function deliver(message: Outgoing): { ok: boolean; text: string } {
+	const told = host.sent(message, now(), seed());
+	tend();
+	return told;
 }
 
 // whether a turn runs on the page, in a conversation other than the one given
