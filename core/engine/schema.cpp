@@ -2,6 +2,7 @@
 
 #include "engine/schema.h"
 
+#include "engine/moment.h"
 #include "engine/near.h"
 #include "engine/parse.h"
 #include "engine/values.h"
@@ -387,7 +388,7 @@ words_t schema_next(const engine_reader & config,
         if (def->named && words.size() == 2) {
             words_t names = all(module);
             if (value) {
-                names.push_back(hint(def->moment ? "HH:MM or +30m" : "name"));
+                names.push_back(hint(def->moment ? MOMENT_FORMS : "name"));
             }
             return names;
         }
