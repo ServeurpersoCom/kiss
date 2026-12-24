@@ -53,7 +53,7 @@ export interface Key {
 	max?: number;
 	integer?: boolean;
 	// one value per item of a collection, the item named right before the value:
-	// set endpoints url prod https://example.com/v1
+	// set endpoints url hugging-face https://router.huggingface.co/v1
 	named?: boolean;
 	// the module whose items the value names, offered when it completes: chat
 	// model takes an item of models
@@ -108,9 +108,12 @@ export interface Group {
 export interface Command<P = void> {
 	path: readonly string[];
 	roles: readonly Role[];
-	// what help tells of it: what follows its path, then what it does
+	// what help tells of it: what follows its path, what it does in a few
+	// words, what that leaves to say, and lines that use it
 	usage?: string;
 	help: string;
+	more: string;
+	example?: string;
 	// writes the archive at once, so it runs on a line of its own
 	alone?: true;
 	// the plan the arguments spell; a command without it takes no argument

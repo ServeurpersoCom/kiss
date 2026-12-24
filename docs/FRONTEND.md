@@ -360,7 +360,7 @@ serves the one of the directory it runs in, else `server/client.conf` it embeds:
 relative URL `mcp`. Anyone who can load the page can read it, so a key set there is public.
 
 ```
-set endpoints url prod https://example.com/v1
+set endpoints url hugging-face https://router.huggingface.co/v1
 ```
 
 ## Build

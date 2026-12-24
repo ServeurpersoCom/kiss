@@ -43,8 +43,11 @@ static command make_show_running() {
         { "show", RUNNING_CONFIG },
         false, compile_show_running, next_show_running
     };
-    c.usage = "[all]";
-    c.help  = "what differs from the defaults, or every key";
+    c.usage   = "[all]";
+    c.help    = "what differs from the defaults, or every key";
+    c.example = R"(show running-config
+! every key with its value, the ones about endpoints alone
+show running-config all | include endpoints)";
     return c;
 }
 

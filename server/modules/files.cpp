@@ -47,9 +47,12 @@ static engine_module make_files() {
     quality.help    = "the quality of an image made again";
 
     engine_module m;
-    m.name = "files";
-    m.help = "the tools on files and their limits";
-    m.keys = { shell, load, megapixels, dimension, quality };
+    m.name    = "files";
+    m.help    = "the tools on files and their limits";
+    m.keys    = { shell, load, megapixels, dimension, quality };
+    m.example = R"(! smaller images, for a model that reads them slowly
+set files max-dimension 1280
+set files jpeg-quality 70)";
     return m;
 }
 

@@ -8,6 +8,7 @@ const ADDED = [
 	'export',
 	'import',
 	'show css',
+	'show version',
 	'display',
 	'style | exclude <(color|length|font)>',
 	'endpoints proxy',

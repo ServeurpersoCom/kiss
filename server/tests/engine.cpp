@@ -115,6 +115,7 @@ int main() {
         }
         law(old.empty(), "every example of the help reads: " + old);
         erased("lab");
+        erased("startup-config");
         engine_start(configs.u8string(), "test");
     }
 

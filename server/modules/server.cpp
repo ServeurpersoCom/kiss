@@ -143,6 +143,11 @@ static engine_module make_server() {
     m.name     = "server";
     m.help     = "this server: where it listens, its name, its log";
     m.keys     = { address, port, hostname, key, cwd, level, buffer, proxy };
+    m.more     = R"(On the console of the server, exit or quit stops it.)";
+    m.example  = R"(set server hostname lab
+! open to the network: a key first, which KiSS asks the user for
+set server key
+set server listen-address 0.0.0.0)";
     m.validate = validate;
     m.prepare  = prepare;
     m.apply    = apply;

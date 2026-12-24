@@ -185,6 +185,10 @@ static command make_show() {
     command c = { { "show" }, true, compile_show, next_key_or_item };
     c.usage   = "<key> [name] | <module> [name]";
     c.help    = "what is set";
+    c.more    = R"(show models and show tools ask the servers for all they have, set or not.)";
+    c.example = R"(show endpoints
+show endpoints url
+show models hugging-face/)";
     return c;
 }
 

@@ -129,8 +129,14 @@ static words_t next_write(const completing & c) {
 
 static command make_write() {
     command c = { { "write" }, false, compile_write, next_write, true };
-    c.usage   = "[<key> [name] | erase]";
-    c.help    = "keep what runs for the next start, whole or one key";
+    c.usage   = "[<key> [name] | <module> <name> | erase]";
+    c.help    = "keep what runs for the next start, all of it or a part";
+    c.more    = "write erase does what erase startup-config does.";
+    c.example = R"(! everything
+write
+! one key, then one endpoint with all its keys
+write model
+write endpoints hugging-face)";
     return c;
 }
 

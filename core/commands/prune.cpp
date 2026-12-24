@@ -37,6 +37,9 @@ static step_t compile_prune(const words_t & args) {
 static command make_prune() {
     command c = { { "prune" }, false, compile_prune, nullptr, true };
     c.help    = "delete the versions edits and retries left, all but the thread shown";
+    c.more    = R"(An edited message or an answer asked again keeps its old version beside the new
+one. prune deletes every version the thread does not show, with what follows it.
+The user is asked first. Nothing brings them back.)";
     return c;
 }
 

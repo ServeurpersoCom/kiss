@@ -36,6 +36,8 @@ static command make_show_conversations() {
         false, compile_show_conversations, nullptr
     };
     c.help = "the conversations, by id";
+    c.more = R"(A line each: its id, its date, its title, its own model, the next message it
+sends later. A * marks this one.)";
     return c;
 }
 

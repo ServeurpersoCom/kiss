@@ -32,13 +32,17 @@ void engine_host_command(const words_t &     path,
                          bool                alone,
                          const std::string & reserved,
                          const std::string & usage,
-                         const std::string & help) {
+                         const std::string & help,
+                         const std::string & more,
+                         const std::string & example) {
     command c;
     c.path    = path;
     c.module  = false;
     c.alone   = alone;
     c.usage   = usage;
     c.help    = help + (reserved.empty() ? "" : ", the " + reserved + " only");
+    c.more    = more;
+    c.example = example;
     c.compile = [path, reserved](const words_t & args) {
         words_t words = path;
         words.insert(words.end(), args.begin(), args.end());

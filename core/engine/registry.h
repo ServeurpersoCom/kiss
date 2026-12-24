@@ -181,7 +181,9 @@ void engine_host_command(const words_t &     path,
                          bool                alone,
                          const std::string & reserved,
                          const std::string & usage,
-                         const std::string & help);
+                         const std::string & help,
+                         const std::string & more,
+                         const std::string & example);
 void engine_host_commands_clear();
 
 // the command the words spell and the words after its path; incomplete when

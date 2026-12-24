@@ -21,7 +21,7 @@ Any output takes a filter: | include, exclude, begin or count <pattern>
 ```
 compact: summarize the history of this conversation
 copy <config> <config>: copy a configuration over another
-erase <id> | conversations | <config>: erase a conversation, all but the pinned ones, or a configuration
+erase <id> | conversations | <config>: delete conversations, or a configuration
 help [word] | all: this help, or the one of a word
 no <key> [name] [value] | <module> <name>: take back a key, or an item whole
 prune: delete the versions edits and retries left, all but the thread shown
@@ -34,7 +34,14 @@ show running-config [all]: what differs from the defaults, or every key
 show saves [name]: the saves, or the lines of one
 show startup-config: what KiSS starts with
 show version: the version of this server
-write [<key> [name] | erase]: keep what runs for the next start, whole or one key
+write [<key> [name] | <module> <name> | erase]: keep what runs for the next start, all of it or a part
+```
+
+### compact
+
+```
+The model then reads the summary and the last messages. The thread keeps every one.
+models compaction-trigger-tokens does it by itself, at the size you choose.
 ```
 
 ### copy
@@ -51,7 +58,31 @@ copy lab running-config
 ### erase
 
 ```
-erase running-config goes back to the defaults, erase startup-config starts on them.
+erase <id>: that conversation, pinned or not, the first characters of its id being enough
+erase conversations: all of them but the pinned ones
+erase running-config: the settings go back to the defaults now
+erase startup-config: they go back to the defaults at the next start
+erase <save>: that save
+
+The user is asked first. Nothing brings back what is gone.
+
+Example:
+! find the id, then erase that one
+show conversations
+erase 4f2a
+erase lab
+```
+
+### help
+
+```
+Example:
+! a command, a module, one key
+help erase
+help endpoints
+help endpoints timeout
+! the same, asked from the line being typed
+set endpoints ?
 ```
 
 ### no
@@ -65,6 +96,14 @@ no model
 no mcp exa
 ```
 
+### prune
+
+```
+An edited message or an answer asked again keeps its old version beside the new
+one. prune deletes every version the thread does not show, with what follows it.
+The user is asked first. Nothing brings them back.
+```
+
 ### set
 
 ```
@@ -73,6 +112,100 @@ set endpoints url hugging-face https://router.huggingface.co/v1
 set endpoints key hugging-face
 ! KiSS then asks the user for the key, out of the chat
 set model hugging-face/Qwen/Qwen4-35B-A3B
+```
+
+### show
+
+```
+show models and show tools ask the servers for all they have, set or not.
+
+Example:
+show endpoints
+show endpoints url
+show models hugging-face/
+```
+
+### show conversations
+
+```
+A line each: its id, its date, its title, its own model, the next message it
+sends later. A * marks this one.
+```
+
+### show diff
+
+```
+A configuration is running-config, startup-config or a save by its name.
+
+Example:
+! what write would keep
+show diff startup-config running-config
+```
+
+### show logging
+
+```
+server log-buffer sets how much is kept, server log-level how much is said.
+
+Example:
+show logging | include error
+```
+
+### show running-config
+
+```
+Example:
+show running-config
+! every key with its value, the ones about endpoints alone
+show running-config all | include endpoints
+```
+
+### show saves
+
+```
+Example:
+show saves
+show saves lab
+```
+
+### show startup-config
+
+```
+What write kept. Before the first one, KiSS starts on the defaults.
+```
+
+### show version
+
+```
+The name before it is the one set server hostname gives.
+```
+
+### write
+
+```
+write erase does what erase startup-config does.
+
+Example:
+! everything
+write
+! one key, then one endpoint with all its keys
+write model
+write endpoints hugging-face
+```
+
+### filter
+
+```
+| include <pattern>: the lines that match it
+| exclude <pattern>: the lines that do not
+| begin <pattern>: from the first line that matches it
+| count <pattern>: how many match it
+
+It goes at the end of a line. The pattern is a regular expression that minds case.
+
+Example:
+show running-config | include endpoints
+show running-config | exclude ^set (tools|style)
 ```
 
 ## Settings
@@ -136,6 +269,11 @@ max-load <bytes>: a file loaded whole at most [52428800]
 max-megapixels <number>: an image read at most [100]
 max-dimension <pixels>: the longest side of an image sent at most [1920]
 jpeg-quality <1..100>: the quality of an image made again [85]
+
+Example:
+! smaller images, for a model that reads them slowly
+set files max-dimension 1280
+set files jpeg-quality 70
 ```
 
 ### mcp: the MCP servers, whose tools the model gets
@@ -214,6 +352,14 @@ working-directory <path>: the directory its tools start in, in the startup-confi
 log-level error|info|debug: how much the log says [debug]
 log-buffer <bytes>: what show logging keeps [65536]
 log-proxy <ip>: the reverse proxy whose X-Real-IP the log trusts, in the startup-config or on the console only
+
+On the console of the server, exit or quit stops it.
+
+Example:
+set server hostname lab
+! open to the network: a key first, which KiSS asks the user for
+set server key
+set server listen-address 0.0.0.0
 ```
 
 ### shells: the shells of the model, a tool each
@@ -230,6 +376,11 @@ set shells command box "ssh box bash -s"
 
 ```
 system-prompt <text>: what the model reads first
+
+Example:
+set system-prompt "Answer in French, in a few words"
+! none
+no system-prompt
 ```
 
 ### tools: what the model may use

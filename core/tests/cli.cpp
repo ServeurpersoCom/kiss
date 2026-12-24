@@ -123,6 +123,7 @@ static void declared() {
     display.name = "display";
     fold.help    = "how a call folds";
     display.help = "how the thread shows a turn";
+    display.more = "a page alone has it";
     display.keys = { fold };
     engine_declare(display);
     engine_key proxy("proxy", ENGINE_STRING);
@@ -853,6 +854,9 @@ int main() {
         const std::string whole = user("help all");
         law(holds(whole, endpoints) && holds(whole, user("help conversation")), "help all tells everything");
         law(!holds(user("help endpoints | include timeout"), "protocol"), "a filter narrows it as any output");
+        law(holds(user("help filter"), "| count <pattern>: ") && user("show model | ?") == user("help filter") &&
+                user("show model | include ?") == user("help filter") && holds(whole, user("help filter")),
+            "a ? after a pipe tells the filters");
     }
 
     // a module that is one key, with no word after it

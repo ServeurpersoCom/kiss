@@ -20,6 +20,12 @@ static command make_help() {
     command c = { { "help" }, false, compile_help, next_help };
     c.usage   = "[word] | all";
     c.help    = "this help, or the one of a word";
+    c.example = R"(! a command, a module, one key
+help erase
+help endpoints
+help endpoints timeout
+! the same, asked from the line being typed
+set endpoints ?)";
     return c;
 }
 

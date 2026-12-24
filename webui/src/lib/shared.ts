@@ -266,6 +266,8 @@ export interface Hosted {
 	reserved?: string;
 	usage?: string;
 	help?: string;
+	more?: string;
+	example?: string;
 }
 
 // what a command the page ran said of its words, or why it refused them

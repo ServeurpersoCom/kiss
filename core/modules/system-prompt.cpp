@@ -10,9 +10,12 @@ static engine_module make_system_prompt() {
     text.help = "what the model reads first";
 
     engine_module m;
-    m.name = "system-prompt";
-    m.help = "what the model reads first";
-    m.keys = { text };
+    m.name    = "system-prompt";
+    m.help    = "what the model reads first";
+    m.keys    = { text };
+    m.example = R"(set system-prompt "Answer in French, in a few words"
+! none
+no system-prompt)";
     return m;
 }
 

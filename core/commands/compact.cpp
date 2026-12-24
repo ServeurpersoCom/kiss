@@ -23,6 +23,8 @@ static step_t compile_compact(const words_t & args) {
 static command make_compact() {
     command c = { { "compact" }, false, compile_compact, nullptr };
     c.help    = "summarize the history of this conversation";
+    c.more    = R"(The model then reads the summary and the last messages. The thread keeps every one.
+models compaction-trigger-tokens does it by itself, at the size you choose.)";
     return c;
 }
 

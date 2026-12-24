@@ -81,7 +81,9 @@ const hosted: Hosted[] = commands.map((c) => ({
 	alone: c.alone,
 	reserved: c.roles.includes('llm') ? undefined : c.roles.join(' and '),
 	usage: c.usage,
-	help: c.help
+	help: c.help,
+	more: c.more,
+	example: c.example
 }));
 
 // the configurations the browser keeps, by name

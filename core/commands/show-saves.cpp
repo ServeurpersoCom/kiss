@@ -47,8 +47,10 @@ static command make_show_saves() {
         { "show", SAVES },
         false, compile_show_saves, next_show_saves
     };
-    c.usage = "[name]";
-    c.help  = "the saves, or the lines of one";
+    c.usage   = "[name]";
+    c.help    = "the saves, or the lines of one";
+    c.example = R"(show saves
+show saves lab)";
     return c;
 }
 

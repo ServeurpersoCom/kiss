@@ -22,6 +22,20 @@ static const char * const INTRO =
     "KiSS asks the user by itself when a line needs their yes. A no stays a no.\n"
     "Any output takes a filter: | include, exclude, begin or count <pattern>";
 
+static const char * const FILTER = "filter";
+
+static const char * const FILTERS =
+    "| include <pattern>: the lines that match it\n"
+    "| exclude <pattern>: the lines that do not\n"
+    "| begin <pattern>: from the first line that matches it\n"
+    "| count <pattern>: how many match it\n"
+    "\n"
+    "It goes at the end of a line. The pattern is a regular expression that minds case.\n"
+    "\n"
+    "Example:\n"
+    "show running-config | include endpoints\n"
+    "show running-config | exclude ^set (tools|style)";
+
 static const char * const MORE = "help <word> tells more of one, help all tells everything.";
 
 // a line of a list: what to type, then what it is
@@ -151,6 +165,7 @@ static std::string everything() {
     }
     words_t out = { INTRO, title("Commands"), listed(rows) };
     out.insert(out.end(), told.begin(), told.end());
+    out.push_back(subtitle(FILTER) + "\n\n" + FILTERS);
     out.push_back(title("Settings"));
     for (const std::string & name : module_names()) {
         const engine_module & m = *find_module(name);
@@ -160,7 +175,7 @@ static std::string everything() {
 }
 
 words_t help_words() {
-    std::set<std::string> names = { ALL };
+    std::set<std::string> names = { ALL, FILTER };
     for (const command * c : walk({}).pool) {
         names.insert(c->path[0]);
     }
@@ -178,6 +193,9 @@ std::string help_of(const words_t & words) {
     const std::string first = choose(words[0], help_words(), "help");
     if (first == ALL && words.size() == 1) {
         return everything();
+    }
+    if (first == FILTER) {
+        return FILTERS;
     }
     if (const engine_module * m = find_module(first)) {
         if (words.size() == 1 || flat(*m)) {
@@ -204,6 +222,12 @@ std::string help_of(const words_t & words) {
     return w.found && w.found->module ? told + "\n\n# Settings\n\n" + listed(modules_rows()) : told;
 }
 
+bool help_filter(const std::string & spec) {
+    // a ? alone is no pattern
+    const std::string asked = trim(spec);
+    return asked == "?" || trim(asked.substr(std::min(asked.size(), asked.find_first_of(" \t")))) == "?";
+}
+
 std::optional<words_t> help_asked(const std::string & head) {
     const std::string line = trim(head);
     if (line != "?" && (line.size() < 2 || line.substr(line.size() - 2) != " ?")) {
@@ -228,12 +252,12 @@ std::optional<words_t> help_asked(const std::string & head) {
 words_t help_missing() {
     words_t out;
     for (const command * c : walk({}).pool) {
-        if (c->help.empty()) {
+        if (c->help.empty() || (c->more.empty() && c->example.empty())) {
             out.push_back(join(c->path, " "));
         }
     }
     for (const engine_module & m : schema_modules()) {
-        if (m.help.empty()) {
+        if (m.help.empty() || (m.more.empty() && m.example.empty())) {
             out.push_back(m.name);
         }
         for (const engine_key & k : m.keys) {

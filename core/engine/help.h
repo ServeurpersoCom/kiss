@@ -8,16 +8,20 @@
 #include <optional>
 
 // what help tells of the words after it, or of the line a ? ends: nothing, the
-// commands and the modules; all, everything; a command by its path; a module,
-// or one of its keys
+// commands and the modules; all, everything; filter, what a pipe takes; a
+// command by its path; a module, or one of its keys
 std::string help_of(const words_t & words);
 
-// the words help takes first: all, the commands, the modules
+// the words help takes first: all, filter, the commands, the modules
 words_t help_words();
 
 // the words of a line a ? asks the help of, none when the ? is text, the end of
 // a value; the line without its filter
 std::optional<words_t> help_asked(const std::string & head);
 
-// the commands, modules and keys that say nothing of themselves
+// whether a ? stands where a filter, or its pattern, goes
+bool help_filter(const std::string & spec);
+
+// the commands and modules that say no more than their one line, and the keys
+// that say nothing
 words_t help_missing();

@@ -24,7 +24,9 @@ static command make_show_logging() {
         { "show", "logging" },
         false, compile_show_logging, nullptr
     };
-    c.help = "the last lines of the log";
+    c.help    = "the last lines of the log";
+    c.more    = R"(server log-buffer sets how much is kept, server log-level how much is said.)";
+    c.example = R"(show logging | include error)";
     return c;
 }
 

@@ -8,30 +8,62 @@ What the page adds to [CLI.md](CLI.md), `help <word>` for each.
 
 ```
 attach: show the conversations of the KiSS server, the user only
+
+That server is the one mcp url backend names. It keeps them, and answers even with
+the page closed.
+
+Example:
+set mcp url backend http://127.0.0.1:8089/mcp
+attach
 ```
 
 ## detach
 
 ```
-detach: leave it for the conversations of this browser, the user only
+detach: leave the KiSS server for the conversations of this browser, the user only
+
+Each keeps its own: none is copied nor deleted.
 ```
 
 ## export
 
 ```
-export [<id> | conversations | <config>]: offer the user a file: this conversation, another, all, or a configuration with its keys
+export [<id> | conversations | <config>]: offer the user a file: conversations, or a configuration
+
+The file of a configuration holds its keys in clear. import reads both back.
+
+Example:
+! this conversation, then all, then the settings
+export
+export conversations
+export running-config
 ```
 
 ## import
 
 ```
 import: ask the user for a file, conversations or lines
+
+Conversations join the others, those already here skipped. Lines run as if typed.
 ```
 
 ## show css
 
 ```
 show css: the CSS of the page by component, to aim a style sheet
+
+A selector copied from it aims at that component alone: help style.
+
+Example:
+show css | include composer
+```
+
+## show version
+
+```
+show version: the version of the page and of its KiSS servers
+
+A line each. A server that does not answer is left out.
 ```
 
 ## display

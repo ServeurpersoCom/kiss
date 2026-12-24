@@ -88,8 +88,18 @@ static words_t next_erase(const completing & c) {
 static command make_erase() {
     command c = { { "erase" }, false, compile_erase, next_erase, true };
     c.usage   = "<id> | conversations | <config>";
-    c.help    = "erase a conversation, all but the pinned ones, or a configuration";
-    c.more    = "erase running-config goes back to the defaults, erase startup-config starts on them.";
+    c.help    = "delete conversations, or a configuration";
+    c.more    = R"(erase <id>: that conversation, pinned or not, the first characters of its id being enough
+erase conversations: all of them but the pinned ones
+erase running-config: the settings go back to the defaults now
+erase startup-config: they go back to the defaults at the next start
+erase <save>: that save
+
+The user is asked first. Nothing brings back what is gone.)";
+    c.example = R"(! find the id, then erase that one
+show conversations
+erase 4f2a
+erase lab)";
     return c;
 }
 

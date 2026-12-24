@@ -32,8 +32,11 @@ static command make_show_diff() {
         { "show", "diff" },
         false, compile_show_diff, next_show_diff
     };
-    c.usage = "<config> <config>";
-    c.help  = "what two configurations have different";
+    c.usage   = "<config> <config>";
+    c.help    = "what two configurations have different";
+    c.more    = R"(A configuration is running-config, startup-config or a save by its name.)";
+    c.example = R"(! what write would keep
+show diff startup-config running-config)";
     return c;
 }
 

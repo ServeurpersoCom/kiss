@@ -55,6 +55,10 @@ struct step {
 static step compile(const std::string & text, bool alone, const layer & target) {
     const auto [head, spec] = split_filter(text);
     std::optional<filter_t> filter;
+    if (spec && help_filter(*spec)) {
+        const std::string told = help_of({ "filter" });
+        return { [told](context &) { return told; }, filter };
+    }
     if (spec) {
         filter = compile_filter(*spec);
     }

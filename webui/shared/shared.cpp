@@ -246,7 +246,8 @@ __attribute__((export_name("engine_boot"))) int engine_boot(const char * text, s
         yyjson_arr_foreach(yyjson_obj_get(v, "commands"), i, n, c) {
             engine_host_command(words_of(yyjson_obj_get(c, "path")), yyjson_is_true(yyjson_obj_get(c, "alone")),
                                 json_text(yyjson_obj_get(c, "reserved")), json_text(yyjson_obj_get(c, "usage")),
-                                json_text(yyjson_obj_get(c, "help")));
+                                json_text(yyjson_obj_get(c, "help")), json_text(yyjson_obj_get(c, "more")),
+                                json_text(yyjson_obj_get(c, "example")));
         }
         const std::string refused = engine_factory(json_text(yyjson_obj_get(v, "factory")));
         if (!refused.empty()) {
