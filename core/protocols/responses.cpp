@@ -223,7 +223,9 @@ static std::optional<api_delta> read_event(const std::string & data) {
         return out;
     }
     if (type == "error") {
-        out.error = json_text(yyjson_obj_get(e, "message"));
+        // its reference puts the message in the event, its server in an error
+        yyjson_val * error = yyjson_obj_get(e, "error");
+        out.error          = json_text(yyjson_obj_get(error ? error : e, "message"));
         return out;
     }
     return std::nullopt;

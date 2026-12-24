@@ -753,6 +753,16 @@ int main() {
         turn_stopped(t, START + 4 * TICK);
     }
 
+    // an endpoint that breaks its stream without a word is quoted
+    {
+        turn t;
+        open(t, START);
+        stream(t, START + TICK, "data: {\"error\":{\"code\":\"quota\"}}\n\n");
+        law(answer().error ==
+                std::optional<std::string>("http://e/v1 broke the stream: {\"error\":{\"code\":\"quota\"}}"),
+            "an error that holds no message shows as it came: " + answer().error.value_or("none"));
+    }
+
     // the automations, messages that enter by themselves once a reply ended
     {
         const auto held = [&] {

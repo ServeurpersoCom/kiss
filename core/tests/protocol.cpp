@@ -223,7 +223,8 @@ int main() {
         law(add && add->calls[0].index == 2 && add->calls[0].id == "f" && part && part->reasoning == "\n\n" && item &&
                 item->opaque == "{\"type\":\"reasoning\",\"id\":\"r\"}" && phase &&
                 phase->opaque == "{\"type\":\"message\",\"phase\":\"commentary\"}" && done && done->end &&
-                *done->usage == 5 && *rr("{\"type\":\"error\",\"message\":\"no\"}")->error == "no",
+                *done->usage == 5 && *rr("{\"type\":\"error\",\"message\":\"no\"}")->error == "no" &&
+                *rr("{\"type\":\"error\",\"error\":{\"message\":\"no\"}}")->error == "no",
             "responses reads a call by its item, the parts of a summary, the items it needs back, the end");
 
         const auto filtered = read(R"({"choices":[{"delta":{},"finish_reason":"content_filter"}]})");

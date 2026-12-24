@@ -146,7 +146,7 @@ bool reply_piece(reply_asked & a, const char * piece, size_t n, const std::funct
             }
             if (d && d->error) {
                 const std::string why = url + " broke the stream";
-                throw api_error(d->error->empty() ? why : *d->error, "", why);
+                throw api_error(d->error->empty() ? why + ": " + trim(event) : *d->error, "", why);
             }
             if (d) {
                 if (d->stop_kind == API_REFUSAL_PIECE) {
