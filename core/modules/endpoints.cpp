@@ -58,8 +58,29 @@ static engine_module make_endpoints() {
     pause.min   = 0;
     pause.reset = "2";
 
+    url.help      = "its address, /v1 included";
+    speaks.help   = "the API it speaks";
+    key.help      = "its key";
+    auth.help     = "the header that carries the key, the one of the protocol unless set";
+    auth.takes    = "Header: Scheme";
+    headers.help  = "more headers, split by ;";
+    headers.takes = "Name: value; ...";
+    timeout.help  = "how long it may stay silent";
+    timeout.takes = "seconds";
+    retries.help  = "how many times a busy endpoint is asked again";
+    pause.help    = "the wait between two of them";
+    pause.takes   = "seconds";
+
     engine_module m;
     m.name     = "endpoints";
+    m.help     = "the LLM servers";
+    m.example  = R"(set endpoints url hugging-face https://router.huggingface.co/v1
+set endpoints key hugging-face
+! KiSS then asks the user for the key, out of the chat
+show models
+set model hugging-face/Qwen/Qwen4-35B-A3B
+! one of this machine
+set endpoints url local http://127.0.0.1:8080/v1)";
     m.keys     = { url, speaks, key, auth, headers, timeout, retries, pause };
     m.validate = validate;
     return m;

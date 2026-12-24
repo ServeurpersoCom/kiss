@@ -7,8 +7,11 @@ static engine_module make_system_prompt() {
     engine_key text("", ENGINE_STRING);
     text.reset = "";
 
+    text.help = "what the model reads first";
+
     engine_module m;
     m.name = "system-prompt";
+    m.help = "what the model reads first";
     m.keys = { text };
     return m;
 }

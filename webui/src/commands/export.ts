@@ -56,6 +56,8 @@ function packed(ctx: Context, plan: Plan, minute: string): File {
 export default {
 	path: ['export'],
 	roles: ['user', 'llm'],
+	usage: '[<id> | conversations | <config>]',
+	help: 'offer the user a file: this conversation, another, all, or a configuration with its keys',
 	alone: true,
 	parse(args) {
 		if (args.length > 1) throw beyond(['export', args[0]], args.slice(1));

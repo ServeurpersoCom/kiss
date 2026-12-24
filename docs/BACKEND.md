@@ -7,49 +7,17 @@ of the agent.
 
 ## Commands
 
-What the server adds to the tree of CORE.md, the keys at their reset value.
+The server adds `show logging` and `show version`, the settings `server`, `shells`, `files` and
+`proxies`, and on its console `exit` and `quit`, which stop it. [CLI.md](CLI.md) tells them all.
+
+Its tools, as a client sees them:
 
 ```
-commands
-  show logging                      the last lines of the log
-  exit, quit                        the console only: stop the server
-
-modules
-  server
-    listen-address <address>        127.0.0.1
-    listen-port <1..65535>          8089
-    hostname <word>                 the host name of the machine, the prompt and the prefix of
-                                    every tool name
-    key <secret>                    none, the bearer key of its clients, required off loopback
-    working-directory <path>        the start directory, administrator only
-    log-level error|info|debug      debug
-    log-buffer <bytes>              65536, the log show logging keeps
-    log-proxy <ip>                  none, trust X-Real-IP from this peer only, administrator only
-  shells
-    command <name> <line>           bash, zsh, powershell, pwsh, where found: the command line that
-                                    runs a script read on stdin, administrator only
-    timeout <name> <seconds>        290, a call runs at most
-  files
-    shell <name>                    none, this machine: the shell whose machine the tools on files
-                                    act on, administrator only
-    max-load <bytes>                52428800, a file loaded whole
-    max-megapixels <count>          100, decoded at most
-    max-dimension <pixels>          1920, the longest side sent
-    jpeg-quality <1..100>           85, of a JPEG made again
-  proxies
-    url <name> <url>                a server proxied at proxy/<name>
-    key <name> <secret>
-    auth-header <name> <Header[: Scheme]>
-                                    Authorization: Bearer
-    headers <name> <Name: value; ...>
-    timeout <name> <seconds>        300, it stays silent at most
-
-tools
-  <hostname>_server_config          description lines
-  <hostname>_server_<shell>         description command
-  <hostname>_server_view            description path [view_range]
-  <hostname>_server_str_replace     description path old_str new_str
-  <hostname>_server_create_file     description path file_text
+<hostname>_server_config          description lines
+<hostname>_server_<shell>         description command
+<hostname>_server_view            description path [view_range]
+<hostname>_server_str_replace     description path old_str new_str
+<hostname>_server_create_file     description path file_text
 ```
 
 ## The server
@@ -72,7 +40,7 @@ The binary also serves the KiSS page, so one download gives a working harness: s
 webui/                     the page, as FRONTEND.md describes it
 core/                      the core, as CORE.md describes it
 server/main.cpp            the start: options, prompts, defaults, startup-config, console, listener
-server/prompts.json        what a model reads of the server: its tools, its modules
+server/prompts.json        what a model reads of the server: its tools
 server/engine/             how the server hosts the engine: ask, its sources asked in threads,
                            outside the lock; folder, its configurations as a directory
 server/commands/           one file per command of the server alone: show logging, show version
@@ -409,11 +377,9 @@ forge`. A cut output, a timeout or a resized image, the result tells. Only the h
 so the tool list stays the same from turn to turn and the prompt cache of the model holds. Every
 text a model reads of the server lives in `server/prompts.json`, as every one of the page lives in
 `webui/src/prompts.json`: each tool with its description and the JSON Schema of its arguments,
-`{hostname}`, `{platform}`, `{shell}` and `{modules}` standing for what only the running server
-knows, and each module with what it sets. A module that has no text there stops the server as it
-starts. The server embeds `webui/src/prompts.json` too: `client_config` is the config tool of the
-page, its description read from there, `{page}` naming every attached page where a page names itself
-this chat page.
+`{hostname}`, `{platform}` and `{shell}` standing for what only the running server knows. The server
+embeds `webui/src/prompts.json` too: `client_config` is the config tool of the page, its description
+read from there, `{page}` naming every attached page.
 
 Every tool takes `description` first, why the call is made, then what it does: its schema lists it
 first and says so, for a model to write the why before the what. A model still writes its arguments
@@ -504,10 +470,9 @@ lines, 0 bytes`.
 ### The config tool
 
 `<hostname>_server_config` takes `description` and `lines`, runs the lines as a batch and answers
-with its output and its change, under the firewall of CORE.md. Its description lists every module
-with its keys and what it sets, from the modules themselves and `prompts.json`, so the model knows
-the server before it reads a line of it. KiSS configures every backend from the page through it, and
-any other MCP client gets the same CLI.
+with its output and its change, under the firewall of CORE.md. Its description says which machine it
+configures and points to `help`, so a model pays for what the CLI knows only when it asks. KiSS
+configures every backend from the page through it, and any other MCP client gets the same CLI.
 
 What a batch asks, an MCP client answers in a form, MCP elicitation of the 2026-07-28 era: the batch
 applies nothing, and the call answers `input_required` with one text field per secret, its message

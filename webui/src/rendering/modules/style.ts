@@ -4,6 +4,8 @@ import { NEWLINE, SPACE } from '../../lib/config.js';
 
 // the properties a variable takes the values of, the first its default fits
 const PROPERTIES = ['color', 'width', 'font-family'];
+// how help names each
+const TAKES: Record<string, string> = { color: 'color', width: 'length', 'font-family': 'font' };
 
 // the variables of the page under :root, each a key by its name past the two
 // dashes, typed by its default; a variable derived from others, its value
@@ -19,7 +21,13 @@ function variables(): Record<string, Key> {
 		const value = root.style.getPropertyValue(name).trim();
 		if (value.includes('var(')) continue;
 		const property = PROPERTIES.find((p) => CSS.supports(p, value));
-		keys[name.slice(2)] = { kind: 'css', property, default: value };
+		keys[name.slice(2)] = {
+			kind: 'css',
+			help: '',
+			takes: TAKES[property ?? ''],
+			property,
+			default: value
+		};
 	}
 	return keys;
 }
@@ -41,10 +49,14 @@ export function hold(held: boolean): void {
 
 export default {
 	name: 'style',
+	help: 'the look of the page',
+	more: 'bg, fg and accent make a whole theme, every other color follows.',
+	example:
+		'set style accent purple\nshow css\nset style sheet big ".svelte-composer { font-size: 2rem }"',
 	keys: {
 		...keys,
 		// style sheets over the style of the page, applied by name
-		sheet: { kind: 'string', named: true }
+		sheet: { kind: 'string', help: 'CSS over the one of the page', takes: 'css', named: true }
 	},
 	apply(config) {
 		const variables = Object.entries(keys).flatMap(([key, def]) => {

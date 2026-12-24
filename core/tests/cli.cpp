@@ -8,6 +8,7 @@
 #include "engine/complete.h"
 #include "engine/engine.h"
 #include "engine/folder.h"
+#include "engine/help.h"
 #include "engine/run.h"
 #include "engine/schema.h"
 #include "engine/text.h"
@@ -120,11 +121,14 @@ static void declared() {
     fold.reset  = "inference";
     engine_module display;
     display.name = "display";
+    fold.help    = "how a call folds";
+    display.help = "how the thread shows a turn";
     display.keys = { fold };
     engine_declare(display);
     engine_key proxy("proxy", ENGINE_STRING);
     proxy.named = true;
     proxy.guard = true;
+    proxy.help  = "the server it goes through";
     engine_module endpoints;
     endpoints.name = "endpoints";
     endpoints.keys = { proxy };
@@ -824,6 +828,31 @@ int main() {
             return std::string();
         });
         law(without("u1") == "l1 -> l1, ", "a title goes with the only message that gave it: " + held());
+    }
+
+    // what the CLI tells of itself
+    {
+        fresh();
+        law(user("help all").find("  ") == std::string::npos, "no line of it is indented nor padded");
+        law(help_missing().empty(), "every command, module and key tells what it is: " + join(help_missing(), ", "));
+        const std::string all = user("help");
+        law(holds(all, "# Commands\n\ncompact: ") && holds(all, "\nendpoints: ") && user("?") == all,
+            "help lists the commands and the modules, as a ? alone does");
+        const std::string endpoints = user("help endpoints");
+        law(holds(endpoints, "\ntimeout <name> <seconds>: ") && holds(endpoints, "[120]") &&
+                holds(endpoints, "\nprotocol <name> chat|messages|responses: ") &&
+                user("set endpoints ?") == endpoints && user("no end ?") == endpoints,
+            "a module tells its keys, what each takes and its default, wherever a ? stands: " + endpoints);
+        law(user("set endpoints url ?") == user("help endpoints url") &&
+                user("help endpoints url").find('\n') == std::string::npos && user("copy ?") == user("help copy") &&
+                holds(user("show ?"), "show diff <config> <config>") && holds(user("set model ?"), "<endpoint/model>"),
+            "a key, a command, or the commands a word opens tell theirs");
+        user("set system-prompt are you ok ?");
+        law(value("system-prompt") == "are you ok ?", "a ? that ends a value is text");
+        reads(user("help nowhere"), "% unknown help \"nowhere\"", "a word nothing holds has none");
+        const std::string whole = user("help all");
+        law(holds(whole, endpoints) && holds(whole, user("help conversation")), "help all tells everything");
+        law(!holds(user("help endpoints | include timeout"), "protocol"), "a filter narrows it as any output");
     }
 
     // a module that is one key, with no word after it

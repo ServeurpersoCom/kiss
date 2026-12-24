@@ -35,7 +35,9 @@ static step_t compile_prune(const words_t & args) {
 }
 
 static command make_prune() {
-    return { { "prune" }, false, compile_prune, nullptr, true };
+    command c = { { "prune" }, false, compile_prune, nullptr, true };
+    c.help    = "delete the versions edits and retries left, all but the thread shown";
+    return c;
 }
 
 ENGINE_COMMAND(make_prune);

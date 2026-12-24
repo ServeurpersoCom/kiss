@@ -38,6 +38,11 @@ export type Grant =
 
 export interface Key {
 	kind: Kind;
+	// what help tells of it, in a few words, and how it names the value and the
+	// item it takes, text and name unless said
+	help: string;
+	takes?: string;
+	item?: string;
 	default?: Value;
 	// enum choices
 	values?: readonly string[];
@@ -64,6 +69,11 @@ export interface Key {
 // a key itself, "model"; data only ever follows these fixed words
 export interface Module {
 	name: string;
+	// what help tells of a module the page alone has, in a few words, then what
+	// its keys leave to say, and lines that use it
+	help?: string;
+	more?: string;
+	example?: string;
 	// the keys only the page has, a module the engine has too keeping its own
 	keys?: Record<string, Key>;
 	// rule that asks the servers the configuration names, checked when a batch
@@ -98,6 +108,9 @@ export interface Group {
 export interface Command<P = void> {
 	path: readonly string[];
 	roles: readonly Role[];
+	// what help tells of it: what follows its path, then what it does
+	usage?: string;
+	help: string;
 	// writes the archive at once, so it runs on a line of its own
 	alone?: true;
 	// the plan the arguments spell; a command without it takes no argument

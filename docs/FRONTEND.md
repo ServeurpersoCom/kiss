@@ -6,39 +6,9 @@ conversations, the turn of the agent.
 
 ## Commands
 
-What the page adds to the tree of CORE.md, the keys at their factory value.
-
-```
-commands
-  show css                          the rules of the page, by component
-  export [<id>|conversations|<config>]
-                                    this conversation, or what the word names, as a file
-  import                            the conversations or the lines of a file
-  attach                            the user only: the page follows its KiSS server
-  detach                            the user only: the page leaves it
-
-modules
-  display
-    thinking closed|open|inference  inference
-    tool-calls closed|open|inference
-                                    inference
-    rendering thinking|reply markdown|plain
-                                    markdown
-    preview-argument <argument>     description, the argument every folded call shows
-  endpoints
-    proxy <name> <server>           guarded, the KiSS server whose route holds it
-  mcp
-    proxy <name> <server>           guarded, the KiSS server whose route holds it
-  style
-    <variable> <value>              show style lists them; bg, fg, accent set a theme
-    sheet <name> <css>
-  tools
-    preview-argument <tool> <argument>
-                                    display preview-argument, the argument of this tool over it
-
-tools
-  config                            always, the one tool of the page
-```
+The page adds `show css`, `export`, `import`, `attach` and `detach`, the settings `display` and
+`style`, a `proxy` to `endpoints` and `mcp`, and a `preview-argument` to `tools`.
+[CLI-PAGE.md](CLI-PAGE.md) tells them all. Its one tool, `config`, always runs.
 
 ## The page
 
@@ -49,7 +19,7 @@ the browser; the KiSS server of [BACKEND.md](BACKEND.md) is one MCP server among
 ```
 webui/client.conf       the factory configuration the page bundles
 webui/src/main.ts       the start: site configuration, startup-config, conversations, page
-webui/src/prompts.json  what a model reads of the page: its tools, its notes
+webui/src/prompts.json  what a model reads of the page: its tool, a summary, a schedule
 webui/src/engine/       host.ts, the page as it hosts the engine of the core; the registry of
                         what the page declares, its words, and the keychain with its seal
 webui/src/commands/     one file per command the page runs itself, registered by existing

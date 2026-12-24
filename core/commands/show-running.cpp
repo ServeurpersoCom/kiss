@@ -39,10 +39,13 @@ static words_t next_show_running(const completing & c) {
 }
 
 static command make_show_running() {
-    return {
+    command c = {
         { "show", RUNNING_CONFIG },
         false, compile_show_running, next_show_running
     };
+    c.usage = "[all]";
+    c.help  = "what differs from the defaults, or every key";
+    return c;
 }
 
 ENGINE_COMMAND(make_show_running);

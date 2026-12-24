@@ -46,20 +46,11 @@ tool_outcome tools_config(yyjson_val *         args,
 }
 
 static std::vector<tool> config_tool(const engine_reader & config) {
-    words_t modules;
-    for (const engine_module & m : schema_modules()) {
-        words_t keys;
-        for (const engine_key & k : m.keys) {
-            keys.push_back(k.name);
-        }
-        modules.push_back(m.name + (flat(m) ? "" : " (" + join(keys, " ") + ")") + ": " + prompts_module(m.name));
-    }
     tool t;
     t.suffix      = TOOL_CONFIG;
     t.description = prompts_description(TOOL_CONFIG, {
                                                          { "hostname", config.get("server hostname").value_or("") },
-                                                         { "platform", engine_platform() },
-                                                         { "modules", join(modules, "; ") }
+                                                         { "platform", engine_platform()                          }
     });
     t.input       = prompts_input(TOOL_CONFIG);
     t.run         = [](yyjson_val * args, const engine_typed & typed, const tool_tick & tick, const tool_partial &) {

@@ -21,7 +21,9 @@ static step_t compile_compact(const words_t & args) {
 }
 
 static command make_compact() {
-    return { { "compact" }, false, compile_compact, nullptr };
+    command c = { { "compact" }, false, compile_compact, nullptr };
+    c.help    = "summarize the history of this conversation";
+    return c;
 }
 
 ENGINE_COMMAND(make_compact);

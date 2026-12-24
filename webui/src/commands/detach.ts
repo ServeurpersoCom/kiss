@@ -6,6 +6,7 @@ import { attach } from '../lib/sync.js';
 export default {
 	path: ['detach'],
 	roles: ['user'],
+	help: 'leave it for the conversations of this browser',
 	alone: true,
 	run() {
 		attach(false);

@@ -178,5 +178,6 @@ foreach(test engine mcp agent place http)
     target_link_libraries(${test}_test PRIVATE kiss core)
     add_custom_command(TARGET ${test}_test POST_BUILD COMMAND ${test}_test)
 endforeach()
+target_compile_definitions(engine_test PRIVATE CLI="${CMAKE_CURRENT_SOURCE_DIR}/docs/CLI.md")
 target_compile_definitions(agent_test PRIVATE COMPACTION="${CMAKE_CURRENT_SOURCE_DIR}/server/tests/compaction.jsonl"
                                               COMPACT="${CMAKE_CURRENT_SOURCE_DIR}/server/tests/compact.jsonl")

@@ -90,7 +90,14 @@ static step_t compile_set(const words_t & args) {
 }
 
 static command make_set() {
-    return { { SET }, true, compile_set, next_set };
+    command c = { { SET }, true, compile_set, next_set };
+    c.usage   = "<key> [name] <value>";
+    c.help    = "set a key";
+    c.example = R"(set endpoints url hugging-face https://router.huggingface.co/v1
+set endpoints key hugging-face
+! KiSS then asks the user for the key, out of the chat
+set model hugging-face/Qwen/Qwen4-35B-A3B)";
+    return c;
 }
 
 ENGINE_COMMAND(make_set);

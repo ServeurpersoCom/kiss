@@ -49,7 +49,14 @@ static words_t next_copy(const completing & c) {
 }
 
 static command make_copy() {
-    return { { "copy" }, false, compile_copy, next_copy, true };
+    command c = { { "copy" }, false, compile_copy, next_copy, true };
+    c.usage   = "<config> <config>";
+    c.help    = "copy a configuration over another";
+    c.more    = "A configuration is running-config, startup-config or a save by its name.";
+    c.example = R"(! keep a save named lab, then go back to it
+copy running-config lab
+copy lab running-config)";
+    return c;
 }
 
 ENGINE_COMMAND(make_copy);

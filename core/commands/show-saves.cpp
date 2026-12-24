@@ -43,10 +43,13 @@ static words_t next_show_saves(const completing & c) {
 }
 
 static command make_show_saves() {
-    return {
+    command c = {
         { "show", SAVES },
         false, compile_show_saves, next_show_saves
     };
+    c.usage = "[name]";
+    c.help  = "the saves, or the lines of one";
+    return c;
 }
 
 ENGINE_COMMAND(make_show_saves);

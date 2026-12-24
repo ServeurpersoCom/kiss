@@ -108,6 +108,8 @@ static engine_module make_server() {
     cwd.reset = start_directory();
     cwd.admin = true;
 
+    engine_key key("key", ENGINE_SECRET);
+
     engine_key proxy("log-proxy", ENGINE_STRING);
     proxy.admin = true;
 
@@ -121,9 +123,26 @@ static engine_module make_server() {
     buffer.integer = true;
     buffer.reset   = "65536";
 
+    address.help      = "where it listens, 0.0.0.0 for every network";
+    address.takes     = "address";
+    port.help         = "the port it listens on";
+    hostname.help     = "its name, which its prompt and its tools carry";
+    hostname.takes    = "word";
+    key.help          = "the key its clients send, needed past 127.0.0.1";
+    cwd.help          = "the directory its tools start in";
+    cwd.takes         = "path";
+    level.help        = "how much the log says";
+    buffer.help       = "what show logging keeps";
+    buffer.takes      = "bytes";
+    proxy.help        = "the reverse proxy whose X-Real-IP the log trusts";
+    proxy.takes       = "ip";
+    hostname.measured = true;
+    cwd.measured      = true;
+
     engine_module m;
     m.name     = "server";
-    m.keys     = { address, port, hostname, engine_key("key", ENGINE_SECRET), cwd, level, buffer, proxy };
+    m.help     = "this server: where it listens, its name, its log";
+    m.keys     = { address, port, hostname, key, cwd, level, buffer, proxy };
     m.validate = validate;
     m.prepare  = prepare;
     m.apply    = apply;

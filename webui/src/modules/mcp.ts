@@ -9,7 +9,14 @@ export default {
 		// the KiSS server of another item whose route of the same name this one
 		// goes through, reached at proxy/<name> beside its url, with its key and
 		// headers, the url and key of this one waiting until it goes direct
-		proxy: { kind: 'string', named: true, guard: true, of: 'mcp' }
+		proxy: {
+			kind: 'string',
+			help: 'go through the route of the same name of that KiSS server',
+			takes: 'server',
+			named: true,
+			guard: true,
+			of: 'mcp'
+		}
 	},
 	verify(config, _before, source) {
 		return routed('mcp', config, source);

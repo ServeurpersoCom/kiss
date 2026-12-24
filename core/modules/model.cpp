@@ -14,8 +14,14 @@ static engine_module make_model() {
     model.of    = "models";
     model.reset = "";
 
+    model.help  = "the model that answers, in every conversation without its own";
+    model.takes = "endpoint/model";
+
     engine_module m;
     m.name     = DEFAULT_MODEL;
+    m.help     = "the model that answers";
+    m.example  = R"(show models
+set model hugging-face/Qwen/Qwen4-35B-A3B)";
     m.keys     = { model };
     m.validate = validate;
     return m;

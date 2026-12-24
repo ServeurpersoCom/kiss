@@ -68,8 +68,15 @@ struct engine_key {
     // the key of the configuration its value stands over, conversation model
     // over the default one
     std::string                                     over;
+    // what help tells of it, in a few words, and how it names the value and the
+    // item it takes, text and name unless said
+    std::string                                     help;
+    std::string                                     takes;
+    std::string                                     item;
+    // its reset value is measured on the machine
+    bool                                            measured = false;
     // its item is a moment, which a line writes as engine/moment reads it
-    bool                                            moment = false;
+    bool                                            moment   = false;
     // what its value holds beyond its kind, as whoever declares the key
     // checks it: why it refuses one, empty when it takes it
     std::function<std::string(const std::string &)> check;
@@ -101,6 +108,11 @@ using engine_known = std::map<std::string, std::vector<std::string>>;
 // "server listen-port"
 struct engine_module {
     std::string                                                                         name;
+    // what help tells of it, in a few words, then what its keys leave to say,
+    // and lines that use it
+    std::string                                                                         help;
+    std::string                                                                         more;
+    std::string                                                                         example;
     std::vector<engine_key>                                                             keys;
     // the rule across keys, checked on every change: why the configuration
     // breaks it, empty when it holds

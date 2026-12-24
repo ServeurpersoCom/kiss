@@ -11,7 +11,13 @@ export default {
 	keys: {
 		// the argument a call of the tool shows folded, over the one display
 		// preview-argument names for every tool
-		'preview-argument': { kind: 'string', named: true }
+		'preview-argument': {
+			kind: 'string',
+			help: 'what a folded call of it shows',
+			takes: 'argument',
+			item: 'tool',
+			named: true
+		}
 	},
 	// the argument a call shows folded, by the item of its tool
 	apply(config) {

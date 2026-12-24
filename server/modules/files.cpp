@@ -37,8 +37,18 @@ static engine_module make_files() {
     quality.integer = true;
     quality.reset   = "85";
 
+    shell.help      = "the shell whose machine view, str_replace and create_file act on, this one unless set";
+    shell.takes     = "shell";
+    load.help       = "a file loaded whole at most";
+    load.takes      = "bytes";
+    megapixels.help = "an image read at most";
+    dimension.help  = "the longest side of an image sent at most";
+    dimension.takes = "pixels";
+    quality.help    = "the quality of an image made again";
+
     engine_module m;
     m.name = "files";
+    m.help = "the tools on files and their limits";
     m.keys = { shell, load, megapixels, dimension, quality };
     return m;
 }

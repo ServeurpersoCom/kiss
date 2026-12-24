@@ -155,7 +155,13 @@ struct command {
     // candidates for the next argument; a candidate in <> names what to type
     std::function<words_t(const completing & c)> complete;
     // it writes or erases a configuration kept, so it runs on a line of its own
-    bool                                         alone = false;
+    bool                                         alone   = false;
+    // what help tells of it: what follows its path, what it does in a few words,
+    // then what that leaves to say, and lines that use it
+    std::string                                  usage   = {};
+    std::string                                  help    = {};
+    std::string                                  more    = {};
+    std::string                                  example = {};
 };
 
 // a file in commands/ registers its command by existing
@@ -165,12 +171,17 @@ bool engine_command(command (*make)());
 
 // a command its host runs itself, a page its title, its files, its link to a
 // server: its path, whether it runs alone, and who alone may send it, named as
-// the host names the administrator, empty when anyone may; the batch waits for
+// the host names the administrator, empty when anyone may, and what help
+// tells of it; the batch waits for
 // what the host says of its words, then prints it or fails on it, and its
 // first argument completes from what the host offers after its path;
 // engine_host_commands_clear takes back every one, so a host declares again
 // from the start
-void engine_host_command(const words_t & path, bool alone, const std::string & reserved);
+void engine_host_command(const words_t &     path,
+                         bool                alone,
+                         const std::string & reserved,
+                         const std::string & usage,
+                         const std::string & help);
 void engine_host_commands_clear();
 
 // the command the words spell and the words after its path; incomplete when

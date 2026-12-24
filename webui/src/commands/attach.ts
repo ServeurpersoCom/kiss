@@ -7,6 +7,7 @@ import { BACKEND, attach } from '../lib/sync.js';
 export default {
 	path: ['attach'],
 	roles: ['user'],
+	help: 'show the conversations of the KiSS server',
 	alone: true,
 	run(ctx) {
 		if (!ctx.running.get('mcp url', BACKEND))

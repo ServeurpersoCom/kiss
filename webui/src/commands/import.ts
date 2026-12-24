@@ -15,6 +15,7 @@ function json(text: string): boolean {
 export default {
 	path: ['import'],
 	roles: ['user', 'llm'],
+	help: 'ask the user for a file, conversations or lines',
 	alone: true,
 	// a file the user picks, read by what it holds and told so: the
 	// conversations of a JSON file added whole beside the others, those already

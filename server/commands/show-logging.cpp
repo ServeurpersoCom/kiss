@@ -20,10 +20,12 @@ static step_t compile_show_logging(const words_t & args) {
 }
 
 static command make_show_logging() {
-    return {
+    command c = {
         { "show", "logging" },
         false, compile_show_logging, nullptr
     };
+    c.help = "the last lines of the log";
+    return c;
 }
 
 ENGINE_COMMAND(make_show_logging);

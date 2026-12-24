@@ -118,6 +118,9 @@ copy running-config work
 copy run start
 ```
 
+`help` tells everything, `help endpoints` one thing, and `set endpoints ?` what may follow, the same
+words for you and for the model: [docs/CLI.md](docs/CLI.md).
+
 Any unambiguous prefix works. A batch applies whole or not at all and answers with the exact
 change, `-` then `+`. Endpoints, models, sampling, system prompt, MCP servers, tools, display and
 style all go through it, for the model as for you.

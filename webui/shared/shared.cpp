@@ -106,6 +106,9 @@ static void declared(yyjson_val * modules) {
         if (yyjson_is_true(yyjson_obj_get(module, "sourced"))) {
             declared.items = host_sourced;
         }
+        declared.help     = json_text(yyjson_obj_get(module, "help"));
+        declared.more     = json_text(yyjson_obj_get(module, "more"));
+        declared.example  = json_text(yyjson_obj_get(module, "example"));
         declared.verified = yyjson_is_true(yyjson_obj_get(module, "verified"));
         yyjson_arr_foreach(yyjson_obj_get(module, "keys"), j, m, key) {
             const std::string kind = json_text(yyjson_obj_get(key, "kind"));
@@ -118,6 +121,9 @@ static void declared(yyjson_val * modules) {
             def.guard   = yyjson_is_true(yyjson_obj_get(key, "guard"));
             def.integer = yyjson_is_true(yyjson_obj_get(key, "integer"));
             def.of      = json_text(yyjson_obj_get(key, "of"));
+            def.help    = json_text(yyjson_obj_get(key, "help"));
+            def.takes   = json_text(yyjson_obj_get(key, "takes"));
+            def.item    = json_text(yyjson_obj_get(key, "item"));
             yyjson_arr_foreach(yyjson_obj_get(key, "values"), k, l, value) {
                 def.values.push_back(json_text(value));
             }
@@ -239,7 +245,8 @@ __attribute__((export_name("engine_boot"))) int engine_boot(const char * text, s
         yyjson_val * c;
         yyjson_arr_foreach(yyjson_obj_get(v, "commands"), i, n, c) {
             engine_host_command(words_of(yyjson_obj_get(c, "path")), yyjson_is_true(yyjson_obj_get(c, "alone")),
-                                json_text(yyjson_obj_get(c, "reserved")));
+                                json_text(yyjson_obj_get(c, "reserved")), json_text(yyjson_obj_get(c, "usage")),
+                                json_text(yyjson_obj_get(c, "help")));
         }
         const std::string refused = engine_factory(json_text(yyjson_obj_get(v, "factory")));
         if (!refused.empty()) {

@@ -39,9 +39,21 @@ static engine_module make_tools() {
     use.reset  = USE_ASK;
     use.guard  = true;
 
+    rounds.help  = "the rounds of tool calls in a reply at most";
+    output.help  = "the text of a call the model reads at most";
+    output.takes = "bytes";
+    shown.help   = "the text a call shows while it runs at most";
+    shown.takes  = "bytes";
+    use.help     = "never hides it, ask asks the user at each call, always runs it";
+    use.item     = "tool";
+
     engine_module m;
-    m.name = "tools";
-    m.keys = { rounds, output, shown, use };
+    m.name    = "tools";
+    m.help    = "what the model may use";
+    m.more    = "A tool of an MCP server is named by both, exa/web_search_exa.";
+    m.example = R"(show tools
+set tools use bash ask)";
+    m.keys    = { rounds, output, shown, use };
     return m;
 }
 

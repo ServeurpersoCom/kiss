@@ -56,9 +56,15 @@ const declared: Declaration[] = modules.map((m) => ({
 	name: m.name,
 	sourced: Boolean(m.items),
 	verified: Boolean(m.verify),
+	help: m.help,
+	more: m.more,
+	example: m.example,
 	keys: Object.entries(m.keys ?? {}).map(([name, k]) => ({
 		name,
 		kind: k.kind,
+		help: k.help,
+		takes: k.takes,
+		item: k.item,
 		values: k.values,
 		default: k.default,
 		named: k.named,
@@ -73,7 +79,9 @@ const declared: Declaration[] = modules.map((m) => ({
 const hosted: Hosted[] = commands.map((c) => ({
 	path: [...c.path],
 	alone: c.alone,
-	reserved: c.roles.includes('llm') ? undefined : c.roles.join(' and ')
+	reserved: c.roles.includes('llm') ? undefined : c.roles.join(' and '),
+	usage: c.usage,
+	help: c.help
 }));
 
 // the configurations the browser keeps, by name

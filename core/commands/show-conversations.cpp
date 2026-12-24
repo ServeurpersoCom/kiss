@@ -31,10 +31,12 @@ static step_t compile_show_conversations(const words_t & args) {
 }
 
 static command make_show_conversations() {
-    return {
+    command c = {
         { "show", CONVERSATIONS },
         false, compile_show_conversations, nullptr
     };
+    c.help = "the conversations, by id";
+    return c;
 }
 
 ENGINE_COMMAND(make_show_conversations);

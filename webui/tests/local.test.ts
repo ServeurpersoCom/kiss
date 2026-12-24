@@ -228,7 +228,7 @@ describe('a detached page', () => {
 		expect(k.last(id).rounds[1].text).toBe('done');
 		// the tool is told as the one of this page, no mark of its text left
 		const asked = String(sent.find((r) => r.url === `${E}/chat/completions`)!.init.body);
-		expect(asked).toContain('Configures this chat page');
+		expect(asked).toContain('Configures the KiSS client, this chat page');
 		expect(asked).not.toContain('{conversation}');
 		await k.send('again');
 		await vi.waitFor(() => expect(k.askOf(id)?.kind).toBe('grant'));

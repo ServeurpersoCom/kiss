@@ -192,6 +192,9 @@ export interface Attempt {
 interface Declared {
 	name: string;
 	kind: 'string' | 'number' | 'enum' | 'secret' | 'url' | 'css';
+	help?: string;
+	takes?: string;
+	item?: string;
 	values?: readonly string[];
 	default?: string;
 	named?: boolean;
@@ -224,6 +227,10 @@ interface Read {
 export interface Declaration {
 	name: string;
 	keys: Declared[];
+	// what help tells of a module the page alone has
+	help?: string;
+	more?: string;
+	example?: string;
 	sourced?: boolean;
 	// the page checks it against the network before a batch that changes it
 	// applies
@@ -257,6 +264,8 @@ export interface Hosted {
 	path: string[];
 	alone?: boolean;
 	reserved?: string;
+	usage?: string;
+	help?: string;
 }
 
 // what a command the page ran said of its words, or why it refused them

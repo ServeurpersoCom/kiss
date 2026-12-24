@@ -6,6 +6,7 @@
 #include "engine/complete.h"
 #include "engine/filter.h"
 #include "engine/folder.h"
+#include "engine/help.h"
 #include "engine/keychain.h"
 #include "engine/parse.h"
 #include "engine/registry.h"
@@ -49,14 +50,19 @@ struct step {
 
 // a line as the schema alone reads it: the command and its arguments checked,
 // one that runs alone refused among others, its filter compiled; a lone line
-// that stops short lists what may follow it in the configuration given
+// that stops short lists what may follow it in the configuration given, one that
+// ends on ? its help
 static step compile(const std::string & text, bool alone, const layer & target) {
-    const auto [head, spec]       = split_filter(text);
-    const words_t           words = tokenize(head);
+    const auto [head, spec] = split_filter(text);
     std::optional<filter_t> filter;
     if (spec) {
         filter = compile_filter(*spec);
     }
+    if (const auto asked = help_asked(head)) {
+        const std::string told = help_of(*asked);
+        return { [told](context &) { return told; }, filter };
+    }
+    const words_t words = tokenize(head);
     try {
         const auto [cmd, args] = resolve(words);
         if (cmd->alone && !alone) {

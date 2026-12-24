@@ -55,8 +55,17 @@ static engine_module make_shells() {
     timeout.integer = true;
     timeout.reset   = "290";
 
+    command.help  = "the program that runs a script read on its input";
+    command.takes = "command line";
+    command.item  = "shell";
+    timeout.help  = "how long a run may take";
+    timeout.takes = "seconds";
+    timeout.item  = "shell";
+
     engine_module m;
     m.name     = "shells";
+    m.help     = "the shells of the model, a tool each";
+    m.example  = R"(set shells command box "ssh box bash -s")";
     m.keys     = { command, timeout };
     m.validate = validate;
     m.apply    = apply;

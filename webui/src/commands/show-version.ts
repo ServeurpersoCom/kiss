@@ -8,6 +8,7 @@ import { served } from '../lib/servers.js';
 export default {
 	path: ['show', 'version'],
 	roles: ['user', 'llm'],
+	help: 'the version of the page and of its KiSS servers',
 	async run(ctx) {
 		const reached = await served(ctx.running, ctx.signal);
 		const servers = reached.flatMap((s) =>

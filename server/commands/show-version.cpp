@@ -15,10 +15,12 @@ static step_t compile_show_version(const words_t & args) {
 }
 
 static command make_show_version() {
-    return {
+    command c = {
         { "show", "version" },
         false, compile_show_version, nullptr
     };
+    c.help = "the version of this server";
+    return c;
 }
 
 ENGINE_COMMAND(make_show_version);

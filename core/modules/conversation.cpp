@@ -48,8 +48,25 @@ static engine_module make_conversation() {
     at.moment = true;
     at.check  = scheduled;
 
+    model.help  = "the model that answers here, in place of model";
+    model.takes = "endpoint/model";
+    title.help  = "its title, 60 characters at most";
+    at.help     = "a message sent later, once: 09:00, 2026-12-31T09:00, +30m, +2h, +1d";
+    at.takes    = "message";
+    at.item     = "moment";
+
     engine_module m;
     m.name     = "conversation";
+    m.help     = "this conversation alone: its model, its title, messages sent later";
+    m.more     = R"(It is kept at once, no write needed.
+
+A message sent later wakes the model with nobody there, so it says all there is
+to do, and a tool that asks the user is refused. A KiSS server alone sends one.)";
+    m.example  = R"(set conversation title "PR 391: 502 on login"
+set conversation at +30m "Look whether the build is done"
+set conversation at 09:00 "Tell me what is new"
+show conversation
+no conversation at 09:00)";
     m.keys     = { model, title, at };
     m.validate = validate;
     m.here     = true;

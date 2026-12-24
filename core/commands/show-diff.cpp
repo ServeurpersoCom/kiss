@@ -28,10 +28,13 @@ static words_t next_show_diff(const completing & c) {
 }
 
 static command make_show_diff() {
-    return {
+    command c = {
         { "show", "diff" },
         false, compile_show_diff, next_show_diff
     };
+    c.usage = "<config> <config>";
+    c.help  = "what two configurations have different";
+    return c;
 }
 
 ENGINE_COMMAND(make_show_diff);

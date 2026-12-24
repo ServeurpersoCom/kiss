@@ -128,7 +128,10 @@ static words_t next_write(const completing & c) {
 }
 
 static command make_write() {
-    return { { "write" }, false, compile_write, next_write, true };
+    command c = { { "write" }, false, compile_write, next_write, true };
+    c.usage   = "[<key> [name] | erase]";
+    c.help    = "keep what runs for the next start, whole or one key";
+    return c;
 }
 
 ENGINE_COMMAND(make_write);

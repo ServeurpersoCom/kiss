@@ -86,7 +86,11 @@ static words_t next_erase(const completing & c) {
 }
 
 static command make_erase() {
-    return { { "erase" }, false, compile_erase, next_erase, true };
+    command c = { { "erase" }, false, compile_erase, next_erase, true };
+    c.usage   = "<id> | conversations | <config>";
+    c.help    = "erase a conversation, all but the pinned ones, or a configuration";
+    c.more    = "erase running-config goes back to the defaults, erase startup-config starts on them.";
+    return c;
 }
 
 ENGINE_COMMAND(make_erase);

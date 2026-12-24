@@ -3,87 +3,18 @@
 The reference of `core/`: what KiSS does, written once, whoever hosts it. [BACKEND.md](BACKEND.md)
 tells what the server adds, [FRONTEND.md](FRONTEND.md) what the page adds.
 
-## Commands
+## Help
 
-The tree every host has. The keys show their reset value.
+The CLI tells of itself, the same to a person and to a model:
 
-```
-commands
-  set <module> <key> [name] <value>
-  no <module> <key> [name]
-  no <module> <name>
-  show <module> [key] [name]
-  show <module> <name>
-  show running-config [all]
-  show startup-config
-  show saves [name]
-  show diff <config> <config>
-  show conversations
-  show version                      each host tells its own
-  copy <config> <config>
-  write [memory]                    copy running-config startup-config
-  write <module> <key> [name]       one key kept alone in the startup-config
-  write <module> <name>             one item kept whole in the startup-config
-  write erase                       erase startup-config
-  erase <config>
-  erase conversations|<id>          every one but the pinned ones, or one by its id
-  compact                           in a conversation only: its history folds now
-  prune                             in a conversation only: every branch but its thread leaves
-  <command> | begin|count|exclude|include <pattern>
+- `help` lists the commands and the settings, `help <word>` tells one, `help all` everything;
+- a line that ends on ` ?` tells what may follow it, as on a router: `set endpoints ?`. At the end
+  of a value already begun, a `?` is text.
 
-  <config>                running-config, startup-config or a save by its name
-  <model>                 endpoint/model, as show models lists it
-
-modules
-  automation <count> <message>      2 in the factory configuration, a title asked: a message that
-                                    enters every conversation once, after that many of the user
-  conversation                      in a conversation only, kept by it and by no configuration
-    model <model>                   none, the default model
-    title <title>                   its first message, 60 characters at most
-    at <moment> <message>           none, a message that enters then, once, on a KiSS server only
-  endpoints                         the LLM servers the agent talks to
-    url <name> <url>                guarded
-    protocol <name> chat|messages|responses
-                                    chat
-    key <name> <secret>
-    auth-header <name> <Header[: Scheme]>
-                                    the one of the protocol
-    headers <name> <Name: value; ...>
-    timeout <name> <seconds>        120, the endpoint stays silent at most
-    max-retries <name> <count>      1800, on a status that passes: 408, 429, 5xx, 529
-    retry-pause <name> <seconds>    2, between two attempts
-  mcp                               the MCP servers the agent calls
-    url <name> <url>                guarded
-    key <name> <secret>
-    auth-header <name> <Header[: Scheme]>
-                                    Authorization: Bearer
-    headers <name> <Name: value; ...>
-    timeout <name> <seconds>        310, a call takes at most
-  model <model>                     none, the one model of the one endpoint
-  models                            each parameter sent only when set
-    temperature <model> <number>
-    top_p <model> <0..1>
-    top_k <model> <integer>
-    min_p <model> <0..1>
-    max_tokens <model> <integer>
-    presence_penalty <model> <-2..2>
-    frequency_penalty <model> <-2..2>
-    seed <model> <integer>
-    reasoning_effort <model> <word>
-    compaction-trigger-tokens <model> <integer>
-                                    none, never compacts
-    compaction-preserve-steps <model> <integer>
-                                    none, keeps no step
-  system-prompt <text>              none
-  tools
-    max-rounds <count>              1000, the rounds of a turn at most
-    max-output <bytes>              65536, the text of a call the model reads
-    max-shown <bytes>               4194304, the output a call shows while it runs
-    use <tool> never|ask|always     ask, guarded
-
-tools
-  config                            description lines
-```
+Each command, module and key carries its words where it is declared, so nothing else lists them:
+the config tools point a model to `help`, and the build writes [CLI.md](CLI.md) and
+[CLI-PAGE.md](CLI-PAGE.md) from it. A thing without its words, or an example that no longer reads,
+fails the build.
 
 ## One core, thin hosts
 
@@ -98,9 +29,9 @@ A host declares what it alone has, commands, modules, more keys for a module of 
 engine reads them as its own.
 
 ```
-core/engine/               the CLI: text, parse, filter, near, moment, schema, values, registry,
-                           archive, run, complete, and the keychain with its seal; folder.h, the
-                           folder of the configurations, as its host keeps it
+core/engine/               the CLI: text, parse, filter, near, moment, schema, help, values,
+                           registry, archive, run, complete, and the keychain with its seal;
+                           folder.h, the folder of the configurations, as its host keeps it
 core/commands/             one file per command
 core/modules/              one file per module: its keys, its rules
 core/protocols/            one file per protocol an endpoint speaks: chat, messages, responses
@@ -144,28 +75,14 @@ alone, a key named whole, so there is no mode to enter or leave and no line depe
 ```
 batch   = line { newline line }              a line opening with ! is a comment
 line    = command [ "|" filter ]
-command = "set" key [ value ]                a secret left out is asked
-        | "no" key [ value ] | "no" module item  a value is the one in force
-        | "show" module [ word [ item ] ] | "show" module item
-        | "show running-config" [ "all" ]    the overlays, or the state of every key
-        | "show" ( "startup-config" | "version" | "conversations" )
-        | "show saves" [ save ]              every save, or one as the lines that set it
-        | "show diff" config config
-        | "copy" config config               alone
-        | "write" [ "memory" ]               alone
-        | "write" ( key | module name )      alone, the startup-config else as it was
-        | "write erase"                      alone
-        | "erase" ( "conversations" | config | id ) alone, once confirmed
-        | "compact"
-        | "prune"                            alone, once confirmed
-key     = module [ word ] [ item ]           a module that is one key takes no word, an item names
-                                             one of a collection
-config  = "running-config" | "startup-config" | save
-save    = name                               whole when a copy makes it, one of that name giving way
 value   = bare | "json string" | 'literal'
 filter  = ( "include" | "exclude" | "begin" | "count" ) pattern
 pattern = the rest of the line as written    a regular expression minding case, | included
 ```
+
+[CLI.md](CLI.md) lists the commands and the keys. `copy`, `write`, `erase` and `prune` run alone,
+the last two once confirmed. `write` with a key or an item keeps that one, the startup-config else as
+it was.
 
 One verb per gesture: `set` and `no` write a line of the configuration, `copy` a configuration
 whole, `write` the startup-config, `erase` removes a configuration or conversations whole, `show`
@@ -202,12 +119,12 @@ holds, to change it from there.
 
 ### Output
 
-Every line an output writes is one of four: a command, which pastes back as it is, a change after
-`-` or `+`, a note after `!`, which a paste skips, or an error after `%`. What a listing reads goes
-in notes: the saves with their dates, the conversations by id, the one the batch runs in marked `*`,
-the words that may follow a line that stops short, and `count` in the words of IOS, `! number of
-lines which match regexp = 12`. A batch always answers, `! no change` when it writes nothing and
-changes nothing.
+Every line an output writes, `help` aside, is one of four: a command, which pastes back as it is, a
+change after `-` or `+`, a note after `!`, which a paste skips, or an error after `%`. What a
+listing reads goes in notes: the saves with their dates, the conversations by id, the one the batch
+runs in marked `*`, the words that may follow a line that stops short, and `count` in the words of
+IOS, `! number of lines which match regexp = 12`. A batch always answers, `! no change` when it
+writes nothing and changes nothing.
 
 A listing from many sources goes by group, `! <group>` over its lines, `! <group> <error>` alone
 when the source fails: `show models` by endpoint, `! endpoints hf`, `show tools` by who serves it,
@@ -664,18 +581,18 @@ set endpoints auth-header azure api-key
 set endpoints auth-header h 'Authorization: Token'
 ! every model, by endpoint, with its settings
 show models
-set model prod/qwen3:8b
-set models temperature prod/qwen3:8b 0.6
+set model hugging-face/Qwen/Qwen4-35B-A3B
+set models temperature hugging-face/Qwen/Qwen4-35B-A3B 0.6
 ! every setting of that model, gone
-no models prod/qwen3:8b
+no models hugging-face/Qwen/Qwen4-35B-A3B
 ```
 
 ### Compaction
 
 ```
 ! fold at 100k tokens, the last 4 steps kept as written
-set models compaction-trigger-tokens prod/qwen3:8b 100000
-set models compaction-preserve-steps prod/qwen3:8b 4
+set models compaction-trigger-tokens hugging-face/Qwen/Qwen4-35B-A3B 100000
+set models compaction-preserve-steps hugging-face/Qwen/Qwen4-35B-A3B 4
 ```
 
 A model compacts its history once a request held as many tokens as `compaction-trigger-tokens`, its

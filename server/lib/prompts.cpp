@@ -1,10 +1,9 @@
 // prompts.cpp: the texts of the prompts.json of the server, read once, and
-// the prompts.json of the page as the server embeds it; a tool or a module
-// asking for a text they lack stops the server
+// the prompts.json of the page as the server embeds it; a tool asking for a
+// text it lacks stops the server
 
 #include "lib/prompts.h"
 
-#include "engine/schema.h"
 #include "lib/json.h"
 #include "lib/log.h"
 #include "server/prompts.json.hpp"
@@ -40,18 +39,4 @@ std::string prompts_description(const std::string & tool, const prompt_marks & m
 
 std::string prompts_input(const std::string & tool) {
     return json_write(yyjson_obj_get(entry("tools", tool), "input"));
-}
-
-std::string prompts_module(const std::string & module) {
-    return json_text(entry("modules", module));
-}
-
-std::string prompts_check() {
-    words_t missing;
-    for (const engine_module & m : schema_modules()) {
-        if (!yyjson_obj_get(yyjson_obj_get(root(), "modules"), m.name.c_str())) {
-            missing.push_back(m.name);
-        }
-    }
-    return missing.empty() ? "" : "prompts.json has no module " + join(missing, ", ");
 }

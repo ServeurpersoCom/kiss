@@ -182,7 +182,10 @@ static step_t compile_show(const words_t & args) {
 }
 
 static command make_show() {
-    return { { "show" }, true, compile_show, next_key_or_item };
+    command c = { { "show" }, true, compile_show, next_key_or_item };
+    c.usage   = "<key> [name] | <module> [name]";
+    c.help    = "what is set";
+    return c;
 }
 
 ENGINE_COMMAND(make_show);

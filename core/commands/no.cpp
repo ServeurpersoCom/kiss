@@ -79,7 +79,14 @@ static step_t compile_no(const words_t & args) {
 }
 
 static command make_no() {
-    return { { NO }, true, compile_no, next_key_or_item };
+    command c = { { NO }, true, compile_no, next_key_or_item };
+    c.usage   = "<key> [name] [value] | <module> <name>";
+    c.help    = "take back a key, or an item whole";
+    c.more    = "The value below applies again: the one of the site, of the factory, or none.";
+    c.example = R"(no model
+! the server exa, its url, its key, everything
+no mcp exa)";
+    return c;
 }
 
 ENGINE_COMMAND(make_no);

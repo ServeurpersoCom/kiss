@@ -16,10 +16,12 @@ static step_t compile_show_startup(const words_t & args) {
 }
 
 static command make_show_startup() {
-    return {
+    command c = {
         { "show", STARTUP_CONFIG },
         false, compile_show_startup, nullptr
     };
+    c.help = "what KiSS starts with";
+    return c;
 }
 
 ENGINE_COMMAND(make_show_startup);

@@ -36,8 +36,10 @@ static std::string validate(const engine_reader & config) {
     return "";
 }
 
-static engine_key number(const char * name, double min, std::optional<double> max, bool integer) {
+static engine_key number(const char * name, const char * help, double min, std::optional<double> max, bool integer) {
     engine_key k(name, ENGINE_NUMBER);
+    k.help    = help;
+    k.item    = "endpoint/model";
     k.named   = true;
     k.min     = min;
     k.max     = max;
@@ -54,19 +56,30 @@ static engine_module make_models() {
     engine_key effort("reasoning_effort", ENGINE_STRING);
     effort.named = true;
 
+    seed.help    = "the same seed, the same reply";
+    seed.item    = "endpoint/model";
+    effort.help  = "how much it thinks, low, medium, high or its own";
+    effort.takes = "word";
+    effort.item  = "endpoint/model";
+
     engine_module m;
     m.name     = "models";
-    m.keys     = { number("temperature", 0, std::nullopt, false),
-                   number("top_p", 0, 1, false),
-                   number("top_k", 0, std::nullopt, true),
-                   number("min_p", 0, 1, false),
-                   number("max_tokens", 1, std::nullopt, true),
-                   number("presence_penalty", -2, 2, false),
-                   number("frequency_penalty", -2, 2, false),
+    m.help     = "the settings of each model, sent only when set";
+    m.example  = R"(show models
+set models temperature hugging-face/Qwen/Qwen4-35B-A3B 0.7
+set models compaction-trigger-tokens hugging-face/Qwen/Qwen4-35B-A3B 200000)";
+    m.keys     = { number("temperature", "how much it varies", 0, std::nullopt, false),
+                   number("top_p", "the likeliest tokens up to that share", 0, 1, false),
+                   number("top_k", "that many of the likeliest tokens", 0, std::nullopt, true),
+                   number("min_p", "the tokens at least that likely beside the best", 0, 1, false),
+                   number("max_tokens", "the length of a reply at most", 1, std::nullopt, true),
+                   number("presence_penalty", "less of what was said", -2, 2, false),
+                   number("frequency_penalty", "less of what was said often", -2, 2, false),
                    seed,
                    effort,
-                   number(COMPACTION_TRIGGER, 1, std::nullopt, true),
-                   number(COMPACTION_PRESERVE, 0, std::nullopt, true) };
+                   number(COMPACTION_TRIGGER, "summarize the history once a request holds that many tokens", 1,
+                          std::nullopt, true),
+                   number(COMPACTION_PRESERVE, "the last steps a summary leaves as written", 0, std::nullopt, true) };
     m.validate = validate;
     return m;
 }

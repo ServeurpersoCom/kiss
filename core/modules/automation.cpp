@@ -17,8 +17,13 @@ static engine_module make_automation() {
     engine_key message("", ENGINE_STRING);
     message.named = true;
 
+    message.help = "a message sent by itself after that many of the user, once a conversation";
+    message.item = "count";
+
     engine_module m;
     m.name     = "automation";
+    m.help     = "messages sent by themselves in every conversation";
+    m.example  = R"(set automation 10 "Note what we decided in your memory")";
     m.keys     = { message };
     m.validate = validate;
     return m;

@@ -8,6 +8,7 @@
 #include "engine/engine.h"
 
 #include "engine/complete.h"
+#include "engine/help.h"
 #include "engine/schema.h"
 #include "engine/text.h"
 #include "lib/json.h"
@@ -60,6 +61,29 @@ static std::string read(const fs::path & p) {
     return s.str();
 }
 
+// docs/CLI.md, written again by each build from what the CLI tells of itself:
+// its titles, and between two of them its lines as they are
+static void reference(const std::string & told) {
+    std::string out =
+        "<!-- written by the build from help all, never by hand -->\n\n# The CLI of KiSS\n\n"
+        "What the server answers to `help all`. [CLI-PAGE.md](CLI-PAGE.md) tells what the page adds.\n";
+    std::string lines;
+    const auto  close = [&] {
+        out += trim(lines).empty() ? "" : "\n```\n" + trim(lines) + "\n```\n";
+        lines.clear();
+    };
+    for (const std::string & l : split(told, '\n')) {
+        if (starts_with(l, "# ") || starts_with(l, "## ")) {
+            close();
+            out += "\n#" + l + "\n";
+        } else {
+            lines += l + "\n";
+        }
+    }
+    close();
+    std::ofstream(CLI, std::ios::binary) << out;
+}
+
 int main() {
     laws_of("engine_test");
     const fs::path root = fs::temp_directory_path() / ("engine_test." + std::to_string(std::random_device{}()));
@@ -70,6 +94,29 @@ int main() {
     std::ofstream(conf) << "set shells command zsh \"bash -s\"\n";
     laws_factory();
     engine_start(configs.u8string(), "test");
+
+    law(help_missing().empty(), "everything tells what it is: " + join(help_missing(), ", "));
+    reference(admin("help all"));
+
+    // each line of its examples still reads, but those that ask the network
+    {
+        std::string old;
+        bool        example = false;
+        for (const std::string & l : split(admin("help all"), '\n')) {
+            example = l == "Example:" || (example && !l.empty());
+            if (!example || l == "Example:" || l[0] == '!' || starts_with(l, "show ")) {
+                continue;
+            }
+            const std::string said = admin(l);
+            old += said.find("% unknown key") == 0 || said.find("% unknown word") == 0 ||
+                           said.find("% unknown command") == 0 || said.find("% nothing goes") == 0 ?
+                       l + "\n" :
+                       "";
+        }
+        law(old.empty(), "every example of the help reads: " + old);
+        erased("lab");
+        engine_start(configs.u8string(), "test");
+    }
 
     // what the running configuration sets goes, then what the factory
     // configuration holds
