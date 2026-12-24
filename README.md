@@ -108,9 +108,6 @@ set endpoints key gpt
 
 Then `show models`, `set chat model claude/<model>`, and `copy run start` to keep it.
 
-That is the default. `set conversation model gpt/<model>` answers with another one in this conversation
-alone, and `no conversation model` goes back.
-
 ## A real CLI, the Cisco IOS way
 
 ```
@@ -158,9 +155,12 @@ it: `set` lines that give a fresh page its endpoints.
 KiSS is developed with KiSS, by a variety of models, Claude, GPT, Qwen, GLM and more, working in a
 rootless container they reach through MCP.
 
-[docs/FRONTEND.md](docs/FRONTEND.md): the page, its engine, the grammar, the firewall, and every
-law the tests hold. [docs/BACKEND.md](docs/BACKEND.md): the core and the server, the configuration,
-the tools and the MCP.
+## Documentation
+
+- [docs/CORE.md](docs/CORE.md): the commands, the configuration, the firewall, the conversations and
+  the agent, the same on every host.
+- [docs/BACKEND.md](docs/BACKEND.md): the server, its tools, its MCP, its proxy and its security.
+- [docs/FRONTEND.md](docs/FRONTEND.md): the page, its cards, its style and what the browser keeps.
 
 ## License
 
