@@ -773,10 +773,6 @@ int main() {
         const auto goes = [&](const std::function<void(turn &)> & ends, const std::string & scheduled = "") {
             const auto t = std::make_shared<turn>();
             open(*t, START, "go", scheduled);
-            library_change(id, [&](conversation & c) {
-                c.title = "Demo";
-                return std::string();
-            });
             ends(*t);
             return t;
         };
@@ -785,12 +781,12 @@ int main() {
         };
         engine_run("no automation 2", ENGINE_ADMIN);
         law(goes(answers)->state == TURN_DONE && said() == "|go", "an automation taken back writes nothing");
-        engine_run("set automation 2 second\nset automation 1 'title {title}'\nset automation 10 tenth", ENGINE_ADMIN);
+        engine_run("set automation 2 second\nset automation 1 first\nset automation 10 tenth", ENGINE_ADMIN);
         const auto t = goes(answers);
-        law(t->state == TURN_STREAMING && said() == "|go|title Demo#1" && held().entries[1].rounds[0].text == "done",
-            "an automation enters once the reply to the message it counts to ended, holding the title: " + said());
+        law(t->state == TURN_STREAMING && said() == "|go|first#1" && held().entries[1].rounds[0].text == "done",
+            "an automation enters once the reply to the message it counts to ended: " + said());
         stream(*t, START + 2 * TICK, TEXT + DONE);
-        law(t->state == TURN_DONE && said() == "|go|title Demo#1",
+        law(t->state == TURN_DONE && said() == "|go|first#1",
             "it enters a thread once, and counts for no message of the user: " + said());
         const auto w     = goes([&](turn & t) {
             turn_waits(t, random_uuid(), "mine");
@@ -800,7 +796,7 @@ int main() {
         for (int i = 2; i < 5; i++) {
             stream(*w, START + i * TICK, TEXT + DONE);
         }
-        law(first && w->state == TURN_DONE && said() == "|go|mine|title Demo#1|second#2",
+        law(first && w->state == TURN_DONE && said() == "|go|mine|first#1|second#2",
             "a message of the user enters first, then each automation in the order of its number: " + said());
         law(goes([&](turn & t) { turn_stopped(t, START + TICK); })->state == TURN_DONE && said() == "|go",
             "none enters after a reply that did not end well");

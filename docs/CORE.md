@@ -444,14 +444,13 @@ no automation 2
 
 An automation is a message that enters every conversation as one of the user, once: when the reply
 to their message of its number ended, or a later one, in a turn like any other. The entry holds the
-message with `{title}` replaced by the title of the conversation, and `automation`, its number. The
-messages of the user that wait enter first, then the automations due, the lowest number first; none
-enters after a reply stopped or failed, and none counts as a message of the user. A branch that
-opens before it has it enter again.
+message and `automation`, its number. The messages of the user that wait enter first, then the
+automations due, the lowest number first; none enters after a reply stopped or failed, and none
+counts as a message of the user. A branch that opens before it has it enter again.
 
-The factory configurations hold one, `automation 2`, which asks the model to title the
-conversation with `set conversation title`, unless somebody did. Its text is the only thing that
-makes it a title: another one, set under the same number, takes its place.
+The factory configurations hold one, `automation 2`, which asks the model to title the conversation
+with `set conversation title`. Its text is the only thing that makes it a title: another one, set
+under the same number, takes its place.
 
 ### Scheduled messages
 

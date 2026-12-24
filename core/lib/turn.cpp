@@ -279,8 +279,7 @@ static void lined(turn & t, double now, const std::string & output, bool ok, boo
 }
 
 // the automation due once the reply ended, the lowest whose number the messages
-// of the user in the thread reached and that wrote none of them, its {title}
-// the one of the conversation
+// of the user in the thread reached and that wrote none of them
 static std::optional<turn_waiting> automation(turn & t) {
     std::map<size_t, std::string> all;
     engine_with([&](const engine_reader & config) {
@@ -296,10 +295,7 @@ static std::optional<turn_waiting> automation(turn & t) {
             all.erase(e->automation);
         }
         if (!all.empty() && all.begin()->first <= said) {
-            const std::string text = prompts_marked(all.begin()->second, {
-                                                                             { "title", c.title }
-            });
-            due                    = turn_waiting{ conversation_next(t.seed), text, t.origin, all.begin()->first };
+            due = turn_waiting{ conversation_next(t.seed), all.begin()->second, t.origin, all.begin()->first };
         }
     });
     return due;
