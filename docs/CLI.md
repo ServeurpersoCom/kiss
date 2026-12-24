@@ -5,74 +5,80 @@
 What the server answers to `help all`. [CLI-PAGE.md](CLI-PAGE.md) tells what the page adds.
 
 ```
-KiSS is configured by lines, the way Cisco IOS is.
+KiSS is configured with command lines, like a Cisco IOS router.
 
-A line applies at once. write keeps what runs for the next start.
-A line that ends on ? tells what may follow: set endpoints ?
-A word may be cut while only one starts so: sh run
-A value with blanks takes quotes: set system-prompt "Be brief"
-A key or a password is never written in a line: set endpoints key hugging-face, and KiSS asks the user for it.
-KiSS asks the user by itself when a line needs their yes. A no stays a no.
-Any output takes a filter: | include, exclude, begin or count <pattern>
+A setting applies as soon as it is set. write saves it for the next start.
+End a line with ? to see what can follow: set endpoints ?
+A word can be shortened as long as only one matches: sh run
+Put a text between quotes: set system-prompt "Be brief"
+Never write a key or a password in a line. Leave it out and KiSS asks the user for it: set endpoints key hugging-face
+When a line needs the approval of the user, KiSS asks for it. If they refuse, do not try again.
+To keep only some lines of an output: show running-config | include endpoints
+
+In this help, <word> is to be replaced, [word] is optional, a | b is a choice, and [120] at the end of a line is the default value.
 ```
 
 ## Commands
 
 ```
-compact: summarize the history of this conversation
-copy <config> <config>: copy a configuration over another
-erase <id> [<id> ...] | conversations | <config>: delete conversations, or a configuration
-help [word] | all: this help, or the one of a word
-no <key> [name] [value] | <module> <name>: take back a key, or an item whole
-prune: delete the versions edits and retries left, all but the thread shown
-send new [on <model>] <message> | copy [on <model>] <message> | <id> <message>: write to another conversation, whose model answers there
-set <key> [name] <value>: set a key
-show <key> [name] | <module> [name]: what is set
-show conversations: the conversations, by id
-show diff <config> <config>: what two configurations have different
-show logging: the last lines of the log
-show messages <id> [last|<number>]: the messages of a conversation, or the text of one
-show running-config [all]: what differs from the defaults, or every key
-show saves [name]: the saves, or the lines of one
-show startup-config: what KiSS starts with
-show version: the version of this server
-write [<key> [name] | <module> <name> | erase]: keep what runs for the next start, all of it or a part
+compact: replace the old messages with a summary, to free room for the model
+copy <from> <to>: replace a configuration with a copy of another
+erase <id> [<id> ...] | conversations | <config>: delete conversations, a save or settings
+help [word] | all: show the help: a summary, a command or a setting, or everything
+no <key> [name] [value] | <module> <name>: remove a setting, or a whole item
+prune: delete the old versions of edited messages and retried answers
+send new [on <model>] <message> | copy [on <model>] <message> | <id> <message>: send a message to another conversation, where a model answers it
+set <key> [name] <value>: change a setting
+show <key> [name] | <module> [name]: show settings
+show conversations: list the conversations
+show diff <config> <config>: compare two configurations
+show logging: show the log of the server
+show messages <id> [last|<number>]: list the messages of a conversation, or read one
+show running-config [all]: show the settings in use now
+show saves [name]: list the saves, or show the settings in one
+show startup-config: show the settings saved for the next start
+show version: show the version of this server
+write [<key> [name] | <module> <name> | erase]: save the settings for the next start
 ```
 
 ### compact
 
 ```
-The model then reads the summary and the last messages. The thread keeps every one.
-models compaction-trigger-tokens does it by itself, at the size you choose.
+The model then reads the summary and the last messages instead of the whole conversation. The user still sees every message.
+To do it automatically past a certain size: set models compaction-trigger-tokens
 ```
 
 ### copy
 
 ```
-A configuration is running-config, startup-config or a save by its name.
+running-config: the settings in use now
+startup-config: the settings saved for the next start
+any other name: a save
 
 Example:
-! keep a save named lab, then go back to it
+! save the settings under the name lab
 copy running-config lab
+! go back to them later
 copy lab running-config
 ```
 
 ### erase
 
 ```
-erase <id>: that conversation, pinned or not, the first characters of its id being enough
-erase <id> <id>: each of them, asked once
-erase conversations: all of them but the pinned ones
-erase running-config: the settings go back to the defaults now
-erase startup-config: they go back to the defaults at the next start
-erase <save>: that save
+erase <id>: delete a conversation. The first characters of its id are enough
+erase <id> <id>: delete several conversations
+erase conversations: delete all the conversations, except the pinned ones
+erase running-config: go back to the default settings now
+erase startup-config: go back to the default settings at the next start
+erase <save>: delete a save
 
-The user is asked first. Nothing brings back what is gone.
+KiSS asks for confirmation first. What is deleted cannot be recovered.
 
 Example:
-! find the id, then erase that one
+! find the id of a conversation, then delete it
 show conversations
 erase 4f2a
+! delete the save named lab
 erase lab
 ```
 
@@ -80,50 +86,52 @@ erase lab
 
 ```
 Example:
-! a command, a module, one key
+! a command
 help erase
+! a group of settings, then one of them
 help endpoints
 help endpoints timeout
-! the same, asked from the line being typed
+! the same thing while typing a line
 set endpoints ?
 ```
 
 ### no
 
 ```
-The value below applies again: the one of the site, of the factory, or none.
+The default value applies again, if there is one.
+If a value is given, it must be the current one, otherwise nothing is removed.
 
 Example:
+! remove the model
 no model
-! the server exa, its url, its key, everything
+! remove the MCP server exa, with its url, its key and the rest
 no mcp exa
 ```
 
 ### prune
 
 ```
-An edited message or an answer asked again keeps its old version beside the new
-one. prune deletes every version the thread does not show, with what follows it.
-The user is asked first. Nothing brings them back.
+When a message is edited or an answer retried, the old version is kept, with everything that followed it. prune deletes these old versions. The conversation stays as it is displayed now.
+
+KiSS asks for confirmation first. What is deleted cannot be recovered.
 ```
 
 ### send
 
 ```
-send new: one that opens for it, on the model of this one unless on names another
-send copy: the same, holding a copy of this thread
-send <id>: one that stands; while it answers, it reads the message at its next step
+send new: open a new conversation, with the same model, or with the one named after on
+send copy: open a copy of this conversation, with all its messages
+send <id>: write to an existing conversation, even while its model is answering
 
-A message a model sends tells where it comes from and how to answer. The answer
-enters here as a message and has this model go on: end the reply, never wait for
-it. show messages <id> last reads what the other wrote without sending it.
-In quotes, \n starts a new line.
+When a model sends a message, the other model is told how to reply. The reply arrives here as a new message and wakes this model up. So after sending, end the answer: do not wait, do not check in a loop.
+
+To read the other conversation at any time: show messages <id> last
+For a message of several lines, write \n inside quotes.
 
 Example:
-! find a model, have it read something and answer here
-show models
+! ask another model to do something and to reply here
 send new on hugging-face/Qwen/Qwen4-35B-A3B "Read /srv/app/main.c and send me the bugs you find"
-! say more to it, by its id
+! find the id of a conversation, then write to it
 show conversations
 send 4f2a "Look at the tests too"
 ```
@@ -131,6 +139,8 @@ send 4f2a "Look at the tests too"
 ### set
 
 ```
+To list the settings of a group: help endpoints
+
 Example:
 set endpoints url hugging-face https://router.huggingface.co/v1
 set endpoints key hugging-face
@@ -141,47 +151,52 @@ set model hugging-face/Qwen/Qwen4-35B-A3B
 ### show
 
 ```
-show models and show tools ask the servers for all they have, set or not.
+show models lists all the models the servers offer, and show tools all the tools.
 
 Example:
+! all the endpoints, then their urls only
 show endpoints
 show endpoints url
+! the models of one endpoint
 show models hugging-face/
 ```
 
 ### show conversations
 
 ```
-A line each: its id, its date, its title, its own model, the next message it
-sends later. A * marks this one.
+Each line gives the id, the date and the title, then the model if the conversation has its own, and the next scheduled message if there is one. * marks the current conversation.
 ```
 
 ### show diff
 
 ```
-A configuration is running-config, startup-config or a save by its name.
+running-config: the settings in use now
+startup-config: the settings saved for the next start
+any other name: a save
 
 Example:
-! what write would keep
+! what has changed since the last write
 show diff startup-config running-config
 ```
 
 ### show logging
 
 ```
-server log-buffer sets how much is kept, server log-level how much is said.
+set server log-level chooses how detailed it is.
+set server log-buffer chooses how much is kept.
 
 Example:
+! the errors only
 show logging | include error
 ```
 
 ### show messages
 
 ```
-The numbers are those of the thread it shows, the first message being 1.
+Without a number, each message is listed with its number and its first words. With a number, or last, the full text of that message is shown.
 
 Example:
-! find the id, list its messages, then read the last one
+! find the id, list the messages, then read the last one
 show conversations
 show messages 4f2a
 show messages 4f2a last
@@ -190,16 +205,21 @@ show messages 4f2a last
 ### show running-config
 
 ```
+Only the settings that differ from the defaults are listed. With all, every setting is.
+
 Example:
 show running-config
-! every key with its value, the ones about endpoints alone
+! every setting about endpoints, defaults included
 show running-config all | include endpoints
 ```
 
 ### show saves
 
 ```
+A save is made with copy.
+
 Example:
+copy running-config lab
 show saves
 show saves lab
 ```
@@ -207,37 +227,44 @@ show saves lab
 ### show startup-config
 
 ```
-What write kept. Before the first one, KiSS starts on the defaults.
+They are saved with write. Until then, KiSS starts with its defaults.
 ```
 
 ### show version
 
 ```
-The name before it is the one set server hostname gives.
+Its name is chosen with set server hostname.
 ```
 
 ### write
 
 ```
-write erase does what erase startup-config does.
+A setting applies as soon as it is set, but it is lost at the next start if it is not saved.
+
+write: save all the settings
+write <key> [name]: save one setting only
+write <module> <name>: save one item only, with all its settings
+write erase: delete what was saved, so the next start uses the defaults
 
 Example:
-! everything
-write
-! one key, then one endpoint with all its keys
+set model hugging-face/Qwen/Qwen4-35B-A3B
+! save the model only
 write model
+! save one endpoint only, with its url, its key and the rest
 write endpoints hugging-face
+! save everything
+write
 ```
 
 ### filter
 
 ```
-| include <pattern>: the lines that match it
-| exclude <pattern>: the lines that do not
-| begin <pattern>: from the first line that matches it
-| count <pattern>: how many match it
+| include <pattern>: keep the lines that match
+| exclude <pattern>: remove the lines that match
+| begin <pattern>: start at the first line that matches
+| count <pattern>: count the lines that match
 
-It goes at the end of a line. The pattern is a regular expression that minds case.
+Add a filter at the end of any line. The pattern is a regular expression, and case matters.
 
 Example:
 show running-config | include endpoints
@@ -249,65 +276,68 @@ show running-config | exclude ^set (tools|style)
 ### automation
 
 ```
-automation <count> <text>: a message sent by itself after that many of the user, once a conversation
+automation <number> <message>: send this message automatically after that number of user messages, once per conversation
 
 Example:
+! after the 10th message of the user
 set automation 10 "Note what we decided in your memory"
 ```
 
-### conversation: this conversation alone: its model, its title, messages sent later
+### conversation: the settings of this conversation only
 
 ```
-model <endpoint/model>: the model that answers here, in place of model
-title <text>: its title, 60 characters at most
-at <moment> <message>: a message sent later, once: 09:00, 2026-12-31T09:00, +30m, +2h, +1d
+model <endpoint/model>: the model of this conversation, instead of the one set with set model
+title <text>: its title, up to 60 characters
+at <moment> <message>: send a message later, once. The moment is a time (09:00), a date and time (2026-12-31T09:00) or a delay (+30m, +2h, +1d)
 
-It is kept at once, no write needed.
+They are saved with the conversation: write is not needed.
 
-A message sent later wakes the model with nobody there, so it says all there is
-to do, and a tool that asks the user is refused. A KiSS server alone sends one.
+A scheduled message wakes the model up, and the user may not be there. So write in it everything the model needs to know. Tools that need the approval of the user are refused in that answer.
+Scheduling needs a KiSS server: a page alone cannot do it.
 
 Example:
 set conversation title "PR 391: 502 on login"
-set conversation at +30m "Look whether the build is done"
+set conversation at +30m "Check whether the build is done"
 set conversation at 09:00 "Tell me what is new"
+! see them, then cancel one
 show conversation
 no conversation at 09:00
 ```
 
-### endpoints: the LLM servers
+### endpoints: the servers that run the models
 
 ```
-url <name> <url>: its address, /v1 included
-protocol <name> chat|messages|responses: the API it speaks [chat]
-key <name>: its key, typed by the user
-auth-header <name> <Header: Scheme>: the header that carries the key, the one of the protocol unless set
-headers <name> <Name: value; ...>: more headers, split by ;
-timeout <name> <seconds>: how long it may stay silent [120]
-max-retries <name> <number>: how many times a busy endpoint is asked again [1800]
-retry-pause <name> <seconds>: the wait between two of them [2]
+url <name> <url>: its address, usually ending in /v1
+protocol <name> chat|messages|responses: the API it uses: messages for Anthropic, responses or chat for OpenAI, chat for almost all the others [chat]
+key <name>: its API key. KiSS asks the user for it
+auth-header <name> <Header: Scheme>: the HTTP header that carries the key, when the server expects an unusual one
+headers <name> <Name: value; ...>: extra HTTP headers, separated by ;
+timeout <name> <seconds>: how long to wait when the server sends nothing [120]
+max-retries <name> <number>: how many times to try again when the server is busy [1800]
+retry-pause <name> <seconds>: how long to wait between two tries [2]
 
 Example:
 set endpoints url hugging-face https://router.huggingface.co/v1
 set endpoints key hugging-face
-! KiSS then asks the user for the key, out of the chat
+! KiSS now asks the user for the key
+! list the models, then choose one
 show models
 set model hugging-face/Qwen/Qwen4-35B-A3B
-! one of this machine
+! a server on this machine, without a key
 set endpoints url local http://127.0.0.1:8080/v1
 ```
 
-### files: the tools on files and their limits
+### files: the limits of the tools that read and write files
 
 ```
-shell <shell>: the shell whose machine view, str_replace and create_file act on, this one unless set, in the startup-config or on the console only
-max-load <bytes>: a file loaded whole at most [52428800]
-max-megapixels <number>: an image read at most [100]
-max-dimension <pixels>: the longest side of an image sent at most [1920]
-jpeg-quality <1..100>: the quality of an image made again [85]
+shell <shell>: the shell used to reach the files, when they are on another machine: a name from the shells settings. Only in the startup-config or on the console
+max-load <bytes>: the largest file that can be opened [52428800]
+max-megapixels <number>: the largest image that can be opened, in megapixels [100]
+max-dimension <pixels>: larger images are reduced to this size, on their longest side, before the model sees them [1920]
+jpeg-quality <1..100>: the JPEG quality of reduced images [85]
 
 Example:
-! smaller images, for a model that reads them slowly
+! smaller images, so the model spends fewer tokens on them
 set files max-dimension 1280
 set files jpeg-quality 70
 ```
@@ -315,27 +345,28 @@ set files jpeg-quality 70
 ### max-hops
 
 ```
-max-hops <number>: how many messages models may send each other before the user writes again, the user agreeing [30]
+max-hops <number>: how many messages models can send each other in a row, with no message from the user. A model needs the approval of the user to set it [30]
 
-A message of the user starts the count again. 0 keeps models from sending any.
+A message from the user resets the count. With 0, models cannot send messages.
 
 Example:
 set max-hops 50
 ```
 
-### mcp: the MCP servers, whose tools the model gets
+### mcp: the MCP servers, which give tools to the model
 
 ```
 url <name> <url>: its address
-key <name>: its key, typed by the user
-auth-header <name> <Header: Scheme>: the header that carries the key [Authorization: Bearer]
-headers <name> <Name: value; ...>: more headers, split by ;
-timeout <name> <seconds>: how long a call may take [310]
+key <name>: its key, if it needs one. KiSS asks the user for it
+auth-header <name> <Header: Scheme>: the HTTP header that carries the key [Authorization: Bearer]
+headers <name> <Name: value; ...>: extra HTTP headers, separated by ;
+timeout <name> <seconds>: how long a tool call can last [310]
 
 Example:
 set mcp url exa https://mcp.exa.ai/mcp
+! only if the server needs a key: KiSS then asks the user for it
 set mcp key exa
-! only for a server with a key: KiSS then asks the user for it
+! list the tools, then let the model use one without asking
 show tools
 set tools use exa/web_search_exa always
 ```
@@ -343,104 +374,108 @@ set tools use exa/web_search_exa always
 ### model
 
 ```
-model <endpoint/model>: the model that answers, in every conversation without its own
+model <endpoint/model>: the model that answers, except in conversations that have their own
 
 Example:
 show models
 set model hugging-face/Qwen/Qwen4-35B-A3B
 ```
 
-### models: the settings of each model, sent only when set
+### models: the parameters of each model
 
 ```
-temperature <endpoint/model> <number>: how much it varies
-top_p <endpoint/model> <0..1>: the likeliest tokens up to that share
-top_k <endpoint/model> <number>: that many of the likeliest tokens
-min_p <endpoint/model> <0..1>: the tokens at least that likely beside the best
-max_tokens <endpoint/model> <number>: the length of a reply at most
-presence_penalty <endpoint/model> <-2..2>: less of what was said
-frequency_penalty <endpoint/model> <-2..2>: less of what was said often
-seed <endpoint/model> <number>: the same seed, the same reply
-reasoning_effort <endpoint/model> <word>: how much it thinks, low, medium, high or its own
-compaction-trigger-tokens <endpoint/model> <number>: summarize the history once a request holds that many tokens
-compaction-preserve-steps <endpoint/model> <number>: the last steps a summary leaves as written
+temperature <endpoint/model> <number>: how random the answers are, 0 being the most predictable
+top_p <endpoint/model> <0..1>: choose only among the most likely tokens, up to this total probability
+top_k <endpoint/model> <number>: choose only among this number of the most likely tokens
+min_p <endpoint/model> <0..1>: ignore the tokens less likely than this fraction of the most likely one
+max_tokens <endpoint/model> <number>: the maximum length of an answer, in tokens
+presence_penalty <endpoint/model> <-2..2>: above 0, avoid the words already used
+frequency_penalty <endpoint/model> <-2..2>: above 0, avoid the words already used often
+seed <endpoint/model> <number>: with the same seed, the same question gets the same answer, if the server supports it
+reasoning_effort <endpoint/model> <word>: how much the model thinks: low, medium, high, or another level it accepts
+compaction-trigger-tokens <endpoint/model> <number>: summarize the old messages automatically when the conversation reaches this number of tokens
+compaction-preserve-steps <endpoint/model> <number>: how many of the last steps the summary leaves as they are, a step being a message or one round of an answer
+
+A parameter that is not set is not sent, and the server uses its own value.
 
 Example:
-show models
 set models temperature hugging-face/Qwen/Qwen4-35B-A3B 0.7
+! summarize automatically from 200,000 tokens
 set models compaction-trigger-tokens hugging-face/Qwen/Qwen4-35B-A3B 200000
 ```
 
-### proxies: the servers a page reaches through this one, at proxy/<name>
+### proxies: servers that pages reach through this one, without knowing their keys
 
 ```
-url <name> <url>: the address it leads to
-key <name>: the key sent there, which no page sees, typed by the user
-auth-header <name> <Header: Scheme>: the header that carries the key [Authorization: Bearer]
-headers <name> <Name: value; ...>: more headers, split by ;
-timeout <name> <seconds>: how long the other side may stay silent [300]
+url <name> <url>: the address of the server to reach
+key <name>: its key, which stays here and is not given to the pages. KiSS asks the user for it
+auth-header <name> <Header: Scheme>: the HTTP header that carries the key [Authorization: Bearer]
+headers <name> <Name: value; ...>: extra HTTP headers, separated by ;
+timeout <name> <seconds>: how long to wait when the server sends nothing [300]
 
-A page takes the route of the same name: set endpoints proxy <name> <backend>
-there, <backend> the name of this server among its mcp.
+The page then uses the same name, with this server as the way to it. If this server is called backend in the mcp settings of the page, type there:
+set endpoints proxy hugging-face backend
 
 Example:
 set proxies url hugging-face https://router.huggingface.co/v1
 set proxies key hugging-face
 ```
 
-### server: this server: where it listens, its name, its log
+### server: the settings of this server
 
 ```
-listen-address <address>: where it listens, 0.0.0.0 for every network [127.0.0.1]
+listen-address <address>: the address it listens on: 127.0.0.1 for this machine only, 0.0.0.0 for the whole network [127.0.0.1]
 listen-port <1..65535>: the port it listens on [8089]
-hostname <word>: its name, which its prompt and its tools carry
-key: the key its clients send, needed past 127.0.0.1, typed by the user
-working-directory <path>: the directory its tools start in, in the startup-config or on the console only
-log-level error|info|debug: how much the log says [debug]
-log-buffer <bytes>: what show logging keeps [65536]
-log-proxy <ip>: the reverse proxy whose X-Real-IP the log trusts, in the startup-config or on the console only
+hostname <word>: its name, which the model sees in the description of its tools
+key: the key clients must send, required to listen on the network. KiSS asks the user for it
+working-directory <path>: the folder its tools start in. Only in the startup-config or on the console
+log-level error|info|debug: how detailed the log is [debug]
+log-buffer <bytes>: how much of the log show logging keeps [65536]
+log-proxy <ip>: the address of the reverse proxy in front of it, so the log shows the real address of clients (X-Real-IP). Only in the startup-config or on the console
 
-On the console of the server, exit or quit stops it.
+To stop the server, type exit or quit on its console.
 
 Example:
 set server hostname lab
-! open to the network: a key first, which KiSS asks the user for
+! open it to the network: set a key first, KiSS asks the user for it
 set server key
 set server listen-address 0.0.0.0
 ```
 
-### shells: the shells of the model, a tool each
+### shells: the shells the model can use, each one a tool
 
 ```
-command <shell> <command line>: the program that runs a script read on its input, in the startup-config or on the console only
-timeout <shell> <seconds>: how long a run may take [290]
+command <shell> <command line>: the program to start, which reads the commands on its standard input. Only in the startup-config or on the console
+timeout <shell> <seconds>: how long a command can run [290]
 
 Example:
+! a shell on another machine, through ssh
 set shells command box "ssh box bash -s"
 ```
 
 ### system-prompt
 
 ```
-system-prompt <text>: what the model reads first
+system-prompt <text>: the instructions the model reads before every conversation
 
 Example:
 set system-prompt "Answer in French, in a few words"
-! none
+! remove it
 no system-prompt
 ```
 
-### tools: what the model may use
+### tools: which tools the model can use, and their limits
 
 ```
-max-rounds <number>: the rounds of tool calls in a reply at most [1000]
-max-output <bytes>: the text of a call the model reads at most [65536]
-max-shown <bytes>: the text a call shows while it runs at most [4194304]
-use <tool> never|ask|always: never hides it, ask asks the user at each call, always runs it, the user agreeing [ask]
+max-rounds <number>: how many times in a row the model can call tools in one answer [1000]
+max-output <bytes>: how much of the output of a tool the model reads [65536]
+max-shown <bytes>: how much of the output of a tool is displayed while it runs [4194304]
+use <tool> never|ask|always: with never, the model does not see the tool; with ask, the user approves each call; with always, it runs without asking. A model needs the approval of the user to set it [ask]
 
-A tool of an MCP server is named by both, exa/web_search_exa.
+The tool of an MCP server is written <server>/<tool>, as in exa/web_search_exa.
 
 Example:
+! list the tools, then have the user approve each command of bash
 show tools
 set tools use bash ask
 ```

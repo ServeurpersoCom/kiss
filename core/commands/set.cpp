@@ -92,7 +92,8 @@ static step_t compile_set(const words_t & args) {
 static command make_set() {
     command c = { { SET }, true, compile_set, next_set };
     c.usage   = "<key> [name] <value>";
-    c.help    = "set a key";
+    c.help    = "change a setting";
+    c.more    = "To list the settings of a group: help endpoints";
     c.example = R"(set endpoints url hugging-face https://router.huggingface.co/v1
 set endpoints key hugging-face
 ! KiSS then asks the user for the key, out of the chat

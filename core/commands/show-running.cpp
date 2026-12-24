@@ -44,9 +44,10 @@ static command make_show_running() {
         false, compile_show_running, next_show_running
     };
     c.usage   = "[all]";
-    c.help    = "what differs from the defaults, or every key";
+    c.help    = "show the settings in use now";
+    c.more    = "Only the settings that differ from the defaults are listed. With all, every setting is.";
     c.example = R"(show running-config
-! every key with its value, the ones about endpoints alone
+! every setting about endpoints, defaults included
 show running-config all | include endpoints)";
     return c;
 }

@@ -33,9 +33,11 @@ static command make_show_diff() {
         false, compile_show_diff, next_show_diff
     };
     c.usage   = "<config> <config>";
-    c.help    = "what two configurations have different";
-    c.more    = R"(A configuration is running-config, startup-config or a save by its name.)";
-    c.example = R"(! what write would keep
+    c.help    = "compare two configurations";
+    c.more    = R"(running-config: the settings in use now
+startup-config: the settings saved for the next start
+any other name: a save)";
+    c.example = R"(! what has changed since the last write
 show diff startup-config running-config)";
     return c;
 }

@@ -15,25 +15,26 @@ import {
 // its name, description, the why every tool of KiSS and of its server takes
 export default {
 	name: 'display',
-	help: 'how the thread shows a turn',
-	more: 'inference opens it while the model writes, then folds it.',
-	example: 'set display thinking closed\nset display rendering reply plain',
+	help: 'how the messages are displayed',
+	more: 'With inference, it is open while the model writes, then folded.',
+	example:
+		'! always fold the thinking\nset display thinking closed\n! show answers as plain text\nset display rendering reply plain',
 	keys: {
 		thinking: {
 			kind: 'enum',
-			help: 'the thinking, folded or not',
+			help: 'the thinking of the model: folded, open, or open while it writes',
 			values: FOLDS,
 			default: INFERENCE
 		},
 		'tool-calls': {
 			kind: 'enum',
-			help: 'the tool calls, folded or not',
+			help: 'the tool calls: folded, open, or open while they run',
 			values: FOLDS,
 			default: INFERENCE
 		},
 		rendering: {
 			kind: 'enum',
-			help: 'how thinking, or reply, is written',
+			help: 'show the text formatted, or as the model wrote it',
 			item: 'thinking|reply',
 			values: RENDERS,
 			default: MARKDOWN,
@@ -41,7 +42,7 @@ export default {
 		},
 		'preview-argument': {
 			kind: 'string',
-			help: 'what a folded call shows',
+			help: 'the argument displayed on a folded tool call',
 			takes: 'argument',
 			default: 'description'
 		}

@@ -50,11 +50,14 @@ static words_t next_copy(const completing & c) {
 
 static command make_copy() {
     command c = { { "copy" }, false, compile_copy, next_copy, true };
-    c.usage   = "<config> <config>";
-    c.help    = "copy a configuration over another";
-    c.more    = "A configuration is running-config, startup-config or a save by its name.";
-    c.example = R"(! keep a save named lab, then go back to it
+    c.usage   = "<from> <to>";
+    c.help    = "replace a configuration with a copy of another";
+    c.more    = R"(running-config: the settings in use now
+startup-config: the settings saved for the next start
+any other name: a save)";
+    c.example = R"(! save the settings under the name lab
 copy running-config lab
+! go back to them later
 copy lab running-config)";
     return c;
 }

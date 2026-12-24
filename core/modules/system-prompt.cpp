@@ -7,14 +7,14 @@ static engine_module make_system_prompt() {
     engine_key text("", ENGINE_STRING);
     text.reset = "";
 
-    text.help = "what the model reads first";
+    text.help = "the instructions the model reads before every conversation";
 
     engine_module m;
     m.name    = "system-prompt";
-    m.help    = "what the model reads first";
+    m.help    = "the instructions the model reads before every conversation";
     m.keys    = { text };
     m.example = R"(set system-prompt "Answer in French, in a few words"
-! none
+! remove it
 no system-prompt)";
     return m;
 }

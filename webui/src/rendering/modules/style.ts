@@ -50,13 +50,18 @@ export function hold(held: boolean): void {
 export default {
 	name: 'style',
 	help: 'the look of the page',
-	more: 'bg, fg and accent make a whole theme, every other color follows.',
+	more: 'bg, fg and accent are enough for a whole theme: the other colors follow them.',
 	example:
-		'set style accent purple\nshow css\nset style sheet big ".svelte-composer { font-size: 2rem }"',
+		'! change the main color\nset style accent purple\n! a bigger input field\nset style sheet big ".svelte-composer { font-size: 2rem }"',
 	keys: {
 		...keys,
 		// style sheets over the style of the page, applied by name
-		sheet: { kind: 'string', help: 'CSS over the one of the page', takes: 'css', named: true }
+		sheet: {
+			kind: 'string',
+			help: 'extra CSS for the page, under a name of your choice',
+			takes: 'css',
+			named: true
+		}
 	},
 	apply(config) {
 		const variables = Object.entries(keys).flatMap(([key, def]) => {

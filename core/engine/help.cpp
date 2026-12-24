@@ -12,31 +12,35 @@
 #include <set>
 
 static const char * const INTRO =
-    "KiSS is configured by lines, the way Cisco IOS is.\n"
+    "KiSS is configured with command lines, like a Cisco IOS router.\n"
     "\n"
-    "A line applies at once. write keeps what runs for the next start.\n"
-    "A line that ends on ? tells what may follow: set endpoints ?\n"
-    "A word may be cut while only one starts so: sh run\n"
-    "A value with blanks takes quotes: set system-prompt \"Be brief\"\n"
-    "A key or a password is never written in a line: set endpoints key hugging-face, and KiSS asks the user for it.\n"
-    "KiSS asks the user by itself when a line needs their yes. A no stays a no.\n"
-    "Any output takes a filter: | include, exclude, begin or count <pattern>";
+    "A setting applies as soon as it is set. write saves it for the next start.\n"
+    "End a line with ? to see what can follow: set endpoints ?\n"
+    "A word can be shortened as long as only one matches: sh run\n"
+    "Put a text between quotes: set system-prompt \"Be brief\"\n"
+    "Never write a key or a password in a line. Leave it out and KiSS asks the user for it: set endpoints key "
+    "hugging-face\n"
+    "When a line needs the approval of the user, KiSS asks for it. If they refuse, do not try again.\n"
+    "To keep only some lines of an output: show running-config | include endpoints\n"
+    "\n"
+    "In this help, <word> is to be replaced, [word] is optional, a | b is a choice, and [120] at the end of a line is "
+    "the default value.";
 
 static const char * const FILTER = "filter";
 
 static const char * const FILTERS =
-    "| include <pattern>: the lines that match it\n"
-    "| exclude <pattern>: the lines that do not\n"
-    "| begin <pattern>: from the first line that matches it\n"
-    "| count <pattern>: how many match it\n"
+    "| include <pattern>: keep the lines that match\n"
+    "| exclude <pattern>: remove the lines that match\n"
+    "| begin <pattern>: start at the first line that matches\n"
+    "| count <pattern>: count the lines that match\n"
     "\n"
-    "It goes at the end of a line. The pattern is a regular expression that minds case.\n"
+    "Add a filter at the end of any line. The pattern is a regular expression, and case matters.\n"
     "\n"
     "Example:\n"
     "show running-config | include endpoints\n"
     "show running-config | exclude ^set (tools|style)";
 
-static const char * const MORE = "help <word> tells more of one, help all tells everything.";
+static const char * const MORE = "For more: help <word>, or help all for everything.";
 
 // a line of a list: what to type, then what it is
 using row_t = std::pair<std::string, std::string>;
@@ -81,9 +85,9 @@ static row_t key_row(const engine_module & m, const engine_key & k) {
     const std::string value = takes(k);
     typed += value.empty() ? "" : " " + value;
     std::string told = k.help;
-    told += k.kind == ENGINE_SECRET ? ", typed by the user" : "";
-    told += k.admin ? ", in the startup-config or on the console only" : "";
-    told += k.guard ? ", the user agreeing" : "";
+    told += k.kind == ENGINE_SECRET ? ". KiSS asks the user for it" : "";
+    told += k.admin ? ". Only in the startup-config or on the console" : "";
+    told += k.guard ? ". A model needs the approval of the user to set it" : "";
     // a reset value the machine gives, its name, its directory, is not told
     told += k.reset && !k.reset->empty() && !k.measured ? " [" + *k.reset + "]" : "";
     return { typed, trim(told) };

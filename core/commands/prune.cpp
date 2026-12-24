@@ -36,10 +36,11 @@ static step_t compile_prune(const words_t & args) {
 
 static command make_prune() {
     command c = { { "prune" }, false, compile_prune, nullptr, true };
-    c.help    = "delete the versions edits and retries left, all but the thread shown";
-    c.more    = R"(An edited message or an answer asked again keeps its old version beside the new
-one. prune deletes every version the thread does not show, with what follows it.
-The user is asked first. Nothing brings them back.)";
+    c.help    = "delete the old versions of edited messages and retried answers";
+    c.more =
+        R"(When a message is edited or an answer retried, the old version is kept, with everything that followed it. prune deletes these old versions. The conversation stays as it is displayed now.
+
+KiSS asks for confirmation first. What is deleted cannot be recovered.)";
     return c;
 }
 

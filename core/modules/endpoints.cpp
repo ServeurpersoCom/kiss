@@ -58,28 +58,30 @@ static engine_module make_endpoints() {
     pause.min   = 0;
     pause.reset = "2";
 
-    url.help      = "its address, /v1 included";
-    speaks.help   = "the API it speaks";
-    key.help      = "its key";
-    auth.help     = "the header that carries the key, the one of the protocol unless set";
+    url.help = "its address, usually ending in /v1";
+    speaks.help =
+        "the API it uses: messages for Anthropic, responses or chat for OpenAI, chat for almost all the others";
+    key.help      = "its API key";
+    auth.help     = "the HTTP header that carries the key, when the server expects an unusual one";
     auth.takes    = "Header: Scheme";
-    headers.help  = "more headers, split by ;";
+    headers.help  = "extra HTTP headers, separated by ;";
     headers.takes = "Name: value; ...";
-    timeout.help  = "how long it may stay silent";
+    timeout.help  = "how long to wait when the server sends nothing";
     timeout.takes = "seconds";
-    retries.help  = "how many times a busy endpoint is asked again";
-    pause.help    = "the wait between two of them";
+    retries.help  = "how many times to try again when the server is busy";
+    pause.help    = "how long to wait between two tries";
     pause.takes   = "seconds";
 
     engine_module m;
     m.name     = "endpoints";
-    m.help     = "the LLM servers";
+    m.help     = "the servers that run the models";
     m.example  = R"(set endpoints url hugging-face https://router.huggingface.co/v1
 set endpoints key hugging-face
-! KiSS then asks the user for the key, out of the chat
+! KiSS now asks the user for the key
+! list the models, then choose one
 show models
 set model hugging-face/Qwen/Qwen4-35B-A3B
-! one of this machine
+! a server on this machine, without a key
 set endpoints url local http://127.0.0.1:8080/v1)";
     m.keys     = { url, speaks, key, auth, headers, timeout, retries, pause };
     m.validate = validate;

@@ -12,13 +12,13 @@ static engine_module make_max_hops() {
     hops.reset   = "30";
     hops.guard   = true;
 
-    hops.help  = "how many messages models may send each other before the user writes again";
+    hops.help  = "how many messages models can send each other in a row, with no message from the user";
     hops.takes = "number";
 
     engine_module m;
     m.name    = MAX_HOPS;
-    m.help    = "the messages models may send each other in a row";
-    m.more    = "A message of the user starts the count again. 0 keeps models from sending any.";
+    m.help    = "how many messages models can send each other in a row";
+    m.more    = "A message from the user resets the count. With 0, models cannot send messages.";
     m.example = "set max-hops 50";
     m.keys    = { hops };
     return m;

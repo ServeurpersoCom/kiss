@@ -130,13 +130,20 @@ static words_t next_write(const completing & c) {
 static command make_write() {
     command c = { { "write" }, false, compile_write, next_write, true };
     c.usage   = "[<key> [name] | <module> <name> | erase]";
-    c.help    = "keep what runs for the next start, all of it or a part";
-    c.more    = "write erase does what erase startup-config does.";
-    c.example = R"(! everything
-write
-! one key, then one endpoint with all its keys
+    c.help    = "save the settings for the next start";
+    c.more    = R"(A setting applies as soon as it is set, but it is lost at the next start if it is not saved.
+
+write: save all the settings
+write <key> [name]: save one setting only
+write <module> <name>: save one item only, with all its settings
+write erase: delete what was saved, so the next start uses the defaults)";
+    c.example = R"(set model hugging-face/Qwen/Qwen4-35B-A3B
+! save the model only
 write model
-write endpoints hugging-face)";
+! save one endpoint only, with its url, its key and the rest
+write endpoints hugging-face
+! save everything
+write)";
     return c;
 }
 

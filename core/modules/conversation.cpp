@@ -48,23 +48,26 @@ static engine_module make_conversation() {
     at.moment = true;
     at.check  = scheduled;
 
-    model.help  = "the model that answers here, in place of model";
+    model.help  = "the model of this conversation, instead of the one set with set model";
     model.takes = "endpoint/model";
-    title.help  = "its title, 60 characters at most";
-    at.help     = "a message sent later, once: 09:00, 2026-12-31T09:00, +30m, +2h, +1d";
-    at.takes    = "message";
-    at.item     = "moment";
+    title.help  = "its title, up to 60 characters";
+    at.help =
+        "send a message later, once. The moment is a time (09:00), a date and time (2026-12-31T09:00) or a delay "
+        "(+30m, +2h, +1d)";
+    at.takes = "message";
+    at.item  = "moment";
 
     engine_module m;
     m.name     = "conversation";
-    m.help     = "this conversation alone: its model, its title, messages sent later";
-    m.more     = R"(It is kept at once, no write needed.
+    m.help     = "the settings of this conversation only";
+    m.more     = R"(They are saved with the conversation: write is not needed.
 
-A message sent later wakes the model with nobody there, so it says all there is
-to do, and a tool that asks the user is refused. A KiSS server alone sends one.)";
+A scheduled message wakes the model up, and the user may not be there. So write in it everything the model needs to know. Tools that need the approval of the user are refused in that answer.
+Scheduling needs a KiSS server: a page alone cannot do it.)";
     m.example  = R"(set conversation title "PR 391: 502 on login"
-set conversation at +30m "Look whether the build is done"
+set conversation at +30m "Check whether the build is done"
 set conversation at 09:00 "Tell me what is new"
+! see them, then cancel one
 show conversation
 no conversation at 09:00)";
     m.keys     = { model, title, at };

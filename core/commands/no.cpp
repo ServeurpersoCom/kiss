@@ -81,10 +81,12 @@ static step_t compile_no(const words_t & args) {
 static command make_no() {
     command c = { { NO }, true, compile_no, next_key_or_item };
     c.usage   = "<key> [name] [value] | <module> <name>";
-    c.help    = "take back a key, or an item whole";
-    c.more    = "The value below applies again: the one of the site, of the factory, or none.";
-    c.example = R"(no model
-! the server exa, its url, its key, everything
+    c.help    = "remove a setting, or a whole item";
+    c.more    = R"(The default value applies again, if there is one.
+If a value is given, it must be the current one, otherwise nothing is removed.)";
+    c.example = R"(! remove the model
+no model
+! remove the MCP server exa, with its url, its key and the rest
 no mcp exa)";
     return c;
 }

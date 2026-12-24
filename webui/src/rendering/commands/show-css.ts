@@ -16,9 +16,9 @@ function rules(list: CSSRuleList, page: boolean): string[] {
 export default {
 	path: ['show', 'css'],
 	roles: ['user', 'llm'],
-	help: 'the CSS of the page by component, to aim a style sheet',
-	more: 'A selector copied from it aims at that component alone: help style.',
-	example: 'show css | include composer',
+	help: 'show the CSS of the page, to write a style sheet',
+	more: 'Each part of the page has its own class, such as svelte-composer for the input field. To change one: help style',
+	example: '! the CSS of the input field only\nshow css | include composer',
 	// the CSS of the page by component, a rule under the component its scoping
 	// class names, svelte-composer for Composer.svelte, the rules of no
 	// component under page: a style sheet takes a selector as written there to

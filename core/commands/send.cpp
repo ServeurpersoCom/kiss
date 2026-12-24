@@ -87,19 +87,18 @@ static words_t next_send(const completing & c) {
 static command make_send() {
     command c = { { "send" }, false, compile_send, next_send };
     c.usage   = "new [on <model>] <message> | copy [on <model>] <message> | <id> <message>";
-    c.help    = "write to another conversation, whose model answers there";
-    c.more    = R"(send new: one that opens for it, on the model of this one unless on names another
-send copy: the same, holding a copy of this thread
-send <id>: one that stands; while it answers, it reads the message at its next step
+    c.help    = "send a message to another conversation, where a model answers it";
+    c.more    = R"(send new: open a new conversation, with the same model, or with the one named after on
+send copy: open a copy of this conversation, with all its messages
+send <id>: write to an existing conversation, even while its model is answering
 
-A message a model sends tells where it comes from and how to answer. The answer
-enters here as a message and has this model go on: end the reply, never wait for
-it. show messages <id> last reads what the other wrote without sending it.
-In quotes, \n starts a new line.)";
-    c.example = R"(! find a model, have it read something and answer here
-show models
+When a model sends a message, the other model is told how to reply. The reply arrives here as a new message and wakes this model up. So after sending, end the answer: do not wait, do not check in a loop.
+
+To read the other conversation at any time: show messages <id> last
+For a message of several lines, write \n inside quotes.)";
+    c.example = R"(! ask another model to do something and to reply here
 send new on hugging-face/Qwen/Qwen4-35B-A3B "Read /srv/app/main.c and send me the bugs you find"
-! say more to it, by its id
+! find the id of a conversation, then write to it
 show conversations
 send 4f2a "Look at the tests too")";
     return c;

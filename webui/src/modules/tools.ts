@@ -13,7 +13,7 @@ export default {
 		// preview-argument names for every tool
 		'preview-argument': {
 			kind: 'string',
-			help: 'what a folded call of it shows',
+			help: 'the argument displayed when a call of this tool is folded',
 			takes: 'argument',
 			item: 'tool',
 			named: true

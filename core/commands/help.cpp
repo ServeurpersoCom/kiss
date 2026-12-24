@@ -19,12 +19,13 @@ static words_t next_help(const completing & c) {
 static command make_help() {
     command c = { { "help" }, false, compile_help, next_help };
     c.usage   = "[word] | all";
-    c.help    = "this help, or the one of a word";
-    c.example = R"(! a command, a module, one key
+    c.help    = "show the help: a summary, a command or a setting, or everything";
+    c.example = R"(! a command
 help erase
+! a group of settings, then one of them
 help endpoints
 help endpoints timeout
-! the same, asked from the line being typed
+! the same thing while typing a line
 set endpoints ?)";
     return c;
 }

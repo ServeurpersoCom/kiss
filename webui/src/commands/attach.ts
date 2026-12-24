@@ -7,9 +7,8 @@ import { BACKEND, attach } from '../lib/sync.js';
 export default {
 	path: ['attach'],
 	roles: ['user'],
-	help: 'show the conversations of the KiSS server',
-	more: `That server is the one mcp url ${BACKEND} names. It keeps them, and answers even with
-the page closed.`,
+	help: 'switch to the conversations kept on the KiSS server',
+	more: `The server keeps them and goes on answering when the page is closed. It is the one set with set mcp url ${BACKEND}.`,
 	example: `set mcp url ${BACKEND} http://127.0.0.1:8089/mcp\nattach`,
 	alone: true,
 	run(ctx) {

@@ -123,29 +123,30 @@ static engine_module make_server() {
     buffer.integer = true;
     buffer.reset   = "65536";
 
-    address.help      = "where it listens, 0.0.0.0 for every network";
-    address.takes     = "address";
-    port.help         = "the port it listens on";
-    hostname.help     = "its name, which its prompt and its tools carry";
-    hostname.takes    = "word";
-    key.help          = "the key its clients send, needed past 127.0.0.1";
-    cwd.help          = "the directory its tools start in";
-    cwd.takes         = "path";
-    level.help        = "how much the log says";
-    buffer.help       = "what show logging keeps";
-    buffer.takes      = "bytes";
-    proxy.help        = "the reverse proxy whose X-Real-IP the log trusts";
+    address.help   = "the address it listens on: 127.0.0.1 for this machine only, 0.0.0.0 for the whole network";
+    address.takes  = "address";
+    port.help      = "the port it listens on";
+    hostname.help  = "its name, which the model sees in the description of its tools";
+    hostname.takes = "word";
+    key.help       = "the key clients must send, required to listen on the network";
+    cwd.help       = "the folder its tools start in";
+    cwd.takes      = "path";
+    level.help     = "how detailed the log is";
+    buffer.help    = "how much of the log show logging keeps";
+    buffer.takes   = "bytes";
+    proxy.help =
+        "the address of the reverse proxy in front of it, so the log shows the real address of clients (X-Real-IP)";
     proxy.takes       = "ip";
     hostname.measured = true;
     cwd.measured      = true;
 
     engine_module m;
     m.name     = "server";
-    m.help     = "this server: where it listens, its name, its log";
+    m.help     = "the settings of this server";
     m.keys     = { address, port, hostname, key, cwd, level, buffer, proxy };
-    m.more     = R"(On the console of the server, exit or quit stops it.)";
+    m.more     = "To stop the server, type exit or quit on its console.";
     m.example  = R"(set server hostname lab
-! open to the network: a key first, which KiSS asks the user for
+! open it to the network: set a key first, KiSS asks the user for it
 set server key
 set server listen-address 0.0.0.0)";
     m.validate = validate;

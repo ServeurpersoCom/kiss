@@ -6,8 +6,8 @@ import { attach } from '../lib/sync.js';
 export default {
 	path: ['detach'],
 	roles: ['user'],
-	help: 'leave the KiSS server for the conversations of this browser',
-	more: 'Each keeps its own: none is copied nor deleted.',
+	help: 'switch back to the conversations kept in this browser',
+	more: 'The server and the browser each keep their own conversations: nothing is copied or deleted.',
 	alone: true,
 	run() {
 		attach(false);

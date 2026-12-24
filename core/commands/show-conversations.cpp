@@ -35,9 +35,10 @@ static command make_show_conversations() {
         { "show", CONVERSATIONS },
         false, compile_show_conversations, nullptr
     };
-    c.help = "the conversations, by id";
-    c.more = R"(A line each: its id, its date, its title, its own model, the next message it
-sends later. A * marks this one.)";
+    c.help = "list the conversations";
+    c.more =
+        "Each line gives the id, the date and the title, then the model if the conversation has its own, and the next "
+        "scheduled message if there is one. * marks the current conversation.";
     return c;
 }
 

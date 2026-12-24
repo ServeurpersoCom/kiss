@@ -107,10 +107,12 @@ static command make_show_messages() {
         { "show", MESSAGES },
         false, compile_show_messages, next_show_messages
     };
-    c.usage   = "<id> [last|<number>]";
-    c.help    = "the messages of a conversation, or the text of one";
-    c.more    = "The numbers are those of the thread it shows, the first message being 1.";
-    c.example = R"(! find the id, list its messages, then read the last one
+    c.usage = "<id> [last|<number>]";
+    c.help  = "list the messages of a conversation, or read one";
+    c.more =
+        "Without a number, each message is listed with its number and its first words. With a number, or last, the "
+        "full text of that message is shown.";
+    c.example = R"(! find the id, list the messages, then read the last one
 show conversations
 show messages 4f2a
 show messages 4f2a last)";

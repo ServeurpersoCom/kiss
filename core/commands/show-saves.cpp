@@ -48,8 +48,10 @@ static command make_show_saves() {
         false, compile_show_saves, next_show_saves
     };
     c.usage   = "[name]";
-    c.help    = "the saves, or the lines of one";
-    c.example = R"(show saves
+    c.help    = "list the saves, or show the settings in one";
+    c.more    = "A save is made with copy.";
+    c.example = R"(copy running-config lab
+show saves
 show saves lab)";
     return c;
 }

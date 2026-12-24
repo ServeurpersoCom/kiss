@@ -40,7 +40,7 @@ void engine_host_command(const words_t &     path,
     c.module  = false;
     c.alone   = alone;
     c.usage   = usage;
-    c.help    = help + (reserved.empty() ? "" : ", the " + reserved + " only");
+    c.help    = help + (reserved.empty() ? "" : ". Only the " + reserved + " can run it");
     c.more    = more;
     c.example = example;
     c.compile = [path, reserved](const words_t & args) {

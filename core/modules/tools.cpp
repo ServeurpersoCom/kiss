@@ -39,19 +39,22 @@ static engine_module make_tools() {
     use.reset  = USE_ASK;
     use.guard  = true;
 
-    rounds.help  = "the rounds of tool calls in a reply at most";
-    output.help  = "the text of a call the model reads at most";
+    rounds.help  = "how many times in a row the model can call tools in one answer";
+    output.help  = "how much of the output of a tool the model reads";
     output.takes = "bytes";
-    shown.help   = "the text a call shows while it runs at most";
+    shown.help   = "how much of the output of a tool is displayed while it runs";
     shown.takes  = "bytes";
-    use.help     = "never hides it, ask asks the user at each call, always runs it";
-    use.item     = "tool";
+    use.help =
+        "with never, the model does not see the tool; with ask, the user approves each call; with always, it runs "
+        "without asking";
+    use.item = "tool";
 
     engine_module m;
     m.name    = "tools";
-    m.help    = "what the model may use";
-    m.more    = "A tool of an MCP server is named by both, exa/web_search_exa.";
-    m.example = R"(show tools
+    m.help    = "which tools the model can use, and their limits";
+    m.more    = "The tool of an MCP server is written <server>/<tool>, as in exa/web_search_exa.";
+    m.example = R"(! list the tools, then have the user approve each command of bash
+show tools
 set tools use bash ask)";
     m.keys    = { rounds, output, shown, use };
     return m;

@@ -57,10 +57,10 @@ export default {
 	path: ['export'],
 	roles: ['user', 'llm'],
 	usage: '[<id> | conversations | <config>]',
-	help: 'offer the user a file: conversations, or a configuration',
-	more: 'The file of a configuration holds its keys in clear. import reads both back.',
+	help: 'save conversations or settings to a file on the computer of the user',
+	more: 'Alone, it saves this conversation. import loads the file back.\nA file of settings contains the keys, readable by anyone who has it.',
 	example:
-		'! this conversation, then all, then the settings\nexport\nexport conversations\nexport running-config',
+		'! this conversation\nexport\n! all the conversations\nexport conversations\n! the settings\nexport running-config',
 	alone: true,
 	parse(args) {
 		if (args.length > 1) throw beyond(['export', args[0]], args.slice(1));

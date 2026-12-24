@@ -19,8 +19,8 @@ static command make_show_version() {
         { "show", "version" },
         false, compile_show_version, nullptr
     };
-    c.help = "the version of this server";
-    c.more = R"(The name before it is the one set server hostname gives.)";
+    c.help = "show the version of this server";
+    c.more = "Its name is chosen with set server hostname.";
     return c;
 }
 

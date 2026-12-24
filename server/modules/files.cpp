@@ -37,20 +37,20 @@ static engine_module make_files() {
     quality.integer = true;
     quality.reset   = "85";
 
-    shell.help      = "the shell whose machine view, str_replace and create_file act on, this one unless set";
+    shell.help = "the shell used to reach the files, when they are on another machine: a name from the shells settings";
     shell.takes     = "shell";
-    load.help       = "a file loaded whole at most";
+    load.help       = "the largest file that can be opened";
     load.takes      = "bytes";
-    megapixels.help = "an image read at most";
-    dimension.help  = "the longest side of an image sent at most";
+    megapixels.help = "the largest image that can be opened, in megapixels";
+    dimension.help  = "larger images are reduced to this size, on their longest side, before the model sees them";
     dimension.takes = "pixels";
-    quality.help    = "the quality of an image made again";
+    quality.help    = "the JPEG quality of reduced images";
 
     engine_module m;
     m.name    = "files";
-    m.help    = "the tools on files and their limits";
+    m.help    = "the limits of the tools that read and write files";
     m.keys    = { shell, load, megapixels, dimension, quality };
-    m.example = R"(! smaller images, for a model that reads them slowly
+    m.example = R"(! smaller images, so the model spends fewer tokens on them
 set files max-dimension 1280
 set files jpeg-quality 70)";
     return m;

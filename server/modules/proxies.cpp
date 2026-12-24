@@ -56,20 +56,21 @@ static engine_module make_proxies() {
     timeout.integer = true;
     timeout.reset   = PROXY_TIMEOUT;
 
-    url.help      = "the address it leads to";
-    key.help      = "the key sent there, which no page sees";
-    auth.help     = "the header that carries the key";
+    url.help      = "the address of the server to reach";
+    key.help      = "its key, which stays here and is not given to the pages";
+    auth.help     = "the HTTP header that carries the key";
     auth.takes    = "Header: Scheme";
-    headers.help  = "more headers, split by ;";
+    headers.help  = "extra HTTP headers, separated by ;";
     headers.takes = "Name: value; ...";
-    timeout.help  = "how long the other side may stay silent";
+    timeout.help  = "how long to wait when the server sends nothing";
     timeout.takes = "seconds";
 
     engine_module m;
-    m.name     = "proxies";
-    m.help     = "the servers a page reaches through this one, at proxy/<name>";
-    m.more     = R"(A page takes the route of the same name: set endpoints proxy <name> <backend>
-there, <backend> the name of this server among its mcp.)";
+    m.name = "proxies";
+    m.help = "servers that pages reach through this one, without knowing their keys";
+    m.more =
+        R"(The page then uses the same name, with this server as the way to it. If this server is called backend in the mcp settings of the page, type there:
+set endpoints proxy hugging-face backend)";
     m.example  = R"(set proxies url hugging-face https://router.huggingface.co/v1
 set proxies key hugging-face)";
     m.keys     = { url, key, auth, headers, timeout };

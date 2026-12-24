@@ -56,30 +56,36 @@ static engine_module make_models() {
     engine_key effort("reasoning_effort", ENGINE_STRING);
     effort.named = true;
 
-    seed.help    = "the same seed, the same reply";
+    seed.help    = "with the same seed, the same question gets the same answer, if the server supports it";
     seed.item    = "endpoint/model";
-    effort.help  = "how much it thinks, low, medium, high or its own";
+    effort.help  = "how much the model thinks: low, medium, high, or another level it accepts";
     effort.takes = "word";
     effort.item  = "endpoint/model";
 
     engine_module m;
     m.name     = "models";
-    m.help     = "the settings of each model, sent only when set";
-    m.example  = R"(show models
-set models temperature hugging-face/Qwen/Qwen4-35B-A3B 0.7
+    m.help     = "the parameters of each model";
+    m.more     = "A parameter that is not set is not sent, and the server uses its own value.";
+    m.example  = R"(set models temperature hugging-face/Qwen/Qwen4-35B-A3B 0.7
+! summarize automatically from 200,000 tokens
 set models compaction-trigger-tokens hugging-face/Qwen/Qwen4-35B-A3B 200000)";
-    m.keys     = { number("temperature", "how much it varies", 0, std::nullopt, false),
-                   number("top_p", "the likeliest tokens up to that share", 0, 1, false),
-                   number("top_k", "that many of the likeliest tokens", 0, std::nullopt, true),
-                   number("min_p", "the tokens at least that likely beside the best", 0, 1, false),
-                   number("max_tokens", "the length of a reply at most", 1, std::nullopt, true),
-                   number("presence_penalty", "less of what was said", -2, 2, false),
-                   number("frequency_penalty", "less of what was said often", -2, 2, false),
+    m.keys     = { number("temperature", "how random the answers are, 0 being the most predictable", 0, std::nullopt,
+                          false),
+                   number("top_p", "choose only among the most likely tokens, up to this total probability", 0, 1, false),
+                   number("top_k", "choose only among this number of the most likely tokens", 0, std::nullopt, true),
+                   number("min_p", "ignore the tokens less likely than this fraction of the most likely one", 0, 1, false),
+                   number("max_tokens", "the maximum length of an answer, in tokens", 1, std::nullopt, true),
+                   number("presence_penalty", "above 0, avoid the words already used", -2, 2, false),
+                   number("frequency_penalty", "above 0, avoid the words already used often", -2, 2, false),
                    seed,
                    effort,
-                   number(COMPACTION_TRIGGER, "summarize the history once a request holds that many tokens", 1,
+                   number(COMPACTION_TRIGGER,
+                          "summarize the old messages automatically when the conversation reaches this number of tokens", 1,
                           std::nullopt, true),
-                   number(COMPACTION_PRESERVE, "the last steps a summary leaves as written", 0, std::nullopt, true) };
+                   number(COMPACTION_PRESERVE,
+                          "how many of the last steps the summary leaves as they are, a step being a message or one round "
+                              "of an answer",
+                          0, std::nullopt, true) };
     m.validate = validate;
     return m;
 }

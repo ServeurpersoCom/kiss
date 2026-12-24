@@ -184,10 +184,12 @@ static step_t compile_show(const words_t & args) {
 static command make_show() {
     command c = { { "show" }, true, compile_show, next_key_or_item };
     c.usage   = "<key> [name] | <module> [name]";
-    c.help    = "what is set";
-    c.more    = R"(show models and show tools ask the servers for all they have, set or not.)";
-    c.example = R"(show endpoints
+    c.help    = "show settings";
+    c.more    = "show models lists all the models the servers offer, and show tools all the tools.";
+    c.example = R"(! all the endpoints, then their urls only
+show endpoints
 show endpoints url
+! the models of one endpoint
 show models hugging-face/)";
     return c;
 }

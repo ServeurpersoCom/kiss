@@ -95,18 +95,19 @@ static words_t next_erase(const completing & c) {
 static command make_erase() {
     command c = { { "erase" }, false, compile_erase, next_erase, true };
     c.usage   = "<id> [<id> ...] | conversations | <config>";
-    c.help    = "delete conversations, or a configuration";
-    c.more    = R"(erase <id>: that conversation, pinned or not, the first characters of its id being enough
-erase <id> <id>: each of them, asked once
-erase conversations: all of them but the pinned ones
-erase running-config: the settings go back to the defaults now
-erase startup-config: they go back to the defaults at the next start
-erase <save>: that save
+    c.help    = "delete conversations, a save or settings";
+    c.more    = R"(erase <id>: delete a conversation. The first characters of its id are enough
+erase <id> <id>: delete several conversations
+erase conversations: delete all the conversations, except the pinned ones
+erase running-config: go back to the default settings now
+erase startup-config: go back to the default settings at the next start
+erase <save>: delete a save
 
-The user is asked first. Nothing brings back what is gone.)";
-    c.example = R"(! find the id, then erase that one
+KiSS asks for confirmation first. What is deleted cannot be recovered.)";
+    c.example = R"(! find the id of a conversation, then delete it
 show conversations
 erase 4f2a
+! delete the save named lab
 erase lab)";
     return c;
 }

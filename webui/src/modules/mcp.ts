@@ -11,8 +11,8 @@ export default {
 		// headers, the url and key of this one waiting until it goes direct
 		proxy: {
 			kind: 'string',
-			help: 'go through the route of the same name of that KiSS server',
-			takes: 'server',
+			help: 'reach this MCP server through a KiSS server, where it is set in proxies under the same name',
+			takes: 'mcp name of that server',
 			named: true,
 			guard: true,
 			of: 'mcp'

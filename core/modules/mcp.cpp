@@ -33,20 +33,21 @@ static engine_module make_mcp() {
     timeout.reset = "310";
 
     url.help      = "its address";
-    key.help      = "its key";
-    auth.help     = "the header that carries the key";
+    key.help      = "its key, if it needs one";
+    auth.help     = "the HTTP header that carries the key";
     auth.takes    = "Header: Scheme";
-    headers.help  = "more headers, split by ;";
+    headers.help  = "extra HTTP headers, separated by ;";
     headers.takes = "Name: value; ...";
-    timeout.help  = "how long a call may take";
+    timeout.help  = "how long a tool call can last";
     timeout.takes = "seconds";
 
     engine_module m;
     m.name     = "mcp";
-    m.help     = "the MCP servers, whose tools the model gets";
+    m.help     = "the MCP servers, which give tools to the model";
     m.example  = R"(set mcp url exa https://mcp.exa.ai/mcp
+! only if the server needs a key: KiSS then asks the user for it
 set mcp key exa
-! only for a server with a key: KiSS then asks the user for it
+! list the tools, then let the model use one without asking
 show tools
 set tools use exa/web_search_exa always)";
     m.keys     = { url, key, auth, headers, timeout };

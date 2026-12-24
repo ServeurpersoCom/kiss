@@ -20,8 +20,8 @@ static command make_show_startup() {
         { "show", STARTUP_CONFIG },
         false, compile_show_startup, nullptr
     };
-    c.help = "what KiSS starts with";
-    c.more = R"(What write kept. Before the first one, KiSS starts on the defaults.)";
+    c.help = "show the settings saved for the next start";
+    c.more = "They are saved with write. Until then, KiSS starts with its defaults.";
     return c;
 }
 

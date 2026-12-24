@@ -14,7 +14,7 @@ static engine_module make_model() {
     model.of    = "models";
     model.reset = "";
 
-    model.help  = "the model that answers, in every conversation without its own";
+    model.help  = "the model that answers, except in conversations that have their own";
     model.takes = "endpoint/model";
 
     engine_module m;
