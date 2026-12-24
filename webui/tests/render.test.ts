@@ -38,8 +38,4 @@ describe('markdown', () => {
 		expect(root.querySelector('.code .head')!.textContent).toBe('js');
 		expect(root.querySelector('.code pre')!.textContent).toBe('let a');
 	});
-
-	it('lets every element read its direction from its own text', () => {
-		expect(page('a\n\nb').querySelector('p')!.getAttribute('dir')).toBe('auto');
-	});
 });

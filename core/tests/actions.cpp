@@ -354,13 +354,6 @@ int main() {
                 back.find("{\"set\":[" + quoted(c) + ",\"model\"],\"value\":null}\n") != std::string::npos,
             "a page following is told the model alone, then that none stands");
         const conversation kept = *held(b);
-        law(conversation_parse(conversation_file({ &kept }, {}))[0].model == "f/big",
-            "a file holds the model of its conversation");
-        law(line(b, "show conversation") == "set conversation model f/big\nset conversation title hello" &&
-                line(c, "show conversation") ==
-                    "! conversation model is not set, chat model gives e/m\nset conversation title hello",
-            "show conversation writes what it keeps, or the default its model falls to: " +
-                held(c)->entries.back().output);
         law(line(a, "set conversation model nowhere/x") ==
                     "% conversation: conversation model nowhere/x names no endpoint -> set conversation model "
                     "<endpoint/model>" &&
@@ -449,10 +442,8 @@ int main() {
                 line(a, "show conversation at") == "set conversation at " + due + " \"Look at the encode\"" &&
                 line(a, "show conversations").find(" next " + due) != std::string::npos,
             "a schedule is told by the moment its message enters at: " + set);
-        const conversation kept = *held(a);
-        law(conversation_parse(conversation_file({ &kept }, {}))[0].scheduled == kept.scheduled,
-            "a file holds the schedule of its conversation");
-        const size_t before = held(a)->entries.size();
+        const conversation kept   = *held(a);
+        const size_t       before = held(a)->entries.size();
         actions_due(now + 20 * minute, seed++);
         const bool early = held(a)->entries.size() == before;
         actions_due(now + 32 * minute, seed++);

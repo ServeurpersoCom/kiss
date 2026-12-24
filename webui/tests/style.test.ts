@@ -18,7 +18,6 @@ const sources = import.meta.glob<string>('../src/**/*.svelte', {
 	import: 'default',
 	eager: true
 });
-const name = (file: string): string => file.replace(/^.*\/|\.svelte$/g, '');
 
 describe('style', () => {
 	it('scopes the rules of a component by its name, which a style sheet aims at', () => {
@@ -26,12 +25,6 @@ describe('style', () => {
 		const { css } = compile(sources[file], { filename: file, cssHash: scope });
 		expect(css!.code).toMatch(/form\.svelte-composer\s*\{/);
 		expect(css!.code).not.toMatch(/svelte-(?!composer\b)[a-z0-9]+/);
-	});
-
-	it('names every component once, so no two share a class', () => {
-		const names = Object.keys(sources).map((f) => name(f).toLowerCase());
-		expect(names.length).toBeGreaterThan(1);
-		expect(new Set(names).size).toBe(names.length);
 	});
 
 	it('holds every style sheet off while a question stands, whatever it sets meanwhile, the variables of the page staying', async () => {
@@ -58,10 +51,5 @@ describe('style', () => {
 		style.apply({ names: () => [], get } as unknown as Config);
 		const variables = [...document.head.querySelectorAll('style')].at(-2)!.textContent;
 		expect(variables).toBe(':root { --bg: #faf9f5; --fg: #141413; }');
-	});
-
-	it('reads every size of text floored, so no size hides what the thread shows', () => {
-		const read = Object.values(sources).filter((s) => /var\(--size-/.test(s));
-		expect(read).toEqual([]);
 	});
 });

@@ -737,9 +737,11 @@ masks the secrets.
 
 ## Laws
 
-The laws are tests that hold what this document says, checked by breaking what they guard. Those of
-`core/tests/` run natively as the build of the server ends, a broken one failing it; `webui/tests/`
-holds more of them through the WebAssembly, as the page build runs.
+The laws are tests that hold what this document says, checked by breaking what they guard. A law
+guards what would lose data, tell a key, block a turn or mislead the user, never the wording of a
+message. A rule of the core has its law in `core/tests/`, run natively as the build of the server
+ends, a broken one failing it; `cli.cpp` runs the whole CLI on the core alone, the test its host.
+The tests of a host hold what that host adds.
 
 - A follower that applies every event it got, in order, holds what one that just came gets, through
   any run of changes, read at any pace: the build checks it against thousands of random changes of

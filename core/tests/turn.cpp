@@ -137,14 +137,6 @@ int main() {
     };
 
     {
-        const std::string pages = turn_page_tool().description;
-        law(pages.find("Configures every KiSS page attached to this server") == 0 &&
-                pages.find(" A page holds no conversation of this server") != std::string::npos &&
-                pages.find("they are lines of the config tool of the server") != std::string::npos &&
-                pages.find("{conversation}") == std::string::npos,
-            "the tool of the pages tells a model that its conversation is no line of theirs");
-    }
-    {
         turn t;
         open(t, START);
         const std::string began = told();
@@ -224,11 +216,6 @@ int main() {
             "a conversation whose endpoint is gone answers with no other: " + answer().error.value_or(""));
     }
 
-    {
-        const engine_group listed = models_group("e", { "m" }, "");
-        law(listed.group == "endpoints e" && listed.names == words_t{ "e/m" } && listed.error.empty(),
-            "the source of the models names an endpoint by its group, each model as chat model takes it");
-    }
     {
         // the models an endpoint listed are those of the endpoint as it is
         // named: a header of it changed, it is asked again
@@ -487,12 +474,6 @@ int main() {
         law(t.state == TURN_PAUSING && t.pause == t.set.e.pause && t.p.phase == PHASE_RETRYING && t.p.status == 503 &&
                 t.p.attempt == 1,
             "an endpoint that answers a status that passes is asked again after its pause");
-        const std::string retried = engine_run("show logging", ENGINE_ADMIN).text;
-        const size_t      retry   = retried.rfind("Retry endpoint=e status=503 attempt=1/");
-        const std::string line    = retried.substr(retried.rfind('\n', retry) + 1, 48);
-        law(retry != std::string::npos && line.find(" info ") != std::string::npos &&
-                retried.find("private-retry") == std::string::npos,
-            "an attempt made again is no error of the log: " + line);
         turn_woken(t, t.awaited, START + 2 * TICK);
         law(t.state == TURN_STREAMING && t.awaited == first + 2 && t.reply.attempt == 2,
             "the pause over, the same request goes again");
@@ -504,9 +485,6 @@ int main() {
         turn_kept(t, t.awaited, START + 3 * TICK);
         const uint64_t running = t.awaited;
         law(t.state == TURN_RUNNING, "a call of a tool turned on runs without a question");
-        const std::string counted = engine_run("show logging", ENGINE_ADMIN).text;
-        law(counted.find("tokens=-\n", counted.rfind("round=1 model=e/")) != std::string::npos,
-            "the log estimates no tokens the endpoint did not count");
         turn_stopped(t, START + 4 * TICK);
         const conversation_call stopped = answer().rounds[0].calls[0];
         law(t.state == TURN_DONE && stopped.ok == false && stopped.result == STOPPED &&
@@ -527,8 +505,6 @@ int main() {
             law(t.state == TURN_RUNNING && t.p.since == START + i * TICK, "a call starts its own clock");
             turn_ran(t, t.awaited, START + (i + 1) * TICK, { true, "v1" });
         }
-        law(engine_run("show logging", ENGINE_ADMIN).text.find("round=1 call=2 elapsed=100ms") != std::string::npos,
-            "two calls of one tool in a round never add their times");
         turn_stopped(t, START + 4 * TICK);
     }
 

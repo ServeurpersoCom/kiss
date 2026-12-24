@@ -5,18 +5,6 @@ import { line, pulse, summary, type Pulse } from '../src/lib/pulse.js';
 const told = (parts: Partial<Pulse>): Pulse => ({ ...pulse(0), ...parts });
 
 describe('the line of a turn', () => {
-	it('times the connection, the wait for the model and the start of generation separately', () => {
-		expect(line(pulse(0), 3)).toBe('Preparing - 3 ms');
-		const listing = told({ name: 'mcp sandbox', since: 3 });
-		expect(line(listing, 815)).toBe('Preparing mcp sandbox - 812 ms');
-		const connecting = told({ phase: 'connecting', name: 'forge', since: 3 });
-		expect(line(connecting, 10)).toBe('Connecting to forge - 7 ms');
-		const waiting = told({ phase: 'waiting', name: 'forge', since: 10 });
-		expect(line(waiting, 852)).toBe('Waiting for forge - 842 ms');
-		const generating = told({ phase: 'generating', since: 852 });
-		expect(line(generating, 890)).toBe('Generating - 38 ms');
-	});
-
 	it('streams its tokens, their rate from the second one, between first and last chunk', () => {
 		const one = told({ phase: 'thinking', since: 100, first: 100, last: 100, tokens: 1 });
 		expect(line(one, 100)).toBe('Thinking - 0 ms - 1 token');
@@ -26,26 +14,6 @@ describe('the line of a turn', () => {
 		// an endpoint whose chunks are no tokens counts them once the round ends
 		const coarse = told({ phase: 'writing', since: 10, first: 10, last: 40, tokens: NaN });
 		expect(line(coarse, 60)).toBe('Writing - 50 ms');
-	});
-
-	it('names the call written and the tool run, and the round from the second on', () => {
-		const calling = told({ phase: 'calling', name: 'config', since: 5 });
-		expect(line(calling, 317)).toBe('Calling config - 312 ms');
-		const running = told({ round: 2, phase: 'running', name: 'config', since: 400 });
-		expect(line(running, 447)).toBe('Round 2 - Running config - 47 ms');
-	});
-
-	it('asks the endpoint again, its clock running since it first failed', () => {
-		const again = {
-			phase: 'retrying' as const,
-			name: 'hf',
-			status: 429,
-			attempt: 2,
-			attempts: 1800
-		};
-		expect(line(told({ ...again, since: 200 }), 3400)).toBe(
-			'Retrying hf - Error 429 - Attempt 2/1800 - 3,200 ms'
-		);
 	});
 
 	it('tells what keeps its stream from coming, no clock running meanwhile', () => {

@@ -141,6 +141,12 @@ target_include_directories(conversation_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
 target_link_libraries(conversation_test PRIVATE yyjson)
 add_custom_command(TARGET conversation_test POST_BUILD COMMAND conversation_test)
 
+# cli_test: the laws of the CLI on the core alone, the test its whole host, run
+# once built, a broken law failing the build
+add_executable(cli_test core/tests/cli.cpp)
+target_link_libraries(cli_test PRIVATE core)
+add_custom_command(TARGET cli_test POST_BUILD COMMAND cli_test)
+
 # files_test: the laws of the files the tools on files reach, run once built,
 # a broken law failing the build
 add_executable(files_test server/tests/files.cpp server/lib/file.cpp)
@@ -151,22 +157,23 @@ add_custom_command(TARGET files_test POST_BUILD COMMAND files_test)
 # server, each run once built, a broken law failing the build: turn_test, a
 # turn of the agent handed by the test what its host would hand it;
 # actions_test, the actions of the user of a page and the turns they start,
-# with no thread and no endpoint named; engine_test, the engine, twins of the
-# laws of the page; compaction_test, the compaction of a history
-foreach(test turn actions engine compaction)
+# with no thread and no endpoint named; compaction_test, the compaction of a
+# history
+foreach(test turn actions compaction)
     add_executable(${test}_test core/tests/${test}.cpp)
     target_link_libraries(${test}_test PRIVATE kiss core)
     add_custom_command(TARGET ${test}_test POST_BUILD COMMAND ${test}_test)
 endforeach()
 
 # the laws of the server, built on the whole of it, each run once built, a
-# broken law failing the build: mcp_test, the client of the MCP servers
+# broken law failing the build: engine_test, the engine as the server hosts
+# it; mcp_test, the client of the MCP servers
 # against a server of the test; agent_test, a turn of the agent against an
 # endpoint and MCP servers of the test; place_test, the place the tools on
 # files act on, the machine of the server and a POSIX shell answering alike;
 # http_test, the admission of a request, against the server listening on
 # loopback
-foreach(test mcp agent place http)
+foreach(test engine mcp agent place http)
     add_executable(${test}_test server/tests/${test}.cpp)
     target_link_libraries(${test}_test PRIVATE kiss core)
     add_custom_command(TARGET ${test}_test POST_BUILD COMMAND ${test}_test)

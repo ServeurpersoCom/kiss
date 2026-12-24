@@ -127,12 +127,14 @@ static std::string events(const std::string & key, int way) {
 
 int main() {
     laws_of("seal_test");
+    // the keys each law fails for, by how a server may write them back
+    std::string bodies, texts, numbers, streams, opens;
     for (const std::string & key : KEYS) {
         for (int way = 0; way < 3; way++) {
             const std::string b = body(key, way);
-            law(clean_json(seal_body(b, KEYS)), "a body keeps " + key);
-            law(seal_body("bad " + key + " then", KEYS).find(key) == std::string::npos, "a text keeps " + key);
-            law(seal_body(b, {}).find("1.50") != std::string::npos, "a number is written again");
+            bodies += clean_json(seal_body(b, KEYS)) ? "" : key + " ";
+            texts += seal_body("bad " + key + " then", KEYS).find(key) == std::string::npos ? "" : key + " ";
+            numbers += seal_body(b, {}).find("1.50") != std::string::npos ? "" : key + " ";
             const std::string s = events(key, way);
             for (size_t piece = 1; piece <= PIECE; piece++) {
                 seal_events e{ KEYS, "" };
@@ -142,27 +144,33 @@ int main() {
                     out += e.feed(p.data(), p.size());
                 }
                 out += e.end();
-                law(clean_events(out), "a stream cut by " + std::to_string(piece) + " keeps " + key);
-                seal_events       open{ KEYS, "" };
-                const std::string left = "data: " + key + "\n";
-                law(open.feed(left.data(), left.size()).empty() && open.end().empty(),
-                    "an event left open passes " + key);
+                streams += clean_events(out) ? "" : key + " cut by " + std::to_string(piece) + " ";
             }
+            seal_events       open{ KEYS, "" };
+            const std::string left = "data: " + key + "\n";
+            opens += open.feed(left.data(), left.size()).empty() && open.end().empty() ? "" : key + " ";
         }
     }
+    law(bodies.empty(), "a body of JSON holds no key, however it is escaped: " + bodies);
+    law(texts.empty(), "nor does a text: " + texts);
+    law(numbers.empty(), "a number stays as it was written: " + numbers);
+    law(streams.empty(), "a stream holds no key, wherever its pieces cut it: " + streams);
+    law(opens.empty(), "an event left open passes nothing: " + opens);
     // the scan leaps over a text: a key at every place of it, beside the start
     // of another, is still found
+    std::string missed;
     for (const std::string & key : KEYS) {
-        bool found = true;
         for (size_t at = 0; at <= PIECE; at++) {
             for (const std::string & near : KEYS) {
                 const std::string text =
                     std::string(at, 'a') + near.substr(0, at % OPENING) + key + std::string(PIECE - at, 'k');
                 const std::string json = seal_body("[\"" + escaped(text, 0) + "\"]", KEYS);
-                found                  = found && clean_json(json) && json.find(REMOVED) != std::string::npos;
+                missed += clean_json(json) && json.find(REMOVED) != std::string::npos ?
+                              "" :
+                              key + " at " + std::to_string(at) + " ";
             }
         }
-        law(found, "a key is found wherever it stands: " + key);
     }
+    law(missed.empty(), "a key is found wherever it stands: " + missed);
     return laws_told();
 }

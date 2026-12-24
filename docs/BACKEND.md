@@ -112,6 +112,8 @@ server/lib/prompts.cpp|h   the texts of prompts.json, read once
 server/lib/utf8.h          the UTF-8 boundary of Windows: argv, fopen
 server/lib/quit.cpp|h      the end of the process: the work in flight stopped, its threads joined
 server/tests/factory.h     the factory configuration a law runs on, on a port free on the machine
+server/tests/engine.cpp    the laws of the engine as the server hosts it: its files, the keys of
+                           its administrator, its sources, built and run with the server
 server/tests/files.cpp     the laws of lib/file.cpp, built and run with the server, a broken law
                            failing the build
 server/tests/mcp.cpp       the laws of lib/mcp.cpp, its exchanges sent to a server of the test,

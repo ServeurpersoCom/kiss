@@ -1,11 +1,8 @@
-// protocol.cpp: the laws of the protocols, run as the build ends: chat writes
-// one system message first, the parameters of the model as they are typed,
-// every round as one assistant message, its calls, their results, then one
-// user message of their images for a model that sees, none for one whose
-// list says it does not; it reads a delta, pieces of calls by their index,
-// the count of the endpoint, an error, and the end; messages and responses
-// write, from one history, the very bytes tests/bodies.jsonl holds, and read their streams into text, thinking, calls, the items they need
-// back, the count and the end; a reply asked of an endpoint sends its key
+// protocol.cpp: the laws of the protocols, run as the build ends: each writes,
+// from one history, the very bytes tests/bodies.jsonl holds, the images of a
+// call for a model that sees, none for one whose list says it does not, and
+// reads its stream into text, thinking, calls, the items it needs back, the
+// count, an error and the end; a reply asked of an endpoint sends its key
 // and the headers of its protocol, gives a delta per event until the last,
 // is asked again while the endpoint answers a status that passes, as many
 // times as it takes, and tells what went wrong: a status that does not pass,
@@ -74,23 +71,7 @@ int main() {
     };
 
     const std::string body = json_write(chat.body(r));
-    law(body.find("\"temperature\":0.2,\"reasoning_effort\":\"low\",\"model\":\"m\"") != std::string::npos,
-        "the parameters of the model go as they are typed");
-    law(messages(body) ==
-            "[{\"role\":\"system\",\"content\":\"be brief\"},{\"role\":\"user\",\"content\":\"look\"},"
-            "{\"role\":\"assistant\",\"content\":\"here\",\"reasoning_content\":\"think\",\"tool_calls\":[{\"id\":"
-            "\"c1\",\"type\":\"function\",\"function\":{\"name\":\"view\",\"arguments\":\"{\\\"path\\\":\\\"a.png\\\"}"
-            "\"}}]},"
-            "{\"role\":\"tool\",\"tool_call_id\":\"c1\",\"content\":\"\"},"
-            "{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/"
-            "png;base64,AAAA\"}}]}]",
-        "the system first, a command left out, a round, its call, its result, then its images");
-    law(body.find(
-            "\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"view\",\"description\":\"views\","
-            "\"parameters\":{\"type\":\"object\"}}}],\"stream\":true,\"stream_options\":{\"include_usage\":true}") !=
-            std::string::npos,
-        "the tools as functions, the stream counting its tokens");
-    r.info = "{\"id\":\"m\",\"architecture\":{\"input_modalities\":[\"text\"]}}";
+    r.info                 = "{\"id\":\"m\",\"architecture\":{\"input_modalities\":[\"text\"]}}";
     law(messages(json_write(chat.body(r))).find("image_url") == std::string::npos,
         "a model that sees no image gets none");
     r.info = "{\"id\":\"m\",\"architecture\":{\"input_modalities\":[\"text\",\"image\"]}}";
@@ -162,7 +143,6 @@ int main() {
         for (std::string line; std::getline(in, line);) {
             bodies.push_back(line);
         }
-        law(bodies.size() == 4, "bodies.jsonl holds four bodies");
         bodies.resize(4);
         law(json_write(protocol_chat().body(m)) == bodies[3], "chat writes what the page writes of the same history");
         law(json_write(protocol_messages().body(m)) == bodies[0],

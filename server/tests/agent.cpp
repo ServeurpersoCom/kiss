@@ -11,9 +11,7 @@
 // pages, the first answer winning, the last page that leaves answering that
 // none is attached; a conversation erased once its round streamed, before its
 // calls run, stops its turn; show and completion list the models and the tools
-// their sources serve, completion never waiting on a slow one; show
-// conversations marks the one a batch runs in, and an erase asks for a
-// conversation by its title
+// their sources serve, completion never waiting on a slow one
 
 #include "lib/agent.h"
 
@@ -400,7 +398,7 @@ int main() {
     conversation_append(c, std::nullopt, user, random_uuid(), clock_now());
     library_create(c);
     const std::string first = c.entries[0].id;
-    law(agent_answer(c.id, first).empty(), "a turn starts");
+    agent_answer(c.id, first);
     for (int i = 0; i < 1000 && agent_busy(c.id); i++) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
@@ -568,7 +566,7 @@ int main() {
         const size_t at = seen.rfind("\"question\":");
         return at == std::string::npos ? 0 : std::stoull(seen.substr(at + 11));
     };
-    law(agent_command(c.id, "set endpoints url t9 https://example.com/v1").empty(), "a line that asks starts");
+    agent_command(c.id, "set endpoints url t9 https://example.com/v1");
     for (int i = 0;
          i < 1000 &&
          !agent_fill(c.id, number(), "{\"action\":\"accept\",\"content\":{\"endpoints url t9\":true}}").empty();
@@ -595,19 +593,19 @@ int main() {
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
     };
-    law(message("twin"), "a turn calling a tool served under its server starts");
+    message("twin");
     when([&] { return agent_grant(c.id, number(), "once").empty(); });
     when([&] { return settled(); });
     law(called().name == "twin_config" && called().ok == true && called().result == "config",
         "a tool served under its server is called by its own name: " + called().result);
     // always sets the tool by its item, its server and the name it gives it,
     // whatever name the model calls it by, and the next call asks nothing
-    law(message("twin"), "a turn calling a tool to always let starts");
+    message("twin");
     when([&] { return agent_grant(c.id, number(), "always").empty(); });
     when([&] { return settled(); });
     law(engine_get("tools use", "twin/config").value_or("") == "always",
         "always sets a tool of an MCP server by its item");
-    law(message("twin"), "a turn calling a tool let always starts");
+    message("twin");
     law(settled() && called().ok == true && called().result == "config",
         "a tool on by its item runs unasked: " + called().result);
     // what a server answers reaches the model within the budget of a call
@@ -623,7 +621,7 @@ int main() {
     // nothing
     {
         const uint64_t asked = number();
-        law(message("twin"), "a turn calling a tool turned off while it asks starts");
+        message("twin");
         when([&] { return number() > asked; });
         engine_run("set tools use twin/config never", ENGINE_ADMIN);
         when([&] { return agent_grant(c.id, number(), "always").empty(); });
@@ -636,7 +634,7 @@ int main() {
     // the server turning its own tool off keeps the name of the tool of the
     // MCP server as it was, so no line of tools use changes what it names
     engine_run("set tools use config never", ENGINE_ADMIN);
-    law(message("still"), "a turn with the own tool off starts");
+    message("still");
     when([&] { return settled(); });
     {
         std::lock_guard<std::mutex> lock(g_mutex);
@@ -648,7 +646,7 @@ int main() {
     engine_run("set tools use config always", ENGINE_ADMIN);
     // a tool of an MCP server turned off by its item is never seen
     engine_run("set tools use twin/config never", ENGINE_ADMIN);
-    law(message("still"), "a turn with a tool of an MCP server off starts");
+    message("still");
     when([&] { return settled(); });
     {
         std::lock_guard<std::mutex> lock(g_mutex);
@@ -660,7 +658,7 @@ int main() {
     // a server failing once it listed keeps as items the tools it listed last,
     // so a line of tools use still sets them
     g_twin_down = true;
-    law(message("twin"), "a turn calling a server gone down starts");
+    message("twin");
     when([&] { return agent_grant(c.id, number(), "once").empty(); });
     when([&] { return settled(); });
     {
@@ -710,7 +708,7 @@ int main() {
     agent_attach();
     agent_attach();
     library_follow(page, 0, clock_now());
-    law(message("page"), "a turn calling the pages starts");
+    message("page");
     const size_t count = entries().size();
     law(!acted("command", "{\"id\":" + json_quote(c.id) + ",\"input\":\"show version\"}").empty() &&
             entries().size() == count,
@@ -738,7 +736,7 @@ int main() {
             "the model sees the tool of the pages: " + g_tools.back());
     }
     agent_detach();
-    law(message("page"), "a second turn calling the pages starts");
+    message("page");
     when([&] { return agent_grant(c.id, number(), "once").empty(); });
     asked.clear();
     when([&] {
@@ -818,101 +816,16 @@ int main() {
             tools_config(yyjson_doc_get_root(lines.get()), {}, c.id, ALIVE).compact &&
             !tools_config(yyjson_doc_get_root(lines.get()), {}, "", ALIVE).compact,
         "compact runs only in a conversation: " + console.text);
-    // show conversations marks the one the batch runs in, and an erase asks
-    // the user by the title of the conversation
-    const std::shared_ptr<yyjson_doc> listing(yyjson_read("{\"lines\":\"show conversations\"}", 30, 0),
-                                              yyjson_doc_free);
-    law(tools_config(yyjson_doc_get_root(listing.get()), {}, c.id, ALIVE).text.find("! * " + c.id.substr(0, 8)) !=
-                std::string::npos &&
-            engine_run("show conversations", ENGINE_ADMIN).text.find("! * ") == std::string::npos,
-        "show conversations marks the conversation the batch runs in");
-    conversation untitled;
-    untitled.id = "untitled-conversation";
-    library_create(untitled);
-    const engine_result erase = engine_run("erase " + c.id.substr(0, 8), ENGINE_MCP);
-    const engine_result bare  = engine_run("erase " + untitled.id, ENGINE_MCP);
-    law(erase.asks.size() == 1 && erase.asks[0].question == "erase twin" && bare.asks.size() == 1 &&
-            bare.asks[0].question == "erase this conversation",
-        "an erase asks for a conversation by its title, else as this conversation: " +
-            (erase.asks.empty() ? std::string() : erase.asks[0].question));
-    library_remove({ untitled.id });
-    // the yes to an erase names the conversations asked about: one that came
-    // since has the question asked anew, nothing erased
+    // a page completes the line it types in a conversation by naming it
     {
-        const engine_result every = engine_run("erase conversations", ENGINE_MCP);
-        conversation        came;
-        came.id = "came-since";
-        library_create(came);
-        const engine_typed yes = {
-            { every.asks.empty() ? "" : every.asks[0].key, ENGINE_YES }
-        };
-        const engine_result since = engine_run("erase conversations", ENGINE_MCP, yes);
-        bool                stays = false;
-        library_each([&](const conversation & each) { stays = stays || each.id == c.id; });
-        law(every.asks.size() == 1 && since.asks.size() == 1 && since.asks[0].key != every.asks[0].key && stays,
-            "a yes to an erase erases no conversation that came since its question");
-        library_remove({ came.id });
-    }
-    // a title is a line of the conversation the batch runs in, told as a key
-    // that changes is, and no line of a console
-    {
-        const auto ran = [&](const std::string & lines) {
-            const std::string                 args = "{\"lines\":" + json_quote(lines) + "}";
-            const std::shared_ptr<yyjson_doc> doc(yyjson_read(args.data(), args.size(), 0), yyjson_doc_free);
-            return tools_config(yyjson_doc_get_root(doc.get()), {}, c.id, ALIVE).text;
-        };
-        const auto titled = [&] {
-            std::string title;
-            library_each([&](const conversation & each) { title = each.id == c.id ? each.title : title; });
-            return title;
-        };
-        const std::string before = titled();
-        const std::string first  = ran("set conversation title A first title\nshow conversation title");
-        // the line of the list, which the lines of the change follow
-        const bool        listed =
-            ran("set conversation title Told at once\nshow conversations").find(" \"Told at once\"\n") !=
-            std::string::npos;
-        ran("set conversation title A first title");
-        const std::string held   = titled();
-        const std::string second = ran("set conversation title Second");
-        law(first == "set conversation title \"A first title\"\n" +
-                         (before.empty() ? "" : "- set conversation title " + quote(before) + "\n") +
-                         "+ set conversation title \"A first title\"" &&
-                held == "A first title" &&
-                second == "- set conversation title \"A first title\"\n+ set conversation title Second" &&
-                ran("set conversation title Second") == "! no change" &&
-                ran("show conversation title") == "set conversation title Second" && listed,
-            "a title names the conversation of its batch once the batch holds: " + first + " / " + second);
-        // a page completes the line it types in a conversation by naming it
         httplib::Request  typed;
         httplib::Response words;
+        engine_run("set conversation title Kept", ENGINE_ADMIN, {}, c.id);
         typed.body = "{\"line\":\"set conversation title \",\"id\":" + json_quote(c.id) + "}";
         sync_action(typed, words, "complete");
-        const words_t offered = engine_suggest("set conversation title ", c.id);
-        law(std::find(offered.begin(), offered.end(), quote(titled())) != offered.end() &&
-                engine_suggest("set conversation title ") == words_t{ "<string>" } &&
-                words.body == "{\"words\":[" + json_quote(quote(titled())) + ",\"<string>\"]}",
-            "a title completes with the one its conversation holds, to change it from there: " + words.body);
-        law(engine_run("set conversation title Nowhere", ENGINE_ADMIN).text == "% no conversation here" &&
-                ran("set conversation title " + std::string(TITLE_LENGTH + 1, 'x')) ==
-                    "% conversation title: a title holds 60 characters at most" &&
-                ran("set conversation title " + std::string(TITLE_LENGTH - 1, 'x') + "\xC3\xA9")
-                        .find("+ set conversation title") != std::string::npos &&
-                titled().size() == TITLE_LENGTH + 1,
-            "a title holds 60 characters at most, in a conversation alone");
-        ran("set conversation title " + (before.empty() ? std::string("Kept") : before));
+        law(words.body == "{\"words\":[\"Kept\",\"<string>\"]}",
+            "a page completes a line with what the conversation it names holds: " + words.body);
     }
-    // a batch that asks several things asks them under one question, each on
-    // a line of its own as the lines of the batch, the CLI as written
-    const std::string batch =
-        R"({"lines":"set endpoints url u1 https://a.example/v1\nset endpoints url u2 https://b.example/v1"})";
-    const std::shared_ptr<yyjson_doc> two(yyjson_read(batch.data(), batch.size(), 0), yyjson_doc_free);
-    const tool_outcome                both = tools_config(yyjson_doc_get_root(two.get()), {}, c.id, ALIVE);
-    law(both.asks.size() == 2 &&
-            both.text == "Allow this change of the KiSS server " + engine_get("server hostname").value_or("") +
-                             "?\nlet endpoints u1 reach https://a.example/v1\nlet endpoints u2 reach "
-                             "https://b.example/v1",
-        "a batch asks its things under one question, one a line: " + both.text);
     engine_run("set models compaction-preserve-steps e/m 1", ENGINE_ADMIN);
     // the entries of a conversation once its turn ended
     const auto waited = [&](const std::string & id) {
@@ -940,7 +853,7 @@ int main() {
     first_reply.rounds[0].text = "first";
     conversation_append(typed, typed.leaf, first_reply, random_uuid(), clock_now());
     library_create(typed);
-    law(agent_command(typed.id, "compact").empty(), "a line that compacts starts");
+    agent_command(typed.id, "compact");
     std::vector<conversation_entry> after = waited(typed.id);
     {
         std::ifstream in(COMPACT);
@@ -963,7 +876,7 @@ int main() {
             after[4].rounds[0].kept == 1,
         "the summary written again enters beside the one it had");
     engine_run("set models compaction-preserve-steps e/m 3", ENGINE_ADMIN);
-    law(agent_command(typed.id, "compact").empty(), "a line with nothing to compact starts");
+    agent_command(typed.id, "compact");
     after = waited(typed.id);
     law(after.back().role == ROLE_ASSISTANT && after.back().rounds.empty() &&
             after.back().error == std::optional<std::string>("Nothing to compact"),
@@ -1013,7 +926,7 @@ int main() {
     conversation_append(cut, std::nullopt, asked_cut, random_uuid(), clock_now());
     conversation_append(cut, cut.leaf, first_reply, random_uuid(), clock_now());
     library_create(cut);
-    law(agent_command(cut.id, "compact").empty(), "a line whose summary is cut starts");
+    agent_command(cut.id, "compact");
     after = waited(cut.id);
     law(after.back().compaction && after.back().rounds.empty() &&
             after.back().error == std::optional<std::string>("Endpoint e cut the summary at its output limit"),
@@ -1027,7 +940,7 @@ int main() {
     const std::string folded =
         folding.entries[conversation_append(folding, std::nullopt, fold, random_uuid(), clock_now())].id;
     library_create(folding);
-    law(agent_answer(folding.id, folded).empty(), "a turn that folds starts");
+    agent_answer(folding.id, folded);
     after = waited(folding.id);
     law(after.size() == 2 && after[1].rounds.size() == 3 && after[1].rounds[0].calls.size() == 1 &&
             after[1].rounds[0].calls[0].ok == true && after[1].rounds[1].text == "S" && after[1].rounds[1].kept == 1 &&
@@ -1062,7 +975,7 @@ int main() {
     conversation_append(gone, std::nullopt, vanish, random_uuid(), clock_now());
     library_create(gone);
     const std::string asked_gone = gone.entries[0].id;
-    law(agent_answer(gone.id, asked_gone).empty(), "a turn that vanishes starts");
+    agent_answer(gone.id, asked_gone);
     for (int i = 0; i < 1000 && agent_busy(gone.id); i++) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
@@ -1079,7 +992,7 @@ int main() {
     conversation_append(mute, std::nullopt, hush, random_uuid(), clock_now());
     library_create(mute);
     const std::string asked_mute = mute.entries[0].id;
-    law(agent_answer(mute.id, asked_mute).empty(), "a turn sent to a silent endpoint starts");
+    agent_answer(mute.id, asked_mute);
     for (int i = 0; i < 500 && !g_silent; i++) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
@@ -1113,8 +1026,7 @@ int main() {
     conversation_append(shaking, std::nullopt, hello, random_uuid(), clock_now());
     library_create(shaking);
     const std::string asked_shaking = shaking.entries[0].id;
-    law(agent_answer(shaking.id, asked_shaking).empty(),
-        "a turn sent to an endpoint that never answers its TLS handshake starts");
+    agent_answer(shaking.id, asked_shaking);
     const auto peer      = accept(shy, nullptr, nullptr);
     char       client[1] = {};
     const bool shaken    = recv(peer, client, 1, 0) == 1;

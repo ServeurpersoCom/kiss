@@ -411,7 +411,7 @@ It compiles `core/` into `webui/shared/shared.wasm` with the WASI SDK, in `/opt/
 
 ## Laws
 
-`webui/tests/` holds, under vitest and happy-dom, the laws of the page and those of the core seen
-through the WebAssembly, each checked by breaking what it guards. That no reply and no sheet makes
-the page load from elsewhere is checked in Chromium. The page build runs them, and a broken one
-builds no page.
+`webui/tests/` holds, under vitest and happy-dom, the laws of the page: how it hosts the core,
+answers a batch, keeps the conversations and follows a server; those of the core are in
+`core/tests/`. That no reply and no sheet makes the page load from elsewhere is checked in Chromium.
+The page build runs them, and a broken one builds no page.

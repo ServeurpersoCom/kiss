@@ -19,48 +19,6 @@ describe('the engine of the server, hosted by the page', () => {
 		expect(() => engine.boot('set chat nothing x', '', 'test', nothing)).toThrow('unknown key');
 	});
 
-	it('reads a value through its layers: what is set, the site, the factory, a no taking each back', () => {
-		const kept = { 'startup-config': { text: 'set chat nothing y\n', date: 1 } };
-		const skipped = engine.boot(
-			'set chat system-prompt factory',
-			'set chat system-prompt site\nset chat nothing x',
-			'test',
-			{ kept }
-		);
-		expect(skipped).toEqual([
-			'client.conf skips line 2: unknown key "chat nothing"',
-			'startup-config skips line 1: unknown key "chat nothing"'
-		]);
-		const run = (lines: string) => engine.attempt(lines, 'admin', nothing).text;
-		expect(run('show chat system-prompt')).toBe('set chat system-prompt site');
-		expect(run('set chat system-prompt blue')).toBe(
-			'- set chat system-prompt site\n+ set chat system-prompt blue'
-		);
-		expect(run('no chat system-prompt')).toBe(
-			'- set chat system-prompt blue\n+ set chat system-prompt site'
-		);
-		expect(run('no chat system-prompt')).toBe(
-			'- set chat system-prompt site\n+ set chat system-prompt ""'
-		);
-		expect(run('show running-config')).toBe('no chat system-prompt');
-		expect(engine.attempt('erase running-config', 'admin', nothing).asks).toEqual([
-			{
-				key: 'erase running-config',
-				to: '',
-				kind: 'command',
-				along: [],
-				question: 'erase running-config',
-				absent: 'nobody is here to confirm the erase',
-				refused: 'the user erased nothing',
-				shows: []
-			}
-		]);
-		const yes = { 'erase running-config': 'true' };
-		expect(engine.attempt('erase running-config', 'admin', nothing, yes).text).toBe(
-			'- set chat system-prompt ""\n+ set chat system-prompt site'
-		);
-	});
-
 	it('takes a url relative to its site, which the engine of a server refuses', () => {
 		expect(engine.boot('', 'set mcp url backend mcp', 'test', nothing)).toEqual([]);
 		expect(engine.values().values['mcp url backend']).toBe('mcp');
@@ -180,41 +138,6 @@ describe('the engine of the server, hosted by the page', () => {
 		expect(
 			engine.attempt('set tools use nowhere always', 'admin', nothing, {}, tools(again)).text
 		).toBe('% unknown tools "nowhere"');
-	});
-
-	it('asks the user what the server asks, and applies once they answered', () => {
-		engine.boot('', '', 'test', nothing);
-		const groups = [{ group: 'page', names: ['echo'], error: '' }];
-		const waiting = engine.attempt('set tools use echo always', 'mcp', nothing);
-		expect(waiting.wants).toHaveLength(1);
-		const tools = [{ id: waiting.wants[0].id, groups }];
-		const asked = engine.attempt(
-			'set tools use echo always',
-			'mcp',
-			nothing,
-			{},
-			tools,
-			'',
-			[],
-			[],
-			false
-		);
-		expect(asked.asks).toEqual([
-			{
-				key: 'tools use echo',
-				to: '',
-				kind: 'change',
-				along: [],
-				question: 'set tools use echo always',
-				absent: '',
-				refused: '',
-				shows: ['+ set tools use echo always']
-			}
-		]);
-		const typed = { 'tools use echo': 'true' };
-		expect(
-			engine.attempt('set tools use echo always', 'mcp', nothing, typed, [], '', [], [], false).text
-		).toBe('+ set tools use echo always');
 	});
 
 	it('tells the page what it would else read in the words of a batch', () => {

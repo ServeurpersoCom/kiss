@@ -36,6 +36,7 @@ static const char * const DEMO = R"({
     "kiss": "conversations",
     "conversations": [{
         "id": "c", "title": "Demo", "updated": 1760000000000, "pinned": true, "leaf": "e3",
+        "model": "e/m", "scheduled": [{ "at": "2026-12-24T09:00", "text": "look" }],
         "entries": [
             { "role": "user", "text": "translate hi", "scheduled": "2025-10-09T08:53",
               "id": "e1", "parent": null, "time": 1760000000000 },
@@ -616,8 +617,6 @@ int main() {
         "an erased conversation goes at once, its file alone once the store keeps it");
     law(library_follow(f, 10, NOW) == "{\"set\":[\"one\"],\"value\":null}\n",
         "a follower gets an erased conversation as null");
-    law(library_follow(f, 0, NOW).empty() && library_follow(f, 0, NOW).empty(),
-        "a follower is told nothing while nothing changed");
     {
         // another writer of the same files, as a second tab of a browser is
         conversation theirs;

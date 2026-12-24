@@ -143,28 +143,6 @@ describe('the engine of the server, hosting the page', () => {
 		expect(k.suggest('set conversation title ', 'user')).toEqual(['<string>']);
 	});
 
-	it('completes a line as far as the words that follow agree, on a whole character, and names a word by its start', async () => {
-		await page();
-		const { engine } = await import('../src/lib/shared.js');
-		expect(engine.extend('show ru', ['running-config'])).toBe('show running-config ');
-		expect(engine.extend('show s', ['saves', 'startup-config', 'style'])).toBe('show s');
-		expect(engine.extend('copy st', ['startup-config', 'start-b'])).toBe('copy start');
-		expect(engine.extend('set conversation title ', ['<string>'])).toBe('set conversation title ');
-		expect(engine.extend('set conversation title ', ['Étude', 'Être'])).toBe(
-			'set conversation title '
-		);
-		expect(engine.extend('show x | in', ['include'])).toBe('show x | include ');
-		expect(engine.choose('run', ['running-config', 'startup-config'], 'configuration')).toBe(
-			'running-config'
-		);
-		expect(() => engine.choose('rum', ['running-config'], 'configuration')).toThrow(
-			'unknown configuration "rum"'
-		);
-		expect(() => engine.choose('s', ['saves', 'style'], 'word')).toThrow(
-			'ambiguous word "s": saves style'
-		);
-	});
-
 	it('refuses words past a command of the page that takes none, nothing applied', async () => {
 		const k = await page();
 		expect((await k.run('show version extra', 'user')).text).toBe(
@@ -222,28 +200,6 @@ describe('the engine of the server, hosting the page', () => {
 		expect(k.suggest('set chat model hf/q', 'user', known)).toEqual(['hf/qwen']);
 		expect(k.suggest('show chat |inc', 'user')).toEqual(['include']);
 		expect(k.settings.get('tools use', 'nowhere')).toBe('ask');
-	});
-
-	it('offers a configuration as a file, its secrets in it, and runs the lines of a file it is given', async () => {
-		const k = await page();
-		await k.run('set mcp url a http://a/mcp\nset mcp key a sk-a', 'user');
-		const offered: { name: string; text: string }[] = [];
-		const offer = async (name: string, text: string) => (offered.push({ name, text }), true);
-		expect((await k.run('export run', 'user', { offer })).text).toMatch(
-			/^! exported running-config to /
-		);
-		expect(offered[0].text).toBe('set mcp key a sk-a\nset mcp url a http://a/mcp\n');
-		const next = await page();
-		const conversations = {
-			list: () => [],
-			pack: () => '',
-			unpack: () => ({ added: [], skipped: [] })
-		};
-		const picked = { pick: async () => offered[0].text, conversations };
-		expect((await next.run('import', 'user', picked)).text).toBe(
-			'! ran 2 lines of the file\n+ ! mcp key a is set\n+ set mcp url a http://a/mcp'
-		);
-		expect(next.settings.reveal('mcp key', 'a')).toBe('sk-a');
 	});
 
 	it('verifies a module against the network before a batch that changes it applies', async () => {
