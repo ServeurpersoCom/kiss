@@ -1,5 +1,5 @@
 // models.cpp: the models module: every setting of a model, the model named as
-// the item endpoint/model as chat model takes it, the parameters of a request
+// the item endpoint/model as set model takes it, the parameters of a request
 // under their own names, each sent only when set and only by a protocol that
 // sends it, then when its history compacts, the tokens a request holds once
 // answered that fold it before the next, none never, and the last steps a

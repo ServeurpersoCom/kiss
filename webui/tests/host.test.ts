@@ -28,12 +28,10 @@ beforeEach(() => {
 
 describe('the engine of the server, hosting the page', () => {
 	it('starts on the factory configuration and the one of the site, telling what stays out', async () => {
-		const k = await page('set chat system-prompt site\nset nothing x');
+		const k = await page('set system-prompt site\nset nothing x');
 		expect(k.skipped).toEqual(['line 2: unknown key "nothing"']);
-		expect((await k.run('show chat | exclude automation', 'user')).text).toBe(
-			'set chat model ""\nset chat system-prompt site'
-		);
-		expect(k.settings.get('chat system-prompt')).toBe('site');
+		expect((await k.run('show system-prompt', 'user')).text).toBe('set system-prompt site');
+		expect(k.settings.get('system-prompt')).toBe('site');
 	});
 
 	it('runs a batch of the user and mirrors what it changed into the page', async () => {
@@ -108,19 +106,19 @@ describe('the engine of the server, hosting the page', () => {
 
 	it('keeps a save in the browser, the next load reading it back, an erase asking whoever sends it', async () => {
 		const k = await page();
-		await k.run('set chat system-prompt blue', 'user');
+		await k.run('set system-prompt blue', 'user');
 		expect((await k.run('copy running-config lab', 'user')).text).toBe(
 			'! copied running-config to lab'
 		);
 		expect(JSON.parse(localStorage.getItem(storeName('configs'))!).lab.text).toBe(
-			'set chat system-prompt blue\n'
+			'set system-prompt blue\n'
 		);
 		await k.run('write', 'user');
 		const next = await page();
-		expect(next.settings.get('chat system-prompt')).toBe('blue');
-		await next.run('no chat system-prompt', 'user');
+		expect(next.settings.get('system-prompt')).toBe('blue');
+		await next.run('no system-prompt', 'user');
 		expect((await next.run('copy lab running-config', 'user')).text).toBe(
-			'- set chat system-prompt ""\n+ set chat system-prompt blue'
+			'- set system-prompt ""\n+ set system-prompt blue'
 		);
 		expect((await next.run('erase lab', 'user')).text).toBe(
 			'% nobody is here to confirm the erase'
@@ -148,9 +146,9 @@ describe('the engine of the server, hosting the page', () => {
 		expect((await k.run('show version extra', 'user')).text).toBe(
 			'% nothing goes after show version: extra'
 		);
-		const batch = await k.run('set chat system-prompt blue\nshow version extra', 'user');
+		const batch = await k.run('set system-prompt blue\nshow version extra', 'user');
 		expect(batch.text).toBe('% line 2: nothing goes after show version: extra\n% nothing applied');
-		expect(k.settings.get('chat system-prompt')).toBe('');
+		expect(k.settings.get('system-prompt')).toBe('');
 	});
 
 	it('lets the engine forget what a batch stopped while the network answered had asked', async () => {
@@ -179,7 +177,7 @@ describe('the engine of the server, hosting the page', () => {
 		const { engine } = await import('../src/lib/shared.js');
 		expect(engine.path('det')).toEqual(['detach']);
 		expect(engine.path('sh ver')).toEqual(['show', 'version']);
-		expect(engine.path('set chat model m/x')).toEqual(['set']);
+		expect(engine.path('set model m/x')).toEqual(['set']);
 		expect(engine.path('')).toEqual([]);
 		expect(engine.path('nothing here')).toEqual([]);
 	});
@@ -197,8 +195,8 @@ describe('the engine of the server, hosting the page', () => {
 		);
 		await k.run('set endpoints url hf http://hf/v1', 'user');
 		const known = await k.known('user');
-		expect(k.suggest('set chat model hf/q', 'user', known)).toEqual(['hf/qwen']);
-		expect(k.suggest('show chat |inc', 'user')).toEqual(['include']);
+		expect(k.suggest('set model hf/q', 'user', known)).toEqual(['hf/qwen']);
+		expect(k.suggest('show model |inc', 'user')).toEqual(['include']);
 		expect(k.settings.get('tools use', 'nowhere')).toBe('ask');
 	});
 
@@ -216,7 +214,7 @@ describe('the engine of the server, hosting the page', () => {
 		expect(k.settings.get('endpoints url', 'e')).toBeUndefined();
 		expect((await k.run('set endpoints url e http://e/v1', 'user')).ok).toBe(true);
 		expect(seen).toEqual(['http://bad/v1', 'http://e/v1']);
-		await k.run('set chat system-prompt blue', 'user');
+		await k.run('set system-prompt blue', 'user');
 		expect(seen).toHaveLength(2);
 	});
 
@@ -236,9 +234,9 @@ describe('the engine of the server, hosting the page', () => {
 
 	it('runs the commands of the page within a batch, those of the user reserved to them', async () => {
 		const k = await page();
-		const batch = await k.run('set chat system-prompt blue\nshow version', 'user');
+		const batch = await k.run('set system-prompt blue\nshow version', 'user');
 		expect(batch.text).toContain('KiSS');
-		expect(batch.text).toContain('+ set chat system-prompt blue');
+		expect(batch.text).toContain('+ set system-prompt blue');
 		expect((await k.run('attach', 'llm')).text).toBe('% attach is reserved to the user');
 	});
 });

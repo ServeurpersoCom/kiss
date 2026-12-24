@@ -1,4 +1,5 @@
-// show.cpp: show <module> [key|name] [name]
+// show.cpp: show <module> [key|name] [name], show <key> [name] of a module that
+// is one
 
 #include "commands/show.h"
 
@@ -19,7 +20,7 @@ static words_t effective_lines(const engine_module & m,
                                bool                  named_items) {
     words_t out;
     for (const engine_key & k : m.keys) {
-        const std::string key = m.name + " " + k.name;
+        const std::string key = key_of(m.name, k.name);
         if (!only_key.empty() && key != only_key) {
             continue;
         }
@@ -126,7 +127,14 @@ static step_t compile_show(const words_t & args) {
     }
     const std::string module = schema_module(args[0]);
     std::string       key, item;
-    if (args.size() > 1) {
+    if (flat(*find_module(module))) {
+        key                = module;
+        const size_t words = collection(module) ? 2 : 1;
+        if (args.size() > words) {
+            fail(beyond({ "show", key }, words_t(args.begin() + (long) words, args.end())));
+        }
+        item = args.size() > 1 ? args[1] : "";
+    } else if (args.size() > 1) {
         const std::string word = schema_key_after(module, args[1], args.size() > 2);
         if (word.empty()) {
             if (!collection(module)) {

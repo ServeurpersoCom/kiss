@@ -52,7 +52,7 @@ static std::vector<tool> config_tool(const engine_reader & config) {
         for (const engine_key & k : m.keys) {
             keys.push_back(k.name);
         }
-        modules.push_back(m.name + " (" + join(keys, " ") + "): " + prompts_module(m.name));
+        modules.push_back(m.name + (flat(m) ? "" : " (" + join(keys, " ") + ")") + ": " + prompts_module(m.name));
     }
     tool t;
     t.suffix      = TOOL_CONFIG;

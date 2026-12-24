@@ -41,6 +41,7 @@ enum engine_role {
 struct engine_key {
     engine_key(std::string n, engine_kind k) : name(std::move(n)), kind(k) {}
 
+    // empty for the one key of a module that is a key itself, model
     std::string                                     name;
     engine_kind                                     kind;
     // one value per item of a collection, the item named right before the value
@@ -62,10 +63,10 @@ struct engine_key {
     // a key of the administrator alone, the startup-config or the console: no batch
     // of an MCP client changes its value, whatever line would
     bool                                            admin = false;
-    // the module whose items its value names, chat model one of models
+    // the module whose items its value names, set model one of models
     std::string                                     of;
     // the key of the configuration its value stands over, conversation model
-    // over chat model
+    // over the default one
     std::string                                     over;
     // its item is a moment, which a line writes as engine/moment reads it
     bool                                            moment = false;

@@ -197,7 +197,7 @@ static void snapshot(yyjson_mut_doc * d, yyjson_mut_val * o, const engine_reader
         const words_t items = config.names(m.name);
         words_put(d, names, m.name.c_str(), items);
         for (const engine_key & k : m.keys) {
-            const std::string key = m.name + " " + k.name;
+            const std::string key = key_of(m.name, k.name);
             if (k.reset) {
                 yyjson_mut_obj_add(resets, yyjson_mut_strncpy(d, key.data(), key.size()),
                                    yyjson_mut_strncpy(d, k.reset->data(), k.reset->size()));
@@ -551,13 +551,13 @@ static std::vector<tool> page_tools(const engine_reader &) {
 SERVER_TOOLS(page_tools);
 
 // a server the page asks outside any turn, as the sources of its modules ask
-// it: an endpoint for its models, the one chat model names among them, or an
+// it: an endpoint for its models, the one set model names among them, or an
 // MCP server for its tools or for a request read as it is
 struct asked_t {
     bool         lists = false;
     models_asked models;
     mcp_asked    mcp;
-    // the endpoint is asked as the one chat model names, for the model it
+    // the endpoint is asked as the one set model names, for the model it
     // names
     bool         chat = false;
     std::string  model;
@@ -908,7 +908,7 @@ template <typename F> static void configured(yyjson_val * of, F && read) {
 }
 
 // a server the page asks outside any turn: {"models": endpoint}, the models
-// it lists; {"chat": true}, the endpoint chat model names, as a turn picks
+// it lists; {"chat": true}, the endpoint set model names, as a turn picks
 // it, failing as a turn would when it names none; {"tools": server}, the
 // tools an MCP server serves; {"read": server, "method"}, a request of one
 // read as it is; of the configuration a batch asked the page of when "of"
@@ -923,7 +923,7 @@ __attribute__((export_name("ask"))) int ask(const char * text, size_t size) {
         configured(yyjson_obj_get(v, "of"), [&](const engine_reader & config) {
             const std::vector<endpoint> all = models_endpoints(config);
             if (yyjson_is_true(yyjson_obj_get(v, "chat"))) {
-                const auto picked = models_pick(all, config.get("chat model").value_or(""));
+                const auto picked = models_pick(all, config.get(DEFAULT_MODEL).value_or(""));
                 a.lists           = true;
                 a.chat            = true;
                 a.models          = models_ask(picked.first);
@@ -1119,7 +1119,7 @@ __attribute__((export_name("ended"))) int ended(int doing, double now, const cha
             source_put(out.get(), o, models_group(a->second.models.asked.server.name, ids, ""));
             if (a->second.chat) {
                 // the model a turn would ask, the one the endpoint lists
-                // when chat model names none, or why a turn would have none
+                // when set model names none, or why a turn would have none
                 // and what a save warns of it: none a turn would find, or one
                 // its endpoint does not serve
                 const std::string endpoint = a->second.models.asked.server.name;

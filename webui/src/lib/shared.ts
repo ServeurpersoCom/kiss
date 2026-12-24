@@ -397,7 +397,7 @@ export type Awaited = { id: string } & (
 // a server the page asks outside any turn, as it stands: the exchange it
 // awaits, under the number the page hands back what comes of it by, with its
 // request; or what came of it: the models an endpoint lists, with the
-// endpoint and the model chat model names when asked so, unset telling why a
+// endpoint and the model set model names when asked so, unset telling why a
 // turn would have none; the tools an MCP server serves, what it says of
 // itself and the result of the request read; or why it fails, with the status
 // it answered and the tools it listed last
@@ -407,7 +407,7 @@ export interface Server {
 	models?: string[];
 	endpoint?: string;
 	model?: string;
-	// what a save warns of the chat model, nothing when a turn would find it
+	// what a save warns of the model, nothing when a turn would find it
 	warns?: string;
 	tools?: string[];
 	// the server as the source of a module names it: its group and its items
@@ -432,7 +432,7 @@ export interface Doors {
 }
 
 // what the page asks a server outside any turn: the models of an endpoint,
-// the endpoint chat model names, the tools of an MCP server, or a request of
+// the endpoint set model names, the tools of an MCP server, or a request of
 // one read as it is; of the configuration a batch asked the page of when of
 // numbers it, else of the one that runs
 export type Asked = (

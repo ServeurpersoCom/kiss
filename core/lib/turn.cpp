@@ -284,8 +284,8 @@ static void lined(turn & t, double now, const std::string & output, bool ok, boo
 static std::optional<turn_waiting> automation(turn & t) {
     std::map<size_t, std::string> all;
     engine_with([&](const engine_reader & config) {
-        for (const std::string & count : config.names("chat")) {
-            all[std::stoull(count)] = config.get("chat automation", count).value_or("");
+        for (const std::string & count : config.names("automation")) {
+            all[std::stoull(count)] = config.get("automation", count).value_or("");
         }
     });
     std::optional<turn_waiting> due;
@@ -400,11 +400,11 @@ static void configure(turn & t) {
     engine_with([&](const engine_reader & config) {
         set.endpoints = models_endpoints(config);
         if (set.chosen.empty()) {
-            set.chosen = config.get(CHAT_MODEL).value_or("");
+            set.chosen = config.get(DEFAULT_MODEL).value_or("");
         } else {
             set.chosen_by = CONVERSATION_MODEL;
         }
-        set.system = config.get("chat system-prompt").value_or("");
+        set.system = config.get("system-prompt").value_or("");
         for (const std::string & name : config.names("mcp")) {
             set.servers.push_back(remote_of(config, "mcp", name, BEARER));
             named.push_back(name);
@@ -620,7 +620,7 @@ static void waits(turn & t, double now, const char * module, const std::string &
 }
 
 // the endpoint and the model of the round picked; the endpoint lists its
-// models first when the round reads them: its one model while chat model
+// models first when the round reads them: its one model while set model
 // names none, and what it says of the model when its protocol reads it,
 // unless it listed some before
 static void pick(turn & t, double now) {
@@ -637,7 +637,7 @@ static void pick(turn & t, double now) {
 }
 
 // the models the endpoint lists came: the one it lists is
-// the model of a round chat model names none for
+// the model of a round set model names none for
 static void picked(turn & t, double now, const std::string & unanswered) {
     api_named         models    = models_end(t.models, unanswered);
     const remote &    server    = t.set.e.server;

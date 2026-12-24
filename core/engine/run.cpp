@@ -431,9 +431,8 @@ static engine_result batch(layer &                target,
     // what the host found of this very draft
     const std::set<std::string> moved = changed(target, draft);
     for (const engine_module & m : schema_modules()) {
-        if (!wants || !m.verified || std::none_of(moved.begin(), moved.end(), [&](const std::string & k) {
-                return starts_with(k, m.name + " ");
-            })) {
+        if (!wants || !m.verified ||
+            std::none_of(moved.begin(), moved.end(), [&](const std::string & k) { return owns(m.name, k); })) {
             continue;
         }
         const auto found = answers->verified.find(m.name);
@@ -485,8 +484,8 @@ static engine_result batch(layer &                target,
     }
     const words_t change  = diff(target, draft);
     const auto    touched = [&](const engine_module & m) {
-        return running && std::any_of(moved.begin(), moved.end(),
-                                         [&](const std::string & k) { return starts_with(k, m.name + " "); });
+        return running &&
+               std::any_of(moved.begin(), moved.end(), [&](const std::string & k) { return owns(m.name, k); });
     };
     // a module whose keys changed readies the host last, nothing applied
     // when it cannot; a batch that saves or erases runs alone and changes no
@@ -690,7 +689,7 @@ std::string engine_factory(const std::string & text) {
         for (const engine_key & k : m.keys) {
             try {
                 if (k.reset) {
-                    schema_parse(m.name + " " + k.name, *k.reset);
+                    schema_parse(key_of(m.name, k.name), *k.reset);
                 }
             } catch (const std::runtime_error & e) {
                 problems.push_back(std::string("reset value of ") + e.what());

@@ -108,8 +108,7 @@ struct conversation {
     std::vector<conversation_entry>    entries;
     // the entry the thread ends on, none while the conversation is empty
     std::optional<std::string>         leaf;
-    // the model it answers with, endpoint/model, empty for the one chat model
-    // names
+    // the model it answers with, endpoint/model, empty for the default one
     std::string                        model     = {};
     // the messages it scheduled, by the moment each enters at
     std::map<std::string, std::string> scheduled = {};

@@ -13,6 +13,12 @@ std::string                         stored(const std::string & key, const std::s
 std::pair<std::string, std::string> unstore(const std::string & s);
 // the module of a key, its first word
 std::string                         module_of(const std::string & key);
+// whether a module is itself a key, model, its one key having no name
+bool                                flat(const engine_module & m);
+// the key a module names so, a module that is one being the key whole
+std::string                         key_of(const std::string & module, const std::string & name);
+// whether a key, stored or not, is one of a module
+bool                                owns(const std::string & module, const std::string & key);
 
 const std::vector<engine_module> & schema_modules();
 const engine_module *              find_module(const std::string & name);

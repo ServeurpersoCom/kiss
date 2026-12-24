@@ -45,7 +45,7 @@ static step_t compile_no(const words_t & args) {
                 for (const layer * l : layers) {
                     for (const auto & kv : *l) {
                         const auto [key, name] = unstore(kv.first);
-                        if (name == item && starts_with(key, module + " ")) {
+                        if (name == item && owns(module, key)) {
                             keys.insert(kv.first);
                         }
                     }

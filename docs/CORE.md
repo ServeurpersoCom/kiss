@@ -35,13 +35,10 @@ commands
   <model>                 endpoint/model, as show models lists it
 
 modules
-  chat
-    model <model>                   none, the one model of the one endpoint
-    system-prompt <text>            none
-    automation <count> <message>    2 in the factory configuration, a title asked: a message that
+  automation <count> <message>      2 in the factory configuration, a title asked: a message that
                                     enters every conversation once, after that many of the user
   conversation                      in a conversation only, kept by it and by no configuration
-    model <model>                   none, chat model
+    model <model>                   none, the default model
     title <title>                   its first message, 60 characters at most
     at <moment> <message>           none, a message that enters then, once, on a KiSS server only
   endpoints                         the LLM servers the agent talks to
@@ -62,6 +59,7 @@ modules
                                     Authorization: Bearer
     headers <name> <Name: value; ...>
     timeout <name> <seconds>        310, a call takes at most
+  model <model>                     none, the one model of the one endpoint
   models                            each parameter sent only when set
     temperature <model> <number>
     top_p <model> <0..1>
@@ -76,6 +74,7 @@ modules
                                     none, never compacts
     compaction-preserve-steps <model> <integer>
                                     none, keeps no step
+  system-prompt <text>              none
   tools
     max-rounds <count>              1000, the rounds of a turn at most
     max-output <bytes>              65536, the text of a call the model reads
@@ -159,7 +158,8 @@ command = "set" key [ value ]                a secret left out is asked
         | "erase" ( "conversations" | config | id ) alone, once confirmed
         | "compact"
         | "prune"                            alone, once confirmed
-key     = module word [ item ]               an item names one of a collection
+key     = module [ word ] [ item ]           a module that is one key takes no word, an item names
+                                             one of a collection
 config  = "running-config" | "startup-config" | save
 save    = name                               whole when a copy makes it, one of that name giving way
 value   = bare | "json string" | 'literal'
@@ -177,26 +177,27 @@ A line takes one filter, after its first pipe outside quotes, as IOS does: `| in
 
 ### Words
 
-A key is two fixed words, a module then a key; a key of a collection takes the item name next, and
-the value always comes last. The word after a collection names a key when it names one, else an
-item.
+A key is two fixed words, a module then a key, but for the modules that are one key each, `model`,
+`system-prompt` and `automation`, what every conversation starts from. A key of a collection takes
+the item name next, and the value always comes last. The word after a collection names a key when it
+names one, else an item.
 
 A word that names something already there may be any prefix that names it alone, the way Cisco IOS
 reads a line: a command, a module, a key, a filter, the value of an enum (`set tools use bash al`
 sets `always`), `all` and `memory`, the item of `no` and `show`, a configuration (`copy run start`),
 a conversation by its id. An exact word always wins, and the configuration keeps the whole word. A
 word that may be new is written whole: the item of a `set`, a save a copy creates, and every value
-but the one of an enum, `chat model` included.
+but the one of an enum, `model` included.
 
 Right after `set`, `no` or `show`, the words of longer commands and the names of the modules
 compete: on a page, `show d` is ambiguous between `diff` and `display`. A module named as a word of
 a longer command is refused as it registers. A collection is named in the plural, `endpoints`,
 `tools`, `saves`, `models`, its singular, a prefix of it, naming it too; an acronym, `mcp`, or a
-whole, `chat`, keeps its one name.
+whole, `display`, keeps its one name.
 
 Every word completes: the words above, the items set and those their sources serve, the filters
 after a pipe, and for a value its current one, a secret aside, and the items of the module it names.
-`set chat model hf/` offers every model of `hf`, `set conversation title` the title the conversation
+`set model hf/` offers every model of `hf`, `set conversation title` the title the conversation
 holds, to change it from there.
 
 ### Output
@@ -313,7 +314,7 @@ turn neither starts, nor asks, nor stores anything.
 Two modules know items beyond those set: `models`, the models every endpoint lists, and `tools`, the
 tools of the host and those of every MCP server. A `set` names an item its module holds or its
 sources serve; a source that fails refuses the line with its error, and a name near one served tells
-it, `unknown tools "nowhere"`. `chat model` names an endpoint of the configuration, the model left
+it, `unknown tools "nowhere"`. `model` names an endpoint of the configuration, the model left
 to the endpoint. The start asks no source, so the startup-config sets any name.
 
 The sources answer over the network, so a batch that reads them stops for them. Those of the user
@@ -352,7 +353,7 @@ Between the rules and the commit, that change is read key by key:
 - a key of the administrator, which only a server has, is refused.
 
 The question shows the lines and takes once or refuse: nothing turns it off, and an answer covers
-its batch only. Everything else, the model of the chat, its prompt, the headers, the sampling, the
+its batch only. Everything else, the model, the system prompt, the headers, the sampling, the
 model changes freely, the change shown in its output.
 
 An `erase` or a `prune` asks whoever sends it, the user too, as IOS takes its `[confirm]`. The yes
@@ -425,7 +426,7 @@ stays scheduled.
 told as the keys of any module, with the batch. It is no configuration: no save keeps it, no `copy`
 moves it, `show running-config` leaves it out, and a line typed out of any conversation finds none.
 
-`chat model` is the default, `conversation model` stands over it in one conversation until `no
+`model` is the default, `conversation model` stands over it in one conversation until `no
 conversation model`. A conversation that opens starts on the model of the one the user last wrote
 in, a message or a line, on the default when that one keeps none. A default that moves under a model
 the conversation keeps says so. An endpoint gone leaves the conversation on an error that names it,
@@ -436,8 +437,8 @@ A conversation takes its title from its first message; one the CLI opened has no
 ### Automations
 
 ```
-set chat automation 10 "Note in your memory what we decided"
-no chat automation 2
+set automation 10 "Note in your memory what we decided"
+no automation 2
 ```
 
 An automation is a message that enters every conversation as one of the user, once: when the reply
@@ -447,7 +448,7 @@ messages of the user that wait enter first, then the automations due, the lowest
 enters after a reply stopped or failed, and none counts as a message of the user. A branch that
 opens before it has it enter again.
 
-The factory configurations hold one, `chat automation 2`, which asks the model to title the
+The factory configurations hold one, `automation 2`, which asks the model to title the
 conversation with `set conversation title`, unless somebody did. Its text is the only thing that
 makes it a title: another one, set under the same number, takes its place.
 
@@ -567,7 +568,7 @@ round calls nothing or `tools max-rounds` is reached: what a call changes, a too
 system prompt, holds from the next round on. One turn at a time answers in a conversation, and the
 conversations answer beside each other; a server of models running one at a time loads them in turn.
 
-A turn answers with the endpoint and the model its conversation keeps, else those of `chat model`,
+A turn answers with the endpoint and the model its conversation keeps, else those of `model`,
 else the one model of the one endpoint, any other choice being the user's, since a router loads
 whatever model it is asked for. A request holds at most one system message, first, the system prompt
 alone, the same from round to round.
@@ -663,7 +664,7 @@ set endpoints auth-header azure api-key
 set endpoints auth-header h 'Authorization: Token'
 ! every model, by endpoint, with its settings
 show models
-set chat model prod/qwen3:8b
+set model prod/qwen3:8b
 set models temperature prod/qwen3:8b 0.6
 ! every setting of that model, gone
 no models prod/qwen3:8b

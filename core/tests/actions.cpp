@@ -246,7 +246,7 @@ int main() {
             "a conversation stored elsewhere is taken as it was stored, the line that runs in it here going on");
         // a turn goes on while the reply it writes stands in what was stored:
         // one that awaits its model, which an endpoint named gives it
-        engine_run("set endpoints url e http://e/v1\nset chat model e/m", ENGINE_ADMIN);
+        engine_run("set endpoints url e http://e/v1\nset model e/m", ENGINE_ADMIN);
         run("retry", "{\"id\":" + quoted(id) + ",\"entry\":" + quoted(forked->entries[1].id) + "}");
         const auto running = [&] {
             for (const std::shared_ptr<turn> & t : turns_all()) {
@@ -344,7 +344,7 @@ int main() {
         law(prune(asked->entries[0].id) == 0 && !held(in), "a conversation leaves with its first message");
     }
 
-    // the model of a conversation: chat model until one of its own stands over
+    // the model of a conversation: model until one of its own stands over
     // it, and a new conversation starts as the one the user last wrote in
     {
         engine_run("set endpoints url f http://f/v1", ENGINE_ADMIN);
@@ -396,12 +396,12 @@ int main() {
             "no configuration holds what a conversation keeps");
         const words_t writes = engine_suggest("write ", b);
         law(std::find(writes.begin(), writes.end(), "conversation") == writes.end() &&
-                std::find(writes.begin(), writes.end(), "chat") != writes.end(),
+                std::find(writes.begin(), writes.end(), "model") != writes.end(),
             "a write offers the modules a configuration holds alone");
-        law(line(b, "set chat model e/n")
+        law(line(b, "set model e/n")
                         .find("! this conversation keeps conversation model f/big -> no conversation "
                               "model") != std::string::npos &&
-                line(a, "set chat model e/m").find("keeps") == std::string::npos,
+                line(a, "set model e/m").find("keeps") == std::string::npos,
             "a default that moves under the model a conversation keeps says so there alone");
         engine_run("no endpoints f", ENGINE_ADMIN);
         law(line(b, "set conversation title Other").find("+ set conversation title Other") != std::string::npos,

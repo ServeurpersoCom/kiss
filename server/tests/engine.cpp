@@ -150,9 +150,9 @@ int main() {
     }
     law(served && !offers("no tools use ", "client_config"),
         "no completes with the items set, set with the items served too");
-    const json_doc left = json_read("{\"lines\":\"set chat system-prompt gone\"}");
+    const json_doc left = json_read("{\"lines\":\"set system-prompt gone\"}");
     law(!tools_config(yyjson_doc_get_root(left.get()), {}, "", [] { return false; }).ok &&
-            admin("show chat system-prompt").find("gone") == std::string::npos,
+            admin("show system-prompt").find("gone") == std::string::npos,
         "a batch whose sender left while its sources answered applies nothing");
 
     // the configurations kept: each under its name, a file of the folder, the

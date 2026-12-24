@@ -5,18 +5,18 @@ const nothing: Given = { kept: {} };
 
 describe('the engine of the server, hosted by the page', () => {
 	it('starts on a factory configuration and runs a batch', () => {
-		engine.boot('set chat system-prompt factory', '', 'test', nothing);
-		expect(engine.attempt('show chat system-prompt', 'admin', nothing).text).toBe(
-			'set chat system-prompt factory'
+		engine.boot('set system-prompt factory', '', 'test', nothing);
+		expect(engine.attempt('show system-prompt', 'admin', nothing).text).toBe(
+			'set system-prompt factory'
 		);
-		expect(engine.attempt('set chat system-prompt blue', 'admin', nothing).text).toBe(
-			'- set chat system-prompt factory\n+ set chat system-prompt blue'
+		expect(engine.attempt('set system-prompt blue', 'admin', nothing).text).toBe(
+			'- set system-prompt factory\n+ set system-prompt blue'
 		);
-		expect(engine.attempt('set chat nothing x', 'admin', nothing)).toMatchObject({
+		expect(engine.attempt('set tools nothing x', 'admin', nothing)).toMatchObject({
 			ok: false,
-			text: '% unknown key "chat nothing"'
+			text: '% unknown key "tools nothing"'
 		});
-		expect(() => engine.boot('set chat nothing x', '', 'test', nothing)).toThrow('unknown key');
+		expect(() => engine.boot('set tools nothing x', '', 'test', nothing)).toThrow('unknown key');
 	});
 
 	it('takes a url relative to its site, which the engine of a server refuses', () => {
@@ -66,38 +66,38 @@ describe('the engine of the server, hosted by the page', () => {
 		engine.boot('', '', 'test', nothing, [], commands);
 		const run = (lines: string, role: 'admin' | 'mcp', said: Said[] = []) =>
 			engine.attempt(lines, role, nothing, {}, [], '', said);
-		const lines = 'set chat system-prompt blue\nshow title | include one';
+		const lines = 'set system-prompt blue\nshow title | include one';
 		const waiting = run(lines, 'admin');
 		expect(waiting).toMatchObject({ calls: [['show', 'title']], changed: [] });
 		expect(
 			run(lines, 'admin', [{ words: ['show', 'title'], ok: true, text: 'title one\n! two' }]).text
-		).toBe('title one\n- set chat system-prompt ""\n+ set chat system-prompt blue');
-		engine.attempt('no chat system-prompt', 'admin', nothing);
+		).toBe('title one\n- set system-prompt ""\n+ set system-prompt blue');
+		engine.attempt('no system-prompt', 'admin', nothing);
 		expect(
 			run(lines, 'admin', [{ words: ['show', 'title'], ok: false, text: 'no conversation here' }])
 				.text
 		).toBe('% line 2: no conversation here\n% nothing applied');
 		expect(run('attach', 'mcp').text).toBe('% attach is reserved to the user');
-		expect(run('set chat system-prompt x\nattach', 'admin').text).toBe(
+		expect(run('set system-prompt x\nattach', 'admin').text).toBe(
 			'% line 2: attach runs alone: send it as the only line\n% nothing applied'
 		);
 		expect(run('attach now', 'admin').calls).toEqual([['attach', 'now']]);
 	});
 
 	it('gives the page the configuration that runs, and completes a line', () => {
-		engine.boot('set chat system-prompt factory', '', 'test', nothing);
+		engine.boot('set system-prompt factory', '', 'test', nothing);
 		const run = (lines: string) => engine.attempt(lines, 'admin', nothing).text;
 		run('set mcp url a http://a/mcp\nset mcp key a sk-a');
 		const now = engine.values();
 		expect(now.names.mcp).toEqual(['a']);
 		expect(now.values).toMatchObject({
-			'chat system-prompt': 'factory',
+			'system-prompt': 'factory',
 			'mcp url a': 'http://a/mcp',
 			'mcp key a': 'sk-a',
 			'mcp timeout a': '310'
 		});
-		expect(now.values['chat model']).toBe('');
-		expect(engine.complete('set chat s')).toEqual(['system-prompt']);
+		expect(now.values['model']).toBe('');
+		expect(engine.complete('set sy')).toEqual(['system-prompt']);
 		expect(engine.complete('set tools use ', { tools: ['echo'] })).toContain('echo');
 		expect(engine.complete('sh')).toEqual(['show']);
 	});
@@ -148,9 +148,9 @@ describe('the engine of the server, hosted by the page', () => {
 		expect(engine.attempt('show version', 'admin', nothing).saved).toBe(false);
 		expect(engine.attempt('copy running-config kept', 'admin', nothing).saved).toBe(true);
 		// a batch that changed nothing, and one that fails, with its line
-		engine.attempt('set chat system-prompt same', 'admin', nothing);
-		expect(engine.attempt('set chat system-prompt same', 'admin', nothing).unchanged).toBe(true);
-		const broken = engine.attempt('set chat system-prompt other\nbogus', 'admin', nothing);
+		engine.attempt('set system-prompt same', 'admin', nothing);
+		expect(engine.attempt('set system-prompt same', 'admin', nothing).unchanged).toBe(true);
+		const broken = engine.attempt('set system-prompt other\nbogus', 'admin', nothing);
 		expect([broken.ok, broken.line, broken.why.length, broken.why[1]]).toEqual([
 			false,
 			2,
@@ -159,7 +159,7 @@ describe('the engine of the server, hosted by the page', () => {
 		]);
 		expect(engine.attempt('bogus', 'admin', nothing).line).toBe(0);
 		// a command a model sends asks its own yes, a write as a copy
-		const [write] = engine.attempt('write chat system-prompt', 'mcp', nothing).asks;
+		const [write] = engine.attempt('write system-prompt', 'mcp', nothing).asks;
 		expect(write.kind).toBe('command');
 		expect(write.absent).toBe('nobody is here to confirm the write');
 		expect(write.refused).toBe('the user wrote nothing');
@@ -168,14 +168,14 @@ describe('the engine of the server, hosted by the page', () => {
 
 	it('hands the page what a batch keeps, and reads it back from what the page gives', () => {
 		engine.boot('', '', 'test', nothing);
-		engine.attempt('set chat system-prompt blue', 'admin', nothing);
+		engine.attempt('set system-prompt blue', 'admin', nothing);
 		const saved = engine.attempt('copy running-config lab', 'admin', nothing);
 		expect(saved.text).toBe('! copied running-config to lab');
-		expect(saved.written).toEqual({ lab: 'set chat system-prompt blue\n' });
+		expect(saved.written).toEqual({ lab: 'set system-prompt blue\n' });
 		const given: Given = { kept: { lab: { text: saved.written.lab, date: 1 } } };
-		engine.attempt('no chat system-prompt', 'admin', given);
+		engine.attempt('no system-prompt', 'admin', given);
 		expect(engine.attempt('copy lab running-config', 'admin', given).text).toBe(
-			'- set chat system-prompt ""\n+ set chat system-prompt blue'
+			'- set system-prompt ""\n+ set system-prompt blue'
 		);
 		expect(engine.attempt('erase lab', 'admin', given, { 'erase lab': 'true' }).erased).toEqual([
 			'lab'

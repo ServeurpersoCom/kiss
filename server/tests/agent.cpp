@@ -330,11 +330,11 @@ int main() {
     const fs::path root = fs::temp_directory_path() / ("agent_test." + std::to_string(std::random_device{}()));
     fs::create_directories(root / "configs");
     std::ofstream(root / "configs" / "startup-config.conf") << "set endpoints url e " << at << "/v1\n"
-                                                            << "set chat model e/m\n"
-                                                            << "set chat system-prompt 'be brief'\n"
+                                                            << "set model e/m\n"
+                                                            << "set system-prompt 'be brief'\n"
                                                             << "set models compaction-trigger-tokens e/m 100\n"
                                                             << "set models compaction-preserve-steps e/m 2\n"
-                                                            << "no chat automation 2\n"
+                                                            << "no automation 2\n"
                                                             << "set mcp url down " << at << "/down\n"
                                                             << "set mcp url twin " << at << "/twin\n";
     laws_factory();
@@ -1017,9 +1017,9 @@ int main() {
     bind(shy, reinterpret_cast<sockaddr *>(&where), sizeof(where));
     listen(shy, 1);
     getsockname(shy, reinterpret_cast<sockaddr *>(&where), &size);
-    engine_run("set endpoints url shy https://127.0.0.1:" + std::to_string(ntohs(where.sin_port)) +
-                   "/v1\nset chat model shy/x",
-               ENGINE_ADMIN);
+    engine_run(
+        "set endpoints url shy https://127.0.0.1:" + std::to_string(ntohs(where.sin_port)) + "/v1\nset model shy/x",
+        ENGINE_ADMIN);
     conversation shaking;
     shaking.id = random_uuid();
     conversation_entry hello;
@@ -1045,7 +1045,7 @@ int main() {
     close(peer);
     close(shy);
 #    endif
-    engine_run("set chat model e/m\nno endpoints shy", ENGINE_ADMIN);
+    engine_run("set model e/m\nno endpoints shy", ENGINE_ADMIN);
 #endif
 
     // a stop set before a client is made refuses it, so nothing connects; a
@@ -1189,7 +1189,7 @@ int main() {
     law(engine_run("show models e/", ENGINE_ADMIN).text ==
             "set models compaction-trigger-tokens e/m 100\nset models compaction-preserve-steps e/m 2",
         "show names a model an endpoint serves by a prefix");
-    law(has(engine_suggest("set chat model "), "e/m"), "chat model completes with the models the endpoints serve");
+    law(has(engine_suggest("set model "), "e/m"), "model completes with the models the endpoints serve");
     const words_t use = engine_suggest("set tools use ");
     law(has(use, "view") && has(use, "client_config") && has(use, "config") && has(use, "twin/config"),
         "tools use completes with the tools served");
@@ -1199,7 +1199,7 @@ int main() {
     // served last, and the answer of a slow one completes the words typed next
     engine_run("set endpoints url slow " + at + "/slow/v1", ENGINE_ADMIN);
     const auto started = std::chrono::steady_clock::now();
-    engine_suggest("set chat model ");
+    engine_suggest("set model ");
     law(std::chrono::steady_clock::now() - started < std::chrono::milliseconds(500),
         "completion answers at once while a source is slow");
     const auto setting = std::chrono::steady_clock::now();
@@ -1209,7 +1209,7 @@ int main() {
     bool late = false;
     for (int i = 0; i < 100 && !late; i++) {
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        late = has(engine_suggest("set chat model "), "slow/z");
+        late = has(engine_suggest("set model "), "slow/z");
     }
     law(late, "completion offers what a slow source serves once it answers");
 
@@ -1217,7 +1217,7 @@ int main() {
     // once the one before it answered, stopped and its thread joined
     engine_run("set endpoints url hung " + at + "/hung/v1", ENGINE_ADMIN);
     for (int i = 0; i < 500 && !g_hanging; i++) {
-        engine_suggest("set chat model ");
+        engine_suggest("set model ");
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     const auto ending = std::chrono::steady_clock::now();

@@ -60,8 +60,8 @@ export interface Key {
 	guard?: true;
 }
 
-// a module owns the keys spelled after its name: "chat" owns "chat model";
-// a key is always named by these two fixed words, data only ever follows them
+// a module owns the keys spelled after its name, "tools" owns "tools use", or is
+// a key itself, "model"; data only ever follows these fixed words
 export interface Module {
 	name: string;
 	// the keys only the page has, a module the engine has too keeping its own
@@ -107,7 +107,7 @@ export interface Command<P = void> {
 	complete?(ctx: Context): string[];
 }
 
-// keys are written as typed: "chat model", "endpoints url" with an item name
+// keys are written as typed: "model", "endpoints url" with an item name
 export interface ConfigReader {
 	// the number the engine asked the page of this configuration by, the draft
 	// of a batch, none for the configuration that runs: what the core reads a

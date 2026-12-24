@@ -85,12 +85,12 @@ describe('a batch', () => {
 		const order: number[] = [];
 		const slow = k.run('import', 'user', file.scope).then(() => order.push(1));
 		await vi.waitFor(() => expect(file.pick).toHaveBeenCalled());
-		const set = k.run('set chat system-prompt blue', 'llm').then(() => order.push(2));
+		const set = k.run('set system-prompt blue', 'llm').then(() => order.push(2));
 		await set;
 		file.release();
 		await slow;
 		expect(order).toEqual([2, 1]);
-		expect(k.settings.get('chat system-prompt')).toBe('blue');
+		expect(k.settings.get('system-prompt')).toBe('blue');
 	});
 
 	it('asks the network outside the queue: another batch runs meanwhile, and the answer is asked again of the configuration it left', async () => {
@@ -100,7 +100,7 @@ describe('a batch', () => {
 		await k.run('set endpoints url a http://a/v1', 'user');
 		const slow = k.run('show models', 'llm');
 		await vi.waitFor(() => expect(h.fetch).toHaveBeenCalledTimes(1));
-		expect((await k.run('set chat system-prompt blue', 'user')).ok).toBe(true);
+		expect((await k.run('set system-prompt blue', 'user')).ok).toBe(true);
 		h.release();
 		await vi.waitFor(() => expect(h.fetch).toHaveBeenCalledTimes(2));
 		h.release();
@@ -136,7 +136,7 @@ describe('a model list', () => {
 		expect((await k.run('show models', 'user')).text).toBe(
 			'! endpoints a http://a/v1 does not answer: nothing within 0.1 s -> /set endpoints url <name> <url>'
 		);
-		expect((await k.run('set chat system-prompt blue', 'user')).ok).toBe(true);
+		expect((await k.run('set system-prompt blue', 'user')).ok).toBe(true);
 	});
 
 	it('whose body never ends frees the queue after its timeout', async () => {
@@ -154,7 +154,7 @@ describe('a model list', () => {
 		expect((await k.run('show models', 'user')).text).toContain(
 			'http://a/v1 sent a model list that does not read'
 		);
-		expect((await k.run('set chat system-prompt blue', 'user')).ok).toBe(true);
+		expect((await k.run('set system-prompt blue', 'user')).ok).toBe(true);
 	});
 });
 
@@ -176,11 +176,11 @@ describe('a batch that asks the user', () => {
 		const q = pending();
 		const copy = k.run('copy running-config startup-config', 'llm', { confirm: q.confirm });
 		await vi.waitFor(() => expect(q.asked).toHaveLength(1));
-		expect((await k.run('set chat system-prompt blue', 'user')).ok).toBe(true);
+		expect((await k.run('set system-prompt blue', 'user')).ok).toBe(true);
 		q.answer(true);
 		expect((await copy).ok).toBe(true);
 		expect(q.asked).toEqual(['Copy running-config to startup-config?']);
-		expect((await k.run('show startup-config', 'user')).text).toBe('set chat system-prompt blue');
+		expect((await k.run('show startup-config', 'user')).text).toBe('set system-prompt blue');
 	});
 
 	it('saves the file it offered, figured once, whatever comes before the user saves it', async () => {
@@ -212,7 +212,7 @@ describe('a batch that asks the user', () => {
 		const q = pending();
 		const copy = k.run('copy running-config startup-config', 'llm', { confirm: q.confirm });
 		await vi.waitFor(() => expect(q.asked).toHaveLength(1));
-		await k.run('set chat system-prompt blue', 'user');
+		await k.run('set system-prompt blue', 'user');
 		q.answer(false);
 		expect((await copy).text).toBe('% the user copied nothing');
 		expect((await k.run('show startup-config', 'user')).text).not.toContain('system-prompt');
@@ -224,10 +224,8 @@ describe('after a stop', () => {
 		const k = await page();
 		const stop = new AbortController();
 		stop.abort();
-		await expect(
-			k.run('set chat system-prompt blue', 'llm', { signal: stop.signal })
-		).rejects.toThrow();
-		expect(k.settings.get('chat system-prompt')).toBe('');
+		await expect(k.run('set system-prompt blue', 'llm', { signal: stop.signal })).rejects.toThrow();
+		expect(k.settings.get('system-prompt')).toBe('');
 	});
 
 	it('a waiting batch replaces nothing', async () => {
@@ -236,11 +234,11 @@ describe('after a stop', () => {
 		vi.stubGlobal('fetch', h.fetch);
 		await k.run('set endpoints url a http://a/v1', 'user');
 		const stop = new AbortController();
-		const r = k.run('set chat system-prompt blue\nshow models', 'llm', { signal: stop.signal });
+		const r = k.run('set system-prompt blue\nshow models', 'llm', { signal: stop.signal });
 		await vi.waitFor(() => expect(h.fetch).toHaveBeenCalled());
 		stop.abort();
 		await expect(r).rejects.toThrow();
-		expect(k.settings.get('chat system-prompt')).toBe('');
+		expect(k.settings.get('system-prompt')).toBe('');
 	});
 
 	it('a copy stopped while its checks ran saves nothing', async () => {
@@ -488,9 +486,9 @@ describe('the conversations', () => {
 		);
 		expect(local.library.list()).toHaveLength(1);
 		expect((await k.run('import', 'llm', shelf(list))).text).toBe('% the user picked no file');
-		const conf = 'set chat system-prompt "from a file"\n! a note\n set display tool-calls open\n';
+		const conf = 'set system-prompt "from a file"\n! a note\n set display tool-calls open\n';
 		expect((await k.run('import', 'user', shelf(list, conf))).text).toContain(
-			'+ set chat system-prompt "from a file"'
+			'+ set system-prompt "from a file"'
 		);
 		expect(k.settings.get('display tool-calls')).toBe('open');
 		expect((await k.run('import', 'user', shelf(list, conf))).text).toBe(
@@ -503,9 +501,9 @@ describe('the conversations', () => {
 			'% the file holds no conversation'
 		);
 		expect((await k.run('set display tool-calls open', 'user')).text).toBe('! no change');
-		const broken = 'set chat system-prompt other\nbogus';
+		const broken = 'set system-prompt other\nbogus';
 		expect((await k.run('import', 'user', shelf(list, broken))).text).toContain('file line 2:');
-		expect(k.settings.get('chat system-prompt')).toBe('from a file');
+		expect(k.settings.get('system-prompt')).toBe('from a file');
 	});
 });
 
@@ -536,7 +534,7 @@ describe('a copy', () => {
 		);
 		await k.run('set endpoints url a http://a/v1\nset endpoints url b http://b/v1', 'user');
 		expect((await k.run('copy running-config a', 'user')).text).toBe(
-			'! copied running-config to a\n! chat model is not set -> /set chat model <endpoint/model>'
+			'! copied running-config to a\n! model is not set -> /set model <endpoint/model>'
 		);
 		// one endpoint that lists several models leaves the choice to the user too
 		vi.stubGlobal(
@@ -545,14 +543,14 @@ describe('a copy', () => {
 		);
 		await k.run('no endpoints b', 'user');
 		expect((await k.run('copy running-config a', 'user')).text).toBe(
-			'! copied running-config to a\n! chat model is not set -> /set chat model <endpoint/model>'
+			'! copied running-config to a\n! model is not set -> /set model <endpoint/model>'
 		);
 		await k.run('set endpoints url b http://b/v1', 'user');
-		await k.run('set chat model b/x', 'user');
+		await k.run('set model b/x', 'user');
 		expect((await k.run('copy running-config a', 'user')).text).toBe(
 			'! copied running-config to a\n! b does not serve x -> /show models'
 		);
-		await k.run('set chat model b/m', 'user');
+		await k.run('set model b/m', 'user');
 		expect((await k.run('copy running-config a', 'user')).text).toBe(
 			'! copied running-config to a'
 		);
@@ -602,15 +600,15 @@ describe('the stores of a page', () => {
 	it('keeps the configuration of a page to the directory it is served from', async () => {
 		history.replaceState(null, '', '/one/');
 		const pod = await page();
-		await pod.run('set chat system-prompt pod', 'user');
+		await pod.run('set system-prompt pod', 'user');
 		expect((await pod.run('copy running-config startup-config', 'user')).ok).toBe(true);
 		expect(storeName('startup')).toBe('kiss:/one/:startup');
 		history.replaceState(null, '', '/two/index.html');
 		const kiss = await page();
-		expect(kiss.settings.get('chat system-prompt')).toBe('');
+		expect(kiss.settings.get('system-prompt')).toBe('');
 		history.replaceState(null, '', '/one/');
 		const again = await page();
-		expect(again.settings.get('chat system-prompt')).toBe('pod');
+		expect(again.settings.get('system-prompt')).toBe('pod');
 		history.replaceState(null, '', '/');
 	});
 });

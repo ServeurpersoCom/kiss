@@ -19,12 +19,26 @@ std::string stored(const std::string & key, const std::string & item) {
 }
 
 std::pair<std::string, std::string> unstore(const std::string & s) {
-    const words_t w = split(s, ' ');
-    return { w[0] + " " + w[1], w.size() > 2 ? w[2] : "" };
+    const words_t         w    = split(s, ' ');
+    const engine_module * m    = find_module(w[0]);
+    const size_t          item = m && flat(*m) ? 1 : 2;
+    return { join(words_t(w.begin(), w.begin() + (long) item), " "), w.size() > item ? w[item] : "" };
 }
 
 std::string module_of(const std::string & key) {
     return key.substr(0, key.find(' '));
+}
+
+bool flat(const engine_module & m) {
+    return m.keys.size() == 1 && m.keys[0].name.empty();
+}
+
+std::string key_of(const std::string & module, const std::string & name) {
+    return name.empty() ? module : module + " " + name;
+}
+
+bool owns(const std::string & module, const std::string & key) {
+    return module_of(key) == module;
 }
 
 // the modules, sorted by name once every file registered its own
@@ -144,13 +158,12 @@ const engine_module * find_module(const std::string & name) {
 }
 
 const engine_key * find_key(const std::string & key) {
-    const size_t          space = key.find(' ');
-    const engine_module * m     = find_module(module_of(key));
-    if (!m || space == std::string::npos) {
+    const engine_module * m = find_module(module_of(key));
+    if (!m) {
         return nullptr;
     }
     for (const engine_key & k : m->keys) {
-        if (k.name == key.substr(space + 1)) {
+        if (key_of(m->name, k.name) == key) {
             return &k;
         }
     }
@@ -187,7 +200,7 @@ bool collection(const std::string & module) {
 std::string schema_module(const std::string & word) {
     const words_t     names  = module_names();
     const std::string module = pick(word, names, "key");
-    // a key written with dots, chat.model, is the key with blanks
+    // a key written with dots, tools.use, is the key with blanks
     if (word.find('.') != std::string::npos) {
         std::string spaced = word;
         std::replace(spaced.begin(), spaced.end(), '.', ' ');
@@ -205,7 +218,7 @@ static std::string schema_key(const std::string & module, const std::string & wo
 
 std::string schema_key_after(const std::string & module, const std::string & word, bool followed) {
     const std::string key = schema_key(module, word);
-    if (key.empty() || key == word || followed || !collection(module) || !find_key(module + " " + key)->named) {
+    if (key.empty() || key == word || followed || !collection(module) || !find_key(key_of(module, key))->named) {
         return key;
     }
     return "";
@@ -325,26 +338,29 @@ key_words schema_read(const words_t & words) {
         throw incomplete();
     }
     const std::string module = schema_module(words[0]);
-    if (words.size() < 2) {
+    // how many words name the key
+    const size_t      named  = flat(*find_module(module)) ? 1 : 2;
+    if (words.size() < named) {
         throw incomplete();
     }
-    const std::string word = schema_key(module, words[1]);
-    if (word.empty()) {
+    const std::string word = named == 1 ? "" : schema_key(module, words[1]);
+    if (named == 2 && word.empty()) {
         fail("unknown key \"" + module + " " + words[1] + "\"" +
              did_you_mean(words[1], key_names(module), module + " "));
     }
-    const std::string  key = module + " " + word;
-    const engine_key * def = find_key(key);
+    const std::string  key  = key_of(module, word);
+    const engine_key * def  = find_key(key);
+    const auto         rest = words.begin() + (long) named;
     if (!def->named) {
-        return { key, def, module, "", words_t(words.begin() + 2, words.end()) };
+        return { key, def, module, "", words_t(rest, words.end()) };
     }
-    if (words.size() < 3) {
+    if (rest == words.end()) {
         throw incomplete();
     }
-    if (!def->moment && !item_name(words[2])) {
-        fail("\"" + words[2] + "\" is not a " + module + " name");
+    if (!def->moment && !item_name(*rest)) {
+        fail("\"" + *rest + "\" is not a " + module + " name");
     }
-    return { key, def, module, words[2], words_t(words.begin() + 3, words.end()) };
+    return { key, def, module, *rest, words_t(rest + 1, words.end()) };
 }
 
 words_t schema_next(const engine_reader & config,
@@ -371,7 +387,8 @@ words_t schema_next(const engine_reader & config,
         }
         const std::string module = schema_module(words[0]);
         words_t           keys   = key_names(module);
-        if (words.size() == 1) {
+        const size_t      named  = flat(*find_module(module)) ? 1 : 2;
+        if (words.size() < named) {
             if (items && collection(module)) {
                 for (const std::string & n : all(module)) {
                     keys.push_back(n);
@@ -379,20 +396,20 @@ words_t schema_next(const engine_reader & config,
             }
             return keys;
         }
-        const std::string word = schema_key(module, words[1]);
-        if (word.empty()) {
+        const std::string word = named == 1 ? "" : schema_key(module, words[1]);
+        if (named == 2 && word.empty()) {
             return {};
         }
-        const std::string  key = module + " " + word;
+        const std::string  key = key_of(module, word);
         const engine_key * def = find_key(key);
-        if (def->named && words.size() == 2) {
+        if (def->named && words.size() == named) {
             words_t names = all(module);
             if (value) {
                 names.push_back(hint(def->moment ? MOMENT_FORMS : "name"));
             }
             return names;
         }
-        if (!value || words.size() != (def->named ? 3u : 2u)) {
+        if (!value || words.size() != named + (def->named ? 1 : 0)) {
             return {};
         }
         if (def->kind == ENGINE_ENUM) {
@@ -400,7 +417,8 @@ words_t schema_next(const engine_reader & config,
         }
         static const char * const kinds[] = { "string", "number", "enum", "secret" };
         words_t                   next;
-        const auto current = def->kind == ENGINE_SECRET ? std::nullopt : config.get(key, def->named ? words[2] : "");
+        const auto                current =
+            def->kind == ENGINE_SECRET ? std::nullopt : config.get(key, def->named ? words[named] : "");
         if (current && !current->empty()) {
             next.push_back(quote(*current));
         }

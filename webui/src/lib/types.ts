@@ -122,7 +122,7 @@ export interface Conversation {
 	updated: number;
 	// kept atop the sidebar, set only when pinned
 	pinned?: true;
-	// the model it answers with, endpoint/model, none for the one of chat model
+	// the model it answers with, endpoint/model, none for the default one
 	model?: string;
 	// the messages it scheduled, by the moment each enters at
 	scheduled?: { at: string; text: string }[];

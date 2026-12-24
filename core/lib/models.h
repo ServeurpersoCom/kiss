@@ -2,7 +2,7 @@
 // models.h: the models of the endpoints, nothing of it reaching a socket: the
 // endpoints the configuration names, the model list of one as it is asked,
 // whoever hosts it sending the request and handing back what comes of it, and
-// the endpoint and the model chat model names
+// the endpoint and the model set model names
 
 #include "engine/engine.h"
 #include "lib/protocol.h"
@@ -44,7 +44,7 @@ void models_piece(models_asked & a, const char * piece, size_t n);
 api_named models_end(const models_asked & a, const std::string & unanswered);
 
 // the key that names the model of every conversation without one of its own
-constexpr const char * CHAT_MODEL = "chat model";
+constexpr const char * DEFAULT_MODEL = "model";
 
 // why the value of a key that names a model, endpoint/model, names no endpoint
 // of the configuration, empty when it does or names nothing; the model itself
@@ -56,14 +56,14 @@ std::string models_named(const engine_reader & config, const char * key);
 // none
 std::pair<endpoint, std::string> models_pick(const std::vector<endpoint> & all,
                                              const std::string &           chosen,
-                                             const char *                  key = CHAT_MODEL);
+                                             const char *                  key = DEFAULT_MODEL);
 
-// the one model a list holds, the model of an endpoint chat model does not
+// the one model a list holds, the model of an endpoint set model does not
 // name; throws when the list holds none, or several
 std::string models_only(const api_named & list);
 
 // the models an endpoint lists as the source of the models module names
-// them: the group of the endpoint, each model as the item chat model takes,
+// them: the group of the endpoint, each model as the item set model takes,
 // endpoint/model, and why the endpoint failed, when it did
 engine_group models_group(const std::string &              endpoint,
                           const std::vector<std::string> & ids,

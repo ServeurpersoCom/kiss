@@ -69,7 +69,7 @@ static step_t compile_key(const words_t & args) {
                 for (const layer * l : { &ctx.draft, &kept }) {
                     for (const auto & kv : *l) {
                         const auto [held, name] = unstore(kv.first);
-                        if (name == item && starts_with(held, module + " ")) {
+                        if (name == item && owns(module, held)) {
                             keys.insert(kv.first);
                         }
                     }
@@ -100,9 +100,15 @@ static step_t compile_write(const words_t & args) {
     if (args.size() > 1) {
         return compile_key(args);
     }
-    if (args.size() == 1 && choose(args[0], { MEMORY, ERASE }, "write") == ERASE) {
-        const auto [erase, rest] = resolve({ ERASE, STARTUP_CONFIG });
-        return erase->compile(rest);
+    if (args.size() == 1) {
+        const std::string word = pick(args[0], { MEMORY, ERASE }, "write");
+        if (word.empty()) {
+            return compile_key(args);
+        }
+        if (word == ERASE) {
+            const auto [erase, rest] = resolve({ ERASE, STARTUP_CONFIG });
+            return erase->compile(rest);
+        }
     }
     return [](context & ctx) {
         engine_copy(ctx, RUNNING_CONFIG, STARTUP_CONFIG, ctx.draft);

@@ -1,6 +1,6 @@
 // models.cpp: the models of the endpoints: the endpoints the configuration
 // names, the model list of one as it is asked and read, and the endpoint and
-// the model chat model names
+// the model set model names
 
 #include "lib/models.h"
 
@@ -81,7 +81,7 @@ std::pair<endpoint, std::string> models_pick(const std::vector<endpoint> & all,
     }
     if (chosen.empty()) {
         if (all.size() != 1) {
-            throw api_error(std::string(CHAT_MODEL) + " is not set", model_fix(CHAT_MODEL));
+            throw api_error(std::string(DEFAULT_MODEL) + " is not set", model_fix(DEFAULT_MODEL));
         }
         return { all[0], "" };
     }
@@ -119,7 +119,7 @@ engine_group models_group(const std::string &              endpoint,
 
 std::string models_only(const api_named & list) {
     if (list.size() != 1) {
-        throw api_error(std::string(CHAT_MODEL) + " is not set", model_fix(CHAT_MODEL));
+        throw api_error(std::string(DEFAULT_MODEL) + " is not set", model_fix(DEFAULT_MODEL));
     }
     return list[0].first;
 }

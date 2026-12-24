@@ -105,7 +105,7 @@ const endpoint = (...rounds: object[][]): Record<string, Answer> => ({
 	[`${E}/models`]: () => listed(['m']),
 	[`${E}/chat/completions`]: () => streamed(rounds.shift() ?? [{ content: 'done' }])
 });
-const WITH_E = `set endpoints url e ${E}\nset endpoints key e sk-e\nset chat model e/m`;
+const WITH_E = `set endpoints url e ${E}\nset endpoints key e sk-e\nset model e/m`;
 
 beforeEach(() => {
 	localStorage.clear();
@@ -208,7 +208,7 @@ describe('a detached page', () => {
 		const k = await page();
 		const lines = {
 			description: 'blue',
-			lines: 'set chat system-prompt blue\nset conversation title Blue'
+			lines: 'set system-prompt blue\nset conversation title Blue'
 		};
 		const sent = network(
 			endpoint([calling('config', lines)], [{ content: 'done' }], [calling('config', lines)])
@@ -216,15 +216,15 @@ describe('a detached page', () => {
 		await k.run(`${WITH_E}\nset tools use config ask`, 'user');
 		const id = await k.say('go');
 		await vi.waitFor(() => expect(k.askOf(id)?.kind).toBe('grant'));
-		expect(k.settings.get('chat system-prompt')).toBe('');
+		expect(k.settings.get('system-prompt')).toBe('');
 		const ask = k.askOf(id)!;
 		if (ask.kind === 'grant') ask.settle(ONCE);
 		await k.over(id);
-		expect(k.settings.get('chat system-prompt')).toBe('blue');
+		expect(k.settings.get('system-prompt')).toBe('blue');
 		expect(k.app.conversations[0].title).toBe('Blue');
 		const [call] = k.last(id).rounds[0].calls;
 		expect(call).toMatchObject({ name: 'config', ok: true });
-		expect(call.result).toContain('+ set chat system-prompt blue');
+		expect(call.result).toContain('+ set system-prompt blue');
 		expect(k.last(id).rounds[1].text).toBe('done');
 		// the tool is told as the one of this page, no mark of its text left
 		const asked = String(sent.find((r) => r.url === `${E}/chat/completions`)!.init.body);
@@ -243,7 +243,7 @@ describe('a detached page', () => {
 		const sent = network(
 			endpoint([calling('config', lines)], [{ content: 'steered' }], [calling('config', lines)])
 		);
-		await k.run(`${WITH_E}\nset tools use config ask\nno chat automation 2`, 'user');
+		await k.run(`${WITH_E}\nset tools use config ask\nno automation 2`, 'user');
 		const id = await k.say('go');
 		const c = () => k.app.conversations.find((x) => x.id === id)!;
 		await vi.waitFor(() => expect(k.askOf(id)?.kind).toBe('grant'));
@@ -305,7 +305,7 @@ describe('a detached page', () => {
 	it('logs what a command does to the engine under the request that sent it', async () => {
 		const info = vi.spyOn(console, 'info').mockImplementation(() => {});
 		const k = await page();
-		await k.send('/set chat system-prompt red');
+		await k.send('/set system-prompt red');
 		await k.over(k.app.conversations[0].id);
 		const lines = info.mock.calls.map(([line]) => String(line));
 		info.mockRestore();
@@ -331,7 +331,7 @@ describe('a detached page', () => {
 				new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } })
 		});
 		await k.run(
-			`set endpoints url e ${E}\nset endpoints protocol e messages\nset chat model e/m`,
+			`set endpoints url e ${E}\nset endpoints protocol e messages\nset model e/m`,
 			'user'
 		);
 		const id = await k.say('go');
@@ -417,7 +417,7 @@ describe('a detached page', () => {
 		const k = await page();
 		const sent = network({});
 		await k.run(
-			'set endpoints url a http://a/v1\nset endpoints protocol a messages\nset chat model a/m',
+			'set endpoints url a http://a/v1\nset endpoints protocol a messages\nset model a/m',
 			'user'
 		);
 		const id = await k.say('go');
@@ -440,7 +440,7 @@ describe('a detached page', () => {
 			'http://k/proxy/e/chat/completions': () => streamed([{ content: 'through' }])
 		});
 		await k.run('set mcp url k http://k/mcp\nset mcp key k K', 'user');
-		await k.run('set endpoints key e sk-own\nset endpoints proxy e k\nset chat model e/m', 'user');
+		await k.run('set endpoints key e sk-own\nset endpoints proxy e k\nset model e/m', 'user');
 		const id = await k.say('go');
 		await k.over(id);
 		expect(k.last(id).rounds.at(-1)?.text).toBe('through');
@@ -509,7 +509,7 @@ describe('a detached page', () => {
 		const k = await page();
 		const locked = mcp({ key: 'right' });
 		network({ 'http://l/mcp': (req) => locked.answer(req) });
-		await k.run('set mcp url l http://l/mcp\nset chat system-prompt unsaved', 'user');
+		await k.run('set mcp url l http://l/mcp\nset system-prompt unsaved', 'user');
 		const asked: string[] = [];
 		const notes: (string | undefined)[] = [];
 		const unlocking = k.unlock();
@@ -671,7 +671,7 @@ describe('a detached page', () => {
 	it('stops the turn of a conversation a line erases, so no turn of a conversation gone holds the page', async () => {
 		const k = await page();
 		const local = await import('../src/lib/local.js');
-		const lines = { description: 'blue', lines: 'set chat system-prompt blue' };
+		const lines = { description: 'blue', lines: 'set system-prompt blue' };
 		network(endpoint([calling('config', lines)]));
 		await k.run(`${WITH_E}\nset tools use config ask`, 'user');
 		const id = await k.say('go');
@@ -839,7 +839,7 @@ describe('a detached page', () => {
 						name: 'config',
 						arguments: JSON.stringify({
 							description: 'the prompt',
-							lines: 'set chat system-prompt changed'
+							lines: 'set system-prompt changed'
 						})
 					}
 				}
@@ -954,7 +954,7 @@ describe('a detached page', () => {
 
 	it('tells under its thread a conversation the browser does not store, until it stores it again, a call never reaching its tool while it is not', async () => {
 		const k = await page();
-		const lines = { description: 'blue', lines: 'set chat system-prompt blue' };
+		const lines = { description: 'blue', lines: 'set system-prompt blue' };
 		network(endpoint([calling('config', lines)]));
 		await k.run(WITH_E, 'user');
 		// the browser stores the conversation but while it holds a call sent
@@ -965,7 +965,7 @@ describe('a detached page', () => {
 			ok: false,
 			result: 'The conversation is not written: the quota is spent'
 		});
-		expect(k.settings.get('chat system-prompt')).toBe('');
+		expect(k.settings.get('system-prompt')).toBe('');
 		await vi.waitFor(() => expect(k.app.conversations[0].unwritten).toBeUndefined());
 		browser.full = '"pinned":true';
 		await k.pin(id);

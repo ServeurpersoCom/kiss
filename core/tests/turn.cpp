@@ -1,7 +1,7 @@
 // turn.cpp: the laws of one turn of the agent, run as the build ends, the
 // turn handed by the law itself what a host would hand it, with no thread, no
 // socket and a clock the law sets: a round asks its endpoint for its models
-// once, then sends the request of its model; a round chat model names no
+// once, then sends the request of its model; a round set model names no
 // model for takes the one its endpoint lists, and fails when it lists
 // several; a list that fails or is cut short ends the turn on why; a call of a tool set to ask asks the
 // user, an answer that names another question or another kind settling
@@ -82,7 +82,7 @@ int main() {
     const fs::path root = fs::temp_directory_path() / ("turn_test." + std::to_string(std::random_device{}()));
     fs::create_directories(root / "configs");
     std::ofstream(root / "configs" / "startup-config.conf") << "set endpoints url e http://e/v1\n"
-                                                            << "set chat model e/m\n";
+                                                            << "set model e/m\n";
     laws_factory();
     engine_start((root / "configs").u8string(), "test");
 
@@ -166,28 +166,27 @@ int main() {
     }
 
     {
-        engine_run("no chat model", ENGINE_ADMIN);
+        engine_run("no model", ENGINE_ADMIN);
         turn t;
         open(t, START);
         answered(t, START, HTTP_OK, JSON_TYPE, LIST);
         law(t.state == TURN_STREAMING && turn_sent(t, START).method == "POST" &&
                 turn_sent(t, START).url == "http://e/v1/chat/completions" &&
                 t.reply.sent.body.find("\"model\":\"m\"") != std::string::npos,
-            "a round chat model names no model for takes the one its endpoint lists");
+            "a round set model names no model for takes the one its endpoint lists");
         turn_stopped(t, START);
         turn several;
         open(several, START);
         law(several.state == TURN_PICKING, "the one model of an endpoint is read from its list at every round");
         answered(several, START, HTTP_OK, JSON_TYPE, "{\"data\":[{\"id\":\"m\"},{\"id\":\"o\"}]}");
         law(several.state == TURN_DONE &&
-                answer().error ==
-                    std::optional<std::string>("Chat model is not set -> set chat model <endpoint/model>"),
+                answer().error == std::optional<std::string>("Model is not set -> set model <endpoint/model>"),
             "an endpoint that lists several models leaves the round no model, which ends the turn on why");
-        engine_run("set chat model e/m", ENGINE_ADMIN);
+        engine_run("set model e/m", ENGINE_ADMIN);
     }
 
     {
-        // the model a conversation keeps stands over chat model
+        // the model a conversation keeps stands over the default one
         const auto kept = [&](turn & t, const std::string & model) {
             turn first;
             open(first, START);
@@ -205,7 +204,7 @@ int main() {
         turn own;
         kept(own, "e/own");
         law(own.state == TURN_STREAMING && own.reply.sent.body.find("\"model\":\"own\"") != std::string::npos,
-            "a round answers with the model its conversation keeps, whatever chat model names");
+            "a round answers with the model its conversation keeps, whatever set model names");
         turn_stopped(own, START);
         turn lost;
         kept(lost, "gone/x");
@@ -784,10 +783,9 @@ int main() {
         const auto answers = [&](turn & t) {
             stream(t, START + TICK, TEXT + DONE);
         };
-        engine_run("no chat automation 2", ENGINE_ADMIN);
+        engine_run("no automation 2", ENGINE_ADMIN);
         law(goes(answers)->state == TURN_DONE && said() == "|go", "an automation taken back writes nothing");
-        engine_run("set chat automation 2 second\nset chat automation 1 'title {title}'\nset chat automation 10 tenth",
-                   ENGINE_ADMIN);
+        engine_run("set automation 2 second\nset automation 1 'title {title}'\nset automation 10 tenth", ENGINE_ADMIN);
         const auto t = goes(answers);
         law(t->state == TURN_STREAMING && said() == "|go|title Demo#1" && held().entries[1].rounds[0].text == "done",
             "an automation enters once the reply to the message it counts to ended, holding the title: " + said());
@@ -808,10 +806,10 @@ int main() {
             "none enters after a reply that did not end well");
         law(goes(answers, "2026-12-24T09:00")->alone && !goes(answers)->alone,
             "after a scheduled message nobody is there to agree to what an automation runs either");
-        law(engine_run("set chat automation x go", ENGINE_ADMIN).text.find("counts no messages") != std::string::npos &&
-                !engine_run("set chat automation 0 go", ENGINE_ADMIN).ok,
+        law(engine_run("set automation x go", ENGINE_ADMIN).text.find("counts no messages") != std::string::npos &&
+                !engine_run("set automation 0 go", ENGINE_ADMIN).ok,
             "an automation is named by a number of messages");
-        engine_run("no chat automation 1\nno chat automation 10", ENGINE_ADMIN);
+        engine_run("no automation 1\nno automation 10", ENGINE_ADMIN);
     }
 
     // an MCP server of the 2025 era, old, whose url no client reaches, so

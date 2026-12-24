@@ -1,0 +1,24 @@
+// model.cpp: the model the agent of its host answers with, in a conversation
+// without one of its own; a module that is one key, which the page runs too
+
+#include "engine/engine.h"
+#include "lib/models.h"
+
+static std::string validate(const engine_reader & config) {
+    return models_named(config, DEFAULT_MODEL);
+}
+
+static engine_module make_model() {
+    // endpoint/model; empty: the one model of the one endpoint
+    engine_key model("", ENGINE_STRING);
+    model.of    = "models";
+    model.reset = "";
+
+    engine_module m;
+    m.name     = DEFAULT_MODEL;
+    m.keys     = { model };
+    m.validate = validate;
+    return m;
+}
+
+ENGINE_MODULE(make_model);

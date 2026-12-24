@@ -75,7 +75,7 @@ words_t keychain_secrets(const engine_reader & config) {
                 continue;
             }
             for (const std::string & item : k.named ? config.names(m.name) : words_t{ "" }) {
-                const auto value = config.reveal(m.name + " " + k.name, item);
+                const auto value = config.reveal(key_of(m.name, k.name), item);
                 if (value && !value->empty()) {
                     secrets.push_back(*value);
                 }

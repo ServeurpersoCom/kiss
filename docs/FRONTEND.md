@@ -99,7 +99,7 @@ configuration `webui/client.conf` the page bundles, `set tools use config always
 is of the page alone, `css`, a value of the CSS property it names, which the engine asks the browser
 to check as the line reads. A url may be relative to the page.
 
-A copy from `running-config` warns of what would not work: no model answering the chat, `chat model`
+A copy from `running-config` warns of what would not work: no model answering the chat, `model`
 empty with more than one endpoint or naming a model its endpoint does not serve, an endpoint or an
 MCP server that fails, once each by its name, a tool left out.
 

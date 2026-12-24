@@ -15,7 +15,7 @@ const ROUTES = 'resources/list';
 const endpoints = (config: ConfigReader): string[] => config.names('endpoints');
 
 // the models every endpoint serves, as the source of the models module
-// names them: the group of the endpoint, each model the item chat model
+// names them: the group of the endpoint, each model the item set model
 // takes, an endpoint that fails telling why
 export function models(
 	config: ConfigReader,
@@ -33,7 +33,7 @@ export function models(
 	);
 }
 
-// what the save of a configuration warns of its chat model, as the core
+// what the save of a configuration warns of its model, as the core
 // tells it: one a turn would not find, or one its endpoint does not serve; a
 // page without an endpoint has no chat to check, and an endpoint that fails
 // is the warning of endpoints

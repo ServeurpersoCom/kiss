@@ -216,8 +216,8 @@ int main() {
         law(holds(broken, "line 2: unknown filter") && g_asked.empty(),
             "every line compiles before the first one runs, no source asked: " + broken);
         const engine_result lone = engine_run("bogus", ENGINE_ADMIN);
-        user("set chat system-prompt same");
-        const engine_result same = engine_run("set chat system-prompt same", ENGINE_ADMIN);
+        user("set system-prompt same");
+        const engine_result same = engine_run("set system-prompt same", ENGINE_ADMIN);
         law(r.line == 2 && r.why.size() == 2 && r.text == "% line 2: " + r.why[0] + "\n% " + r.why[1] &&
                 lone.line == 0 && lone.why.size() == 1 && same.unchanged && same.text == "! no change",
             "a batch tells its host the line that failed and why, or that it changed nothing");
@@ -226,7 +226,7 @@ int main() {
         law(holds(among, "copy runs alone") && g_kept.empty(),
             "a command that writes a configuration is the only line of its batch, and writes only once it holds: " +
                 among);
-        reads(user("show chat system-prompt now"), "% nothing goes after show chat system-prompt: now",
+        reads(user("show system-prompt now"), "% nothing goes after show system-prompt: now",
               "a line takes no word its command does not read");
         reads(user("set endpoints url x http://x/v1\nset endpoints key x sk-1\nset endpoints timeout x 9"),
               "+ ! endpoints key x is set\n+ set endpoints timeout x 9\n+ set endpoints url x http://x/v1",
@@ -259,10 +259,10 @@ int main() {
                 user("show diff back run") == "! no difference",
             "a prefix names a configuration kept, a new one taking its whole name");
         reads(user("sow running"), "% unknown command \"sow\", did you mean show", "a letter missed is told");
-        reads(user("set chta model x"), "% unknown key \"chta\", did you mean chat", "so are two letters swapped");
-        reads(user("set chat.model x"), "% unknown key \"chat.model\", did you mean chat model",
+        reads(user("set modle x"), "% unknown key \"modle\", did you mean model", "so are two letters swapped");
+        reads(user("set tools.use x"), "% unknown key \"tools.use\", did you mean tools use",
               "a key written with dots names the one written with blanks");
-        reads(user("set chat zzzzz x"), "% unknown key \"chat zzzzz\"", "a word near none suggests none");
+        reads(user("set tools zzzzz x"), "% unknown key \"tools zzzzz\"", "a word near none suggests none");
     }
 
     // a filter
@@ -292,13 +292,13 @@ int main() {
     {
         fresh();
         user(
-            "set chat system-prompt \"a|b \\\"c\\\"\\nd\"\nset display tool-calls open\nset endpoints url a "
+            "set system-prompt \"a|b \\\"c\\\"\\nd\"\nset display tool-calls open\nset endpoints url a "
             "http://a/v1");
-        const std::string prompt = value("chat system-prompt");
+        const std::string prompt = value("system-prompt");
         const std::string shown  = user("show running-config");
         fresh();
         user(shown);
-        law(prompt == "a|b \"c\"\nd" && value("chat system-prompt") == prompt && user("show running-config") == shown,
+        law(prompt == "a|b \"c\"\nd" && value("system-prompt") == prompt && user("show running-config") == shown,
             "show running-config pastes back to the same values, quotes, pipes and lines in them: " + shown);
         user("set endpoints url b http://b/v1\nset endpoints key b sk-b");
         reads(user("show endpoints url"), "set endpoints url a http://a/v1\nset endpoints url b http://b/v1",
@@ -328,27 +328,27 @@ int main() {
 
     // the layers
     {
-        fresh("set chat system-prompt red");
-        reads(user("set chat system-prompt blue"), "- set chat system-prompt red\n+ set chat system-prompt blue",
+        fresh("set system-prompt red");
+        reads(user("set system-prompt blue"), "- set system-prompt red\n+ set system-prompt blue",
               "what is set stands over the site");
-        reads(user("no chat system-prompt"), "- set chat system-prompt blue\n+ set chat system-prompt red",
+        reads(user("no system-prompt"), "- set system-prompt blue\n+ set system-prompt red",
               "no takes back what is set, the site giving its value again");
-        reads(user("no chat system-prompt"), "- set chat system-prompt red\n+ set chat system-prompt \"\"",
+        reads(user("no system-prompt"), "- set system-prompt red\n+ set system-prompt \"\"",
               "then what the site holds, the reset value standing");
         user("no tools use config");
         reads(user("no tools use config"), "% unknown tools \"config\"", "taken back, it is no longer named");
-        reads(user("show running-config"), "no chat system-prompt\nno tools use config",
+        reads(user("show running-config"), "no system-prompt\nno tools use config",
               "what a layer below holds is taken back by a line of its own");
         user("write");
-        started("set chat system-prompt red");
-        law(value("chat system-prompt").empty() && value("tools use", "config") == "ask",
+        started("set system-prompt red");
+        law(value("system-prompt").empty() && value("tools use", "config") == "ask",
             "the start reads the no lines back");
         user("set tools use config always");
-        reads(user("show running-config"), "no chat system-prompt\nset tools use config always",
+        reads(user("show running-config"), "no system-prompt\nset tools use config always",
               "a set replaces its no line");
         yes("erase running-config", "erase running-config");
-        law(value("chat system-prompt") == "red" && value("tools use", "config") == "always" &&
-                user("show running-config") == "set chat system-prompt red",
+        law(value("system-prompt") == "red" && value("tools use", "config") == "always" &&
+                user("show running-config") == "set system-prompt red",
             "an erase of the running configuration leaves the layers below, the site showing as set");
 
         fresh("set endpoints url s http://s/v1\nset endpoints protocol s messages");
@@ -358,7 +358,7 @@ int main() {
         user("set endpoints url s http://t/v1");
         law(value("endpoints protocol", "s") == "chat", "given back, it holds what it is set alone");
 
-        fresh("no tools use config\nno chat model");
+        fresh("no tools use config\nno model");
         law(value("tools use", "config") == "ask" && user("show running-config") == "no tools use config",
             "the site takes back what the factory configuration holds, a no that takes back nothing left out");
     }
@@ -367,16 +367,16 @@ int main() {
     {
         fresh();
         g_kept["startup-config"] =
-            "set chat system-prompt kept\nset endpoints timeout u 5\nset endpoints url a http://a/v1\n"
+            "set system-prompt kept\nset endpoints timeout u 5\nset endpoints url a http://a/v1\n"
             "set endpoints protocol a zz\nset gone level x\n";
         g_kept["old"]         = g_kept["startup-config"];
         g_dates["old"]        = { "old", 0 };
         const words_t skipped = started(
-            "set chat system-prompt site\nset endpoints key s sk\nset endpoints proxy a b\n"
+            "set system-prompt site\nset endpoints key s sk\nset endpoints proxy a b\n"
             "set mcp url b http://b/mcp");
         law(std::count(skipped.begin(), skipped.end(), "endpoints s: endpoints: endpoints url s is not set") &&
                 std::count(skipped.begin(), skipped.end(), "endpoints u: endpoints: endpoints url u is not set") &&
-                value("chat system-prompt") == "kept" && value("endpoints proxy", "a") == "b" &&
+                value("system-prompt") == "kept" && value("endpoints proxy", "a") == "b" &&
                 value("endpoints timeout", "u") == "120",
             "a block a rule refuses stays out and is told, one waiting for another enters after it: " +
                 join(skipped, " / "));
@@ -412,32 +412,32 @@ int main() {
         law(holds(user("copy running-config running-config"), "copy needs two different configurations"),
             "a copy goes from one configuration to another");
         g_now = 60000;
-        user("set chat system-prompt blue");
+        user("set system-prompt blue");
         user("copy running-config a");
         g_now = 120000;
         user("copy running-config b");
         g_now = 180000;
-        user("set chat system-prompt green");
+        user("set system-prompt green");
         user("copy running-config a");
         reads(user("show saves"), "! b " + local_time(120000) + "\n! a " + local_time(180000),
               "the saves list oldest first, one written over dated anew");
-        law(user("show saves b") == "set chat system-prompt blue\nset display tool-calls open" &&
-                g_kept["b"] == "set chat system-prompt blue\n",
+        law(user("show saves b") == "set display tool-calls open\nset system-prompt blue" &&
+                g_kept["b"] == "set system-prompt blue\n",
             "a save shows over what the site sets, and keeps what is set alone: " + g_kept["b"]);
         reads(user("show saves z"), "% unknown save \"z\", did you mean b", "a save near the word is told");
-        reads(user("show diff b a"), "- set chat system-prompt blue\n+ set chat system-prompt green",
+        reads(user("show diff b a"), "- set system-prompt blue\n+ set system-prompt green",
               "show diff goes from one to the other");
-        reads(user("show diff startup-config b"), "- set chat system-prompt \"\"\n+ set chat system-prompt blue",
+        reads(user("show diff startup-config b"), "- set system-prompt \"\"\n+ set system-prompt blue",
               "a reset value that goes shows in it");
         user("set display tool-calls closed");
         user("copy b running-config");
-        law(value("chat system-prompt") == "blue" && value("display tool-calls") == "open",
+        law(value("system-prompt") == "blue" && value("display tool-calls") == "open",
             "a copy to the running configuration replaces it whole");
-        law(user("wr mem") == "! copied running-config to startup-config" && holds(user("write disk"), "unknown write"),
+        law(user("wr mem") == "! copied running-config to startup-config" && holds(user("write disk"), "unknown key"),
             "write memory saves as IOS does");
         const engine_result asked = engine_run("copy b a", ENGINE_MCP);
         law(asked.asks.size() == 1 && asked.asks[0].question == "copy b to a, replacing it" &&
-                g_kept["a"] == "set chat system-prompt green\n",
+                g_kept["a"] == "set system-prompt green\n",
             "a model that writes over a save asks the user, nothing written until they say yes");
         const engine_result gone = engine_run("erase a", ENGINE_MCP);
         law(gone.asks.size() == 1 && g_kept.count("a"), "so does one that erases a save");
@@ -457,12 +457,12 @@ int main() {
         };
         user("set display tool-calls open");
         user("write");
-        user("set chat system-prompt alone\nset tools max-rounds 7");
-        user("write chat system-prompt");
+        user("set system-prompt alone\nset tools max-rounds 7");
+        user("write system-prompt");
         const std::string one = kept();
-        user("no chat system-prompt");
-        user("write chat system-prompt");
-        law(one == "set chat system-prompt alone\nset display tool-calls open\n" &&
+        user("no system-prompt");
+        user("write system-prompt");
+        law(one == "set display tool-calls open\nset system-prompt alone\n" &&
                 kept() == "set display tool-calls open\n",
             "write keeps one key, set or taken back, every other line as it was: " + one);
         user("set mcp url key http://k/mcp\nset mcp key key sk-k");
@@ -503,7 +503,7 @@ int main() {
                 engine_run("set tools use config never", ENGINE_MCP).ok && value("tools use", "config") == "never",
             "the user opens a tool at once, and a model closes one unasked");
         user("set endpoints url b http://b/v1\nset mcp url k http://k/mcp");
-        law(opened("set chat system-prompt theirs\nset endpoints protocol b messages\nset endpoints headers b 'x: 2'")
+        law(opened("set system-prompt theirs\nset endpoints protocol b messages\nset endpoints headers b 'x: 2'")
                     .empty() &&
                 value("endpoints protocol", "b") == "messages",
             "what opens no way out a model sets freely");
@@ -579,10 +579,10 @@ int main() {
               "a source that fails refuses the line with its error");
         law(engine_run("set models top_p m/org/m:tag 0.5", ENGINE_ADMIN).ok,
             "an item held is named whatever its source says");
-        law(holds(user("set chat model nowhere/x"), "names no endpoint") &&
-                engine_run("set chat model m/anything", ENGINE_ADMIN).ok,
-            "chat model names an endpoint, its model left to it");
-        user("no chat model");
+        law(holds(user("set model nowhere/x"), "names no endpoint") &&
+                engine_run("set model m/anything", ENGINE_ADMIN).ok,
+            "model names an endpoint, its model left to it");
+        user("no model");
         reads(user("no endpoints m"), "% models: models m/org/m:tag names no endpoint -> no models m/org/m:tag",
               "an endpoint stays while a model names it");
         user("set models seed m/org/m:tag 7");
@@ -826,22 +826,52 @@ int main() {
         law(without("u1") == "l1 -> l1, ", "a title goes with the only message that gave it: " + held());
     }
 
+    // a module that is one key, with no word after it
+    {
+        fresh("set endpoints url hf http://hf/v1");
+        const engine_known known = {
+            { "models", { "hf/a", "hf/b" } }
+        };
+        reads(user("set model hf/a\nshow model"), "set model hf/a\n- set model \"\"\n+ set model hf/a",
+              "it is set and shown by its name alone, beside models");
+        reads(user("set automation 2 two words\nset automation 10 ten"),
+              "+ set automation 10 ten\n+ set automation 2 \"two words\"", "its items are named right after it");
+        law(user("show automation 2") == "set automation 2 \"two words\"" &&
+                user("show automation 2 x") == "% nothing goes after show automation: x" &&
+                user("show model x") == "% nothing goes after show model: x",
+            "nothing goes after it but the item of one that takes some");
+        law(completes("set model hf/", known) == words_t{ "hf/a", "hf/b" } &&
+                completes("no automation ") == words_t{ "10", "2" } && completes("no model ").empty(),
+            "it completes with its values, or its items");
+        user("write model");
+        user("write automation 2");
+        law(g_kept["startup-config"].find("automation 10") == std::string::npos &&
+                holds(g_kept["startup-config"], "set automation 2 \"two words\"\n") &&
+                holds(g_kept["startup-config"], "set model hf/a\n"),
+            "it is kept alone as any key: " + g_kept["startup-config"]);
+        user("no automation 2\nno model");
+        law(user("show automation") == "set automation 10 ten" && value("model").empty(), "it is taken back alone");
+        law(user("set model") == "! <string>" && user("set automation") == "! 10 <name>" &&
+                user("set automation 2") == "! <string>" && user("no automation") == "! 10",
+            "a line that stops short lists what may follow it");
+    }
+
     // the completion
     {
-        fresh("set endpoints url hf http://hf/v1\nset chat system-prompt \"Be brief\"");
+        fresh("set endpoints url hf http://hf/v1\nset system-prompt \"Be brief\"");
         const engine_known known = {
             { "models", { "hf/qwen/a", "hf/qwen/b", "hf/deepseek/v4" } }
         };
-        law(completes("set chat model hf/q", known) == words_t{ "hf/qwen/a", "hf/qwen/b" } &&
+        law(completes("set model hf/q", known) == words_t{ "hf/qwen/a", "hf/qwen/b" } &&
                 completes("set models seed hf/d", known) == words_t{ "hf/deepseek/v4" } &&
                 completes("show models hf/d", known) == words_t{ "hf/deepseek/v4" },
-            "a word completes with the items the sources serve, chat model with the models");
+            "a word completes with the items the sources serve, model with the models");
         user("set endpoints key hf sk-hf");
-        law(completes("set chat system-prompt ") == words_t{ "\"Be brief\"", "<string>" } &&
+        law(completes("set system-prompt ") == words_t{ "\"Be brief\"", "<string>" } &&
                 completes("set endpoints key hf ") == words_t{ "<secret>" },
             "a value completes with its current one, a secret with none");
         law(completes("show running-config | ") == words_t{ "begin", "count", "exclude", "include" } &&
-                completes("show chat |inc") == words_t{ "include" },
+                completes("show model |inc") == words_t{ "include" },
             "a filter completes after its pipe");
         law(extend_line("show ru", { "running-config" }) == "show running-config " &&
                 extend_line("copy st", { "startup-config", "start-b" }) == "copy start" &&

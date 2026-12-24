@@ -1,5 +1,5 @@
 // conversation.cpp: the conversation module: what the conversation a batch
-// runs in keeps of its own, its model over chat model, its title, and the
+// runs in keeps of its own, its model over the default one, its title, and the
 // messages it scheduled, each by the moment it enters at, once; no
 // configuration holds it
 
@@ -37,7 +37,7 @@ static std::string validate(const engine_reader & config) {
 static engine_module make_conversation() {
     engine_key model("model", ENGINE_STRING);
     model.of    = "models";
-    model.over  = CHAT_MODEL;
+    model.over  = DEFAULT_MODEL;
     model.check = named;
 
     engine_key title("title", ENGINE_STRING);

@@ -207,7 +207,7 @@
 					<span class="time" title={message.scheduled}>Scheduled</span>
 				{/if}
 				{#if message.automation}
-					<span class="time" title="chat automation {message.automation}">Automation</span>
+					<span class="time" title="automation {message.automation}">Automation</span>
 				{/if}
 				{@render when()}
 				{@render switcher()}

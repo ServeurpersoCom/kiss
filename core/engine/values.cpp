@@ -64,7 +64,7 @@ std::vector<std::string> reader::names(const std::string & module) const {
     for (const layer * l : layers) {
         for (const auto & kv : *l) {
             const auto [key, item] = unstore(kv.first);
-            if (!item.empty() && starts_with(key, module + " ") && given(over, kv.first)) {
+            if (!item.empty() && owns(module, key) && given(over, kv.first)) {
                 names.insert(item);
             }
         }

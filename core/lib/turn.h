@@ -81,7 +81,7 @@ constexpr const char * ASK_RUN  = "run";
 struct turn_round {
     std::vector<endpoint>            endpoints;
     std::string                      chosen;
-    const char *                     chosen_by = CHAT_MODEL;
+    const char *                     chosen_by = DEFAULT_MODEL;
     std::string                      system;
     std::map<std::string, api_named> parameters;
     std::map<std::string, double>    triggers;
