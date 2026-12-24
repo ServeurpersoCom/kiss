@@ -100,8 +100,9 @@ enum api_stop_kind { API_REASON, API_REFUSAL_PIECE, API_REFUSAL };
 
 // what one event of a stream tells: text, thinking, pieces of calls, an item
 // the protocol needs back as it came, JSON, the tokens the endpoint counted,
-// the tokens the request holds, its prompt and what it generated, whether the
-// output limit cut the answer, the end, or an error
+// the tokens the request holds, its prompt and what it generated, how its
+// cache counted the prompt, as the log writes it, whether the output limit cut
+// the answer, the end, or an error
 struct api_delta {
     std::string                 content;
     std::string                 reasoning;
@@ -109,6 +110,7 @@ struct api_delta {
     std::string                 opaque;
     std::optional<double>       usage;
     std::optional<double>       context;
+    std::string                 cache;
     // the endpoint tells that the model begins to generate, before any piece
     // of what it writes
     bool                        begun = false;

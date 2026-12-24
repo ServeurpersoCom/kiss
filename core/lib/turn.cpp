@@ -503,6 +503,7 @@ static void stream(turn & t, double now) {
     });
     t.calls.clear();
     t.usage.reset();
+    t.cache.clear();
     t.summary = false;
     start_request(t);
 }
@@ -522,6 +523,7 @@ static void summarize(turn & t, double now, int kept) {
         t.at = x.rounds.size() - 1;
     });
     t.usage.reset();
+    t.cache.clear();
     t.cut     = false;
     t.summary = true;
     start_request(t);
@@ -768,7 +770,8 @@ static void summarized(turn & t, double now, const api_delta & d) {
     if (d.usage) {
         t.usage = d.usage;
     }
-    t.cut = t.cut || d.cut;
+    t.cut   = t.cut || d.cut;
+    t.cache = d.cache.empty() ? t.cache : d.cache;
     timed(t, d, !d.content.empty() || !d.reasoning.empty(), now);
     if (d.content.empty() && d.reasoning.empty()) {
         return;
@@ -790,6 +793,7 @@ static void streamed(turn & t, double now, const api_delta & d) {
     if (d.context) {
         t.context = d.context;
     }
+    t.cache = d.cache.empty() ? t.cache : d.cache;
     timed(t, d, !d.content.empty() || !d.reasoning.empty() || !d.calls.empty(), now);
     // Messages and Responses tell when the model begins, before it writes
     // anything. Other protocols go straight from waiting to the first output.
@@ -909,10 +913,10 @@ static void replied(turn & t, double now, const std::string & unanswered) {
         };
         // the count of the endpoint alone, never the estimate of the pulse
         const std::string tokens = t.usage ? std::to_string(std::llround(*t.usage)) : "-";
-        log_info("Core", "round=%d %s=%s/%s attempt=%d headers=%s body=%s start=%s first=%s elapsed=%s tokens=%s",
+        log_info("Core", "round=%d %s=%s/%s attempt=%d headers=%s body=%s start=%s first=%s elapsed=%s tokens=%s%s",
                  t.p.round, t.summary ? "summary" : "model", e.server.name.c_str(), t.set.model.c_str(),
                  t.reply.attempt, delay(t.head_at).c_str(), delay(t.body_at).c_str(), delay(begun).c_str(),
-                 delay(first).c_str(), delay(now).c_str(), tokens.c_str());
+                 delay(first).c_str(), delay(now).c_str(), tokens.c_str(), t.cache.c_str());
     }
     // the request holds the whole history: it leaves once answered
     std::string().swap(t.reply.sent.body);

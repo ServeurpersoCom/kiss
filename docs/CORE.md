@@ -550,11 +550,11 @@ not read stops the turn, naming the endpoint and the line.
   follow its results in one user message.
 - `messages`: the Messages API of Anthropic, the key in `x-api-key`, the betas the headers of the
   endpoint name joining its own, the thinking summarized and sent back as it came, the prompt cached
-  up to its last block, every tool streaming its arguments, the images of a call in its result. A
-  signed block is bound to the system, the tools and the messages before it: one the configuration
-  changed since is dropped by the API and thought again, never refused. It takes its tokens from
-  `models max_tokens`, else from what the endpoint lists of the model, else asks for it; `min_p`,
-  the penalties and `seed` never go.
+  an hour up to its last block, every tool streaming its arguments, the images of a call in its
+  result. A signed block is bound to the system, the tools and the messages before it: one the
+  configuration changed since is dropped by the API and thought again, never refused. It takes its
+  tokens from `models max_tokens`, else from what the endpoint lists of the model, else asks for it;
+  `min_p`, the penalties and `seed` never go.
 - `responses`: the Responses API of OpenAI, stateless, the whole history sent every round and
   nothing stored on the server, the key as a bearer token, the system prompt as its instructions,
   the reasoning streamed as its summary and sent back encrypted, the images of a call in its output.
@@ -687,7 +687,9 @@ round=1 model=e/m attempt=1 headers=50ms body=75ms start=100ms first=1100ms elap
 measures its own delays from the moment the host takes the request: `headers` the status and
 headers, `body` the first nonempty block, even a keepalive, `start` the explicit start event of the
 model, `first` the first reasoning, text or tool delta, `elapsed` the end of the exchange, `tokens`
-the count the endpoint gave. What it did not tell reads `-`, never an estimate. The line that ends a
+the count the endpoint gave. A round of `messages` adds the three counts of its prompt,
+`input_tokens`, `cache_read_input_tokens` and `cache_creation_input_tokens`, the last one high when
+the cache is written again. What it did not tell reads `-`, never an estimate. The line that ends a
 reply gives its whole time as `system`, on the clock of `at`.
 
 A retry that recovers is no error, nor is a tool that ran and answered a failure. An error ends on

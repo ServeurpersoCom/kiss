@@ -246,6 +246,8 @@ int main() {
         const auto rs = protocol_responses().reader()("{\"type\":\"response.created\",\"response\":{}}");
         law(ms && ms->begun && ms->content.empty() && rs && rs->begun,
             "messages and responses tell when the model begins, before anything it writes");
+        law(ms && ms->cache == " input_tokens=3 cache_read_input_tokens=4 cache_creation_input_tokens=1",
+            "messages tells the log what the cache read and wrote");
         const auto mc = mh("{\"type\":\"message_delta\",\"usage\":{\"output_tokens\":2}}");
         const auto rc = protocol_responses().reader()(
             "{\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":5,\"output_tokens\":2}}}");

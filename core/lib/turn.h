@@ -168,8 +168,9 @@ struct turn {
     // the round: what it read, the model list it asks its endpoint, the
     // request it sends, the reply it reads, whether that reply is the summary
     // of the history, where the round sits in the entry, its calls by the
-    // index the stream gives them, the tokens the endpoint counted, whether
-    // the output limit cut the summary, and the seconds of the pause it waits
+    // index the stream gives them, the tokens the endpoint counted, how its
+    // cache counted the prompt, whether the output limit cut the summary, and
+    // the seconds of the pause it waits
     turn_round                  set;
     models_asked                models;
     api_request                 request;
@@ -178,6 +179,7 @@ struct turn {
     size_t                      at      = 0;
     std::map<int, size_t>       calls;
     std::optional<double>       usage;
+    std::string                 cache;
     bool                        cut   = false;
     double                      pause = 0;
     // the call: which one of how many, the tool it reaches, the output of a

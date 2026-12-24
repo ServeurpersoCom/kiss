@@ -19,6 +19,8 @@ static const char * const BETA      = "anthropic-beta";
 static const char * const BINDING   = "thinking-binding-controls-2026-08-01";
 static const char * const THINKING =
     R"({"type":"adaptive","display":"summarized","block_binding":{"prefix_mismatch_behavior":"drop_block"}})";
+// an hour, so a user who takes their time finds the prompt still cached
+static const char * const CACHE      = R"({"type":"ephemeral","ttl":"1h"})";
 // the field of the list that holds the most tokens a model writes
 static const char * const MAX_TOKENS = "max_tokens";
 
@@ -154,7 +156,7 @@ static json_mut body(const api_request & r) {
     if (!effort.empty()) {
         yyjson_mut_obj_add_val(d, yyjson_mut_obj_add_obj(d, root, "output_config"), "effort", json_value(d, effort));
     }
-    yyjson_mut_obj_add_str(d, yyjson_mut_obj_add_obj(d, root, "cache_control"), "type", "ephemeral");
+    yyjson_mut_obj_add_val(d, root, "cache_control", json_value(d, CACHE));
     if (!r.system.empty()) {
         json_put(d, root, "system", r.system);
     }
@@ -195,8 +197,8 @@ struct thought {
 
 // a thinking block is kept once it closes, its text and its signature whole;
 // a redacted one as it opens; the tokens of the prompt, read from the cache,
-// written to it or neither, come as the message starts, those generated so
-// far with every change of the message
+// written to it or neither, come as the message starts, one total and each
+// apart for the log, those generated so far with every change of the message
 static std::function<std::optional<api_delta>(const std::string &)> reader() {
     return [thinking = std::map<int, thought>{},
             prompt   = std::optional<double>{}](const std::string & data) mutable -> std::optional<api_delta> {
@@ -215,6 +217,7 @@ static std::function<std::optional<api_delta>(const std::string &)> reader() {
                 if (yyjson_is_num(n)) {
                     prompt = prompt.value_or(0) + yyjson_get_num(n);
                 }
+                out.cache += std::string(" ") + count + "=" + (yyjson_is_num(n) ? json_write(n) : "-");
             }
             out.begun = true;
             return out;
