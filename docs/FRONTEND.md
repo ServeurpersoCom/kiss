@@ -21,7 +21,7 @@ webui/client.conf       the factory configuration the page bundles
 webui/src/main.ts       the start: site configuration, startup-config, conversations, page
 webui/src/prompts.json  what a model reads of the page: its tool, a summary, a schedule
 webui/src/engine/       host.ts, the page as it hosts the engine of the core; the registry of
-                        what the page declares, its words, and the keychain with its seal
+                        what the page declares, its words
 webui/src/commands/     one file per command the page runs itself, registered by existing
 webui/src/modules/      one file per module: its keys, its checks, how it applies to the page
 webui/src/lib/          the page side: sync, the conversations followed as a KiSS server tells

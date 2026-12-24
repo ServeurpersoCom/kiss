@@ -1,14 +1,9 @@
 #pragma once
-// keychain.h: the keychain of a host: the one reader of the value of a
-// secret beside the engine that holds it, as the header of a route leaves
-// and as the key of a client is checked, and the one filter what goes back to
-// a client passes, every secret in the running configuration read <removed>:
-// the answer of a proxied server, its headers, its body, each event of a
-// stream, a refusal of the proxy, and the result of a tool; JSON as decoded,
-// any other text as it is written
+// keychain.h: the keychain of a host: the one reader of the value of a secret
+// beside the engine that holds it, as the header of a route leaves and as the
+// key of a client is checked
 
 #include "engine/engine.h"
-#include "engine/seal.h"
 #include "engine/text.h"
 
 #include <string>
@@ -31,10 +26,3 @@ bool credential(const engine_reader & config,
 
 // whether a client presents the key of this server, compared in constant time
 bool keychain_admits(const std::string & presented);
-
-// the longest first, so a secret that holds another goes whole, each once
-void keychain_order(words_t & secrets);
-
-// the secrets in the given configuration or the running one, longest first
-words_t keychain_secrets(const engine_reader & config);
-words_t keychain_secrets();

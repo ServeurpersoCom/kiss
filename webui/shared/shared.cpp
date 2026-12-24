@@ -16,7 +16,6 @@
 #include "engine/parse.h"
 #include "engine/run.h"
 #include "engine/schema.h"
-#include "engine/seal.h"
 #include "host.h"
 #include "lib/actions.h"
 #include "lib/doors.h"
@@ -993,11 +992,6 @@ __attribute__((export_name("ask"))) int ask(const char * text, size_t size) {
     });
 }
 
-// a text sealed with the secrets of the running configuration
-__attribute__((export_name("seal"))) int sealed(const char * text, size_t size) {
-    return answering(text, size, [](const std::string & input) { return seal_text(input, keychain_secrets()); });
-}
-
 // why an item does not go through the proxy it names, as lib/remote tells
 // it: {"module", "name", "proxy", "keyed", "result"}, the result the resources
 // the server of the proxy lists; empty when it goes
@@ -1286,8 +1280,8 @@ __attribute__((export_name("conversations"))) int conversations(const char * tex
     });
 }
 
-// the conversations the ids name as one file, as they settled, every secret
-// sealed: what export offers
+// the conversations the ids name as one file, as they settled:
+// what export offers
 __attribute__((export_name("pack"))) int pack(const char * text, size_t size) {
     return answering(text, size, [](const std::string & input) {
         const json_doc                    doc = json_read(input);
@@ -1300,7 +1294,7 @@ __attribute__((export_name("pack"))) int pack(const char * text, size_t size) {
                 packed.push_back(&c);
             }
         });
-        return conversation_file(packed, keychain_secrets());
+        return conversation_file(packed);
     });
 }
 

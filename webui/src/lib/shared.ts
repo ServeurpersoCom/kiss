@@ -41,7 +41,6 @@ interface Core extends WebAssembly.Exports {
 	ask: Call;
 	doors: Call;
 	quote: Call;
-	seal: Call;
 	routed: Call;
 	rerouted: Call;
 	head(doing: number, now: number, at: number, size: number): number;
@@ -303,10 +302,6 @@ export const engine = {
 	// a value as a line writes it, bare when it reads back so
 	quote(value: string): string {
 		return call(core.quote, value);
-	},
-	// a text sealed with the secrets of the running configuration
-	seal(text: string): string {
-		return call(core.seal, text);
 	},
 	boot(
 		factory: string,
@@ -627,8 +622,7 @@ export const host = {
 	conversations(): Named[] {
 		return JSON.parse(call(core.conversations));
 	},
-	// the conversations the ids name as one file, as they settled, every
-	// secret sealed
+	// the conversations the ids name as one file, as they settled
 	pack(ids: readonly string[]): string {
 		return call(core.pack, JSON.stringify(ids));
 	},

@@ -8,7 +8,6 @@
 #include "engine/parse.h"
 #include "engine/run.h"
 #include "engine/schema.h"
-#include "engine/seal.h"
 #include "lib/compaction.h"
 #include "lib/json.h"
 #include "lib/library.h"
@@ -459,10 +458,10 @@ static void next_round(turn & t, double now, bool more) {
 
 // the request of the round asked of its endpoint with these messages, written
 // while the history they read stands under the library
-static void asks(turn & t, std::vector<conversation_message> messages, const words_t & secrets) {
+static void asks(turn & t, std::vector<conversation_message> messages) {
     api_request request = t.request;
     request.messages    = std::move(messages);
-    t.reply             = reply_ask(t.set.e, request, secrets);
+    t.reply             = reply_ask(t.set.e, request);
 }
 
 // All latencies in a round refer to the attempt that delivered it.
@@ -487,11 +486,9 @@ static void stream(turn & t, double now) {
         finish(t, now, std::nullopt);
         return;
     }
-    const endpoint & e       = t.set.e;
-    const words_t    secrets = keychain_secrets();
-    reading(t, [&](const std::vector<const conversation_entry *> & history) {
-        asks(t, compaction_compacted(history), secrets);
-    });
+    const endpoint & e = t.set.e;
+    reading(t,
+            [&](const std::vector<const conversation_entry *> & history) { asks(t, compaction_compacted(history)); });
     log_info("Core", "round=%d endpoint=%s model=%s", t.p.round, e.server.name.c_str(), t.set.model.c_str());
 
     pulse_mark(t.p, PHASE_CONNECTING, e.server.name, now);
@@ -589,13 +586,12 @@ static void compose(turn & t, double now) {
     const auto trigger  = set.triggers.find(item);
     const auto preserve = set.preserves.find(item);
     if (t.asked || (trigger != set.triggers.end() && t.context && *t.context >= trigger->second)) {
-        const words_t      secrets = keychain_secrets();
         std::optional<int> kept;
         reading(t, [&](const std::vector<const conversation_entry *> & history) {
             const auto fold = compaction_folding(history, preserve == set.preserves.end() ? 0 : preserve->second);
             if (fold) {
                 kept = fold->kept;
-                asks(t, fold->messages, secrets);
+                asks(t, fold->messages);
             }
         });
         if (t.compact && !kept) {
@@ -861,11 +857,8 @@ bool turn_piece(turn & t, uint64_t n, double now, const char * piece, size_t siz
         case TURN_LISTING:
             return mcp_piece(t.mcp, piece, size, nullptr);
         case TURN_CALLING:
-            // what a tool of an MCP server gives as it runs, as whole lines, a
-            // text the user typed in a form of an MCP server sealed as it
-            // comes too
-            return mcp_piece(t.mcp, piece, size,
-                             [&](const std::string & text) { show(t, seal_text(t.live->add(text), t.mcp.typed)); });
+            // what a tool of an MCP server gives as it runs, as whole lines
+            return mcp_piece(t.mcp, piece, size, [&](const std::string & text) { show(t, t.live->add(text)); });
         case TURN_PICKING:
             models_piece(t.models, piece, size);
             return true;
@@ -1019,8 +1012,7 @@ static yyjson_val * arguments(const turn & t, const json_doc & doc) {
 static void calling(turn & t, double now, const std::string & why = "") {
     switch (t.mcp.state) {
         case MCP_DONE:
-            settle(t, seal_text(output_bounded(t.mcp.outcome.text, t.budget), t.mcp.typed), t.mcp.outcome.ok,
-                   t.mcp.outcome.images, why);
+            settle(t, output_bounded(t.mcp.outcome.text, t.budget), t.mcp.outcome.ok, t.mcp.outcome.images, why);
             t.mcp = {};
             t.live.reset();
             called(t, now);
@@ -1289,23 +1281,13 @@ static void form(turn & t, double now, const std::string & server, const std::st
     ask(t, now, made.get(), ASK_FORM);
 }
 
-// the response of the user to the form: an MCP server takes it as it is,
-// every text typed in it sealed out of the results of this call; a tool of
+// the response of the user to the form: an MCP server takes it as it is; a tool of
 // this host runs again with what they typed and let, one they cancel
 // answering nothing
 static void filled(turn & t, double now, const std::string & response) {
     const json_doc answer = json_read(response);
     yyjson_val *   root   = yyjson_doc_get_root(answer.get());
     if (t.tool.server) {
-        size_t       i, n;
-        yyjson_val * key;
-        yyjson_val * value;
-        yyjson_obj_foreach(yyjson_obj_get(root, "content"), i, n, key, value) {
-            if (yyjson_is_str(value) && yyjson_get_len(value)) {
-                t.mcp.typed.push_back(json_text(value));
-            }
-        }
-        keychain_order(t.mcp.typed);
         mcp_answered(t.mcp, response);
         calling(t, now);
         return;

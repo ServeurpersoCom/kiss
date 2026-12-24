@@ -318,10 +318,9 @@ clients, so each file carries its conversation alone.
   were ready, and a WebSocket has none.
 
 `show logging` returns the same lines, whole, within `server log-buffer` bytes; `set server
-log-buffer 0` clears the buffer and stops retention, stderr going on. Each line has the secrets
-masked, control characters replaced and what follows the time bounded to 1024 bytes. The buffer may
-contain addresses and conversation identifiers and is available to callers allowed to run `show
-logging`.
+log-buffer 0` clears the buffer and stops retention, stderr going on. Each line has its control
+characters replaced and what follows the time bounded to 1024 bytes. The buffer may contain
+addresses and conversation identifiers and is available to callers allowed to run `show logging`.
 
 The source is the socket peer. Behind a reverse proxy, `set server log-proxy 127.0.0.1` takes it
 from `X-Real-IP`, the peer retained as `via`: enable it only if the proxy overwrites that header on
@@ -350,8 +349,8 @@ The line is edited as in a shell, and completes as IOS does, from the words the 
 
 - Tab completes the word when one word fits, else the start every fitting word shares, else lists
   them: the words of the engine, the items set and those their sources serve, the filters after a
-  pipe, and for a value its current one, a secret aside, and the items of the module it names, `chat
-  model` the models, `files shell` the shells; `?` lists what may follow, or the words the word
+  pipe, and for a value its current one, a secret aside, and the items of the module it names,
+  `model` the models, `files shell` the shells; `?` lists what may follow, or the words the word
   typed starts, and leaves the line as it is. Ctrl-V types the next key as it is, a `?` in a value.
 - Left and Right, Home and End or Ctrl-A and Ctrl-E move; Backspace and Delete erase a character,
   Ctrl-U the line before the cursor, Ctrl-K the line after it; Up and Down walk the history.
@@ -489,9 +488,8 @@ set tools use exa/web_search_exa always
 ```
 
 A client that takes no form, every client of the 2025 era, is told the secret goes in the
-startup-config or on the console. The text every tool answers goes through the keychain, so a shell,
-`view` or `show logging` never hands a key on. A line the startup-config refuses is logged by its
-number, never by its text: `startup-config skips line 4: unterminated "`.
+startup-config or on the console. A line the startup-config refuses is logged by its number, never
+by its text: `startup-config skips line 4: unterminated "`.
 
 ## The shell contract
 
@@ -551,9 +549,9 @@ A client of the 2026-07-28 era that declares `partialResults` among its capabili
 `partialResultToken` in the `_meta` of its call also gets the output of a shell as it comes, its
 whole lines up to `tools max-shown` bytes, then a line that says the rest shows once the call ends,
 each a `notifications/tools/partial_result` on that stream before the result
-([SEP-2998](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2998)), its secrets
-sealed as the result seals them. The result keeps `tools max-output` bytes, its head and its tail: a
-client that drops every partial result misses nothing of it.
+([SEP-2998](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2998)). The result
+keeps `tools max-output` bytes, its head and its tail: a client that drops every partial result
+misses nothing of it.
 
 A reverse proxy notices a client gone at its own pace: through Apache the tree ends a few seconds
 after the Stop.
@@ -648,26 +646,19 @@ body and every header but those that stay on its side (`Host`, `Origin`, `Cookie
 replace those of the same name and never name the header of its key, then its key in the header
 `proxies auth-header` names, `Header` or `Header: Scheme`, a bearer token unless set, `set proxies
 auth-header claude x-api-key` for the Messages API of Anthropic; the key of this server never goes
-on. The answer comes back with its status and every header but those that stay on its side, each
-through the keychain, every secret of the configuration the route was read from read `<removed>`: a
-stream of events event by event as it arrives, its data lines joined as a client joins them, an
-event the stream leaves open dropped as a client drops it, any other body whole, uncompressed. JSON
-goes through yyjson: every string and every name of a property is sealed as decoded, whatever
-escapes wrote the key, and the JSON is written again, its numbers as they were written; any other
-text, a header and a refusal of the proxy are sealed as they are written. A page served elsewhere
-passes CORS: the server lets the headers it asks to send and shows every header it answers. A server
-that refuses the key of its route answers 424 with the fix, `set proxies key <name>`, so the page
-never takes it for a refusal of its own key nor for a server down for a while, which it asks again;
-one that redirects answers 424 naming where, `set proxies url <name>`, since a redirect followed
-would carry the key elsewhere; an url no client of the build reaches answers 424 too. A server that
-cannot be reached, or that cuts a body short of the length it announced, answers 502; a request this
-server stops before its answer goes answers
-503. A route the configuration does not name answers 404. The request out goes on a thread of its
-     own, which hands the answer of this server the head of its answer, then its body as it comes; a
-     client that leaves lets it go. A server that hides its own key some other way, deeper than the
-     JSON a page decodes or in pieces across events, betrays a key it holds, which no filter stops,
-     so a key goes only to a server trusted with it. The client speaks HTTPS: LibreSSL built with
-     the binary on Windows, the system OpenSSL elsewhere.
+on. The answer comes back with its status and every header but those that stay on its side, a stream
+of events as it arrives, any other body whole, uncompressed. A page served elsewhere passes CORS:
+the server lets the headers it asks to send and shows every header it answers. A server that refuses
+the key of its route answers 424 with the fix, `set proxies key <name>`, so the page never takes it
+for a refusal of its own key nor for a server down for a while, which it asks again; one that
+redirects answers 424 naming where, `set proxies url <name>`, since a redirect followed would carry
+the key elsewhere; an url no client of the build reaches answers 424 too. A server that cannot be
+reached, or that cuts a body short of the length it announced, answers 502; a request this server
+stops before its answer goes answers 503. A route the configuration does not name answers 404. The
+request out goes on a thread of its own, which hands the answer of this server the head of its
+answer, then its body as it comes; a client that leaves lets it go. A server that writes the key it
+was sent in its answer shows it to the page, so a key goes only to a server trusted with it. The
+client speaks HTTPS: LibreSSL built with the binary on Windows, the system OpenSSL elsewhere.
 
 ## HTTP and security
 

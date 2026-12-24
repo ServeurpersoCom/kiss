@@ -1,11 +1,9 @@
-// keychain.cpp: the placement of a key, the check of a key presented and the
-// list of the secrets
+// keychain.cpp: the placement of a key and the check of a key presented
 
 #include "engine/keychain.h"
 
 #include "engine/schema.h"
 
-#include <algorithm>
 #include <cstring>
 #include <optional>
 
@@ -57,37 +55,4 @@ bool keychain_admits(const std::string & presented) {
         diff |= (unsigned char) ((i < presented.size() ? presented[i] : 0) ^ (i < key->size() ? (*key)[i] : 0));
     }
     return diff == 0;
-}
-
-// the longest first, so a secret that holds another goes whole
-void keychain_order(words_t & secrets) {
-    std::sort(secrets.begin(), secrets.end(), [](const std::string & a, const std::string & b) {
-        return a.size() != b.size() ? a.size() > b.size() : a < b;
-    });
-    secrets.erase(std::unique(secrets.begin(), secrets.end()), secrets.end());
-}
-
-words_t keychain_secrets(const engine_reader & config) {
-    words_t secrets;
-    for (const engine_module & m : schema_modules()) {
-        for (const engine_key & k : m.keys) {
-            if (k.kind != ENGINE_SECRET) {
-                continue;
-            }
-            for (const std::string & item : k.named ? config.names(m.name) : words_t{ "" }) {
-                const auto value = config.reveal(key_of(m.name, k.name), item);
-                if (value && !value->empty()) {
-                    secrets.push_back(*value);
-                }
-            }
-        }
-    }
-    keychain_order(secrets);
-    return secrets;
-}
-
-words_t keychain_secrets() {
-    words_t secrets;
-    engine_with([&](const engine_reader & config) { secrets = keychain_secrets(config); });
-    return secrets;
 }

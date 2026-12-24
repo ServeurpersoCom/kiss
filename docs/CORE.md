@@ -30,7 +30,7 @@ engine reads them as its own.
 
 ```
 core/engine/               the CLI: text, parse, filter, near, moment, schema, help, values,
-                           registry, archive, run, complete, and the keychain with its seal;
+                           registry, archive, run, complete, and the keychain;
                            folder.h, the folder of the configurations, as its host keeps it
 core/commands/             one file per command
 core/modules/              one file per module: its keys, its rules
@@ -280,12 +280,12 @@ names no conversation, and `erase conversations` keeps the pinned ones, which go
 
 ### Secrets
 
-A secret never crosses the context of the model and never prints: `show` writes `! endpoints key hf
-is set`, a change `! mcp key sandbox changed`. A `set` line that leaves its value out has the user
-asked for it, whoever wrote the line, `! the user typed mcp key sandbox`. The model writes no value
-of a secret: its line is refused, the answer naming the line that asks. A line kept in a
-conversation holds `<removed>` in place of the value it wrote, even a line that does not read, and
-`<removed>` is never a value: a `set` refuses it, so a line pasted back keeps the secret it masks.
+KiSS shows no secret, to the model nor to the user: `show` writes `! endpoints key hf is set`, a
+change `! mcp key sandbox changed`. A `set` line that leaves its value out has the user asked for
+it, whoever wrote the line, `! the user typed mcp key sandbox`. The model writes no value of a
+secret: its line is refused, the answer naming the line that asks. A line kept in a conversation
+holds `<removed>` in place of the value it wrote, even a line that does not read, and `<removed>` is
+never a value: a `set` refuses it, so a line pasted back keeps the secret it masks.
 
 The secrets of an item go with it to a url the user lets the model give it, the question naming
 them, `! endpoints key u goes with it`, so a key is never typed again for a url that changes. A
@@ -296,11 +296,8 @@ as a request leaves, the header `auth-header` names, `Header` or `Header: Scheme
 configuration names with it. The headers of an item never name that header, and no request that
 carries a key follows a redirect.
 
-What leaves is sealed: a request to a model, a conversation stored, sent or exported, the text a
-tool answers, every string and every name of a property read `<removed>` where a secret of the
-running configuration stood. A string is sealed as decoded, so a key escaped or streamed in pieces
-is caught. Once a key goes from the configuration, its value in an old conversation can be shown and
-sent again. A value the host never read, a line it refused, is no secret it knows.
+What a tool reads is not filtered: a model that opens a file holding a key reads it, and the
+conversation keeps it, as its export does.
 
 ## Conversations
 
@@ -446,9 +443,6 @@ of the events and the moment on the clock of the host, in milliseconds since 197
 ```
 {"set":[],"value":{"protocol":2,"now":1792220666396,"conversations":[...]}}
 ```
-
-It comes again, the current secrets sealed, when the set of secrets in the running configuration
-changes: replacing a key counts, dropping one copy of a key still in use elsewhere does not.
 
 | Event                                               | What it does                                                         |
 | --------------------------------------------------- | -------------------------------------------------------------------- |
@@ -668,8 +662,7 @@ their place, and only the result reaches the model. A call stopped once sent kee
 within `tools max-output` bytes.
 
 A server may ask the user, the form mode of MCP elicitation: a call that answers `input_required`
-poses its form, and goes again with the answers, which never reach the model. Text the user types in
-the forms of a call is sealed out of the results of that call alone.
+poses its form, and goes again with the answers, which never reach the model.
 
 ```
 set mcp url sandbox https://example.com/mcp
@@ -727,8 +720,7 @@ reply gives its whole time as `system`, on the clock of `at`.
 
 A retry that recovers is no error, nor is a tool that ran and answered a failure. An error ends on
 `why=`, in the words of KiSS: the URL and status of an endpoint, never the body it answered, which
-the conversation shows. The log omits prompts, streamed text, tool arguments and raw commands, and
-masks the secrets.
+the conversation shows. The log omits prompts, streamed text, tool arguments and raw commands.
 
 ## Laws
 

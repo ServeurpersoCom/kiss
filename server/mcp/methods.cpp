@@ -3,7 +3,6 @@
 #include "mcp/methods.h"
 
 #include "engine/engine.h"
-#include "engine/keychain.h"
 #include "lib/http.h"
 #include "lib/json.h"
 #include "lib/log.h"
@@ -142,8 +141,7 @@ static std::string asked_json(yyjson_val * id, const tool_outcome & r) {
     });
 }
 
-// the result of a tool call, its text filtered of every secret of the server,
-// so a tool that shows a log or a file never hands a key on
+// the result of a tool call
 static std::string call_json(yyjson_val * id, bool modern, const tool_outcome & r) {
     if (!r.asks.empty()) {
         return asked_json(id, r);
@@ -151,10 +149,9 @@ static std::string call_json(yyjson_val * id, bool modern, const tool_outcome & 
     return jsonrpc_result_json(id, modern, [&](yyjson_mut_doc * doc, yyjson_mut_val * out) {
         yyjson_mut_val * content = yyjson_mut_obj_add_arr(doc, out, "content");
         if (!r.text.empty() || r.image.empty()) {
-            const std::string text  = seal_text(r.text, keychain_secrets());
-            yyjson_mut_val *  block = yyjson_mut_arr_add_obj(doc, content);
+            yyjson_mut_val * block = yyjson_mut_arr_add_obj(doc, content);
             yyjson_mut_obj_add_str(doc, block, "type", "text");
-            json_put(doc, block, "text", text);
+            json_put(doc, block, "text", r.text);
         }
         if (!r.image.empty()) {
             yyjson_mut_val * block = yyjson_mut_arr_add_obj(doc, content);
@@ -199,8 +196,8 @@ static yyjson_val * partial_token(yyjson_val * params) {
     return yyjson_obj_get(caps, MCP_PARTIAL_RESULTS) ? yyjson_obj_get(meta, MCP_PARTIAL_TOKEN) : nullptr;
 }
 
-// a partial result of a call as an SSE event: its token, its number, the text
-// filtered of every secret of the server, as the result is
+// a partial result of a call as an SSE event: its token, its number, its
+// text
 static std::string partial_event(yyjson_val * token, uint64_t seq, const std::string & text) {
     const json_mut   doc  = json_new();
     yyjson_mut_val * root = yyjson_mut_obj(doc.get());
@@ -212,7 +209,7 @@ static std::string partial_event(yyjson_val * token, uint64_t seq, const std::st
     yyjson_mut_obj_add_uint(doc.get(), params, "seq", seq);
     yyjson_mut_val * block = yyjson_mut_arr_add_obj(doc.get(), yyjson_mut_obj_add_arr(doc.get(), params, "content"));
     yyjson_mut_obj_add_str(doc.get(), block, "type", "text");
-    json_put(doc.get(), block, "text", seal_text(text, keychain_secrets()));
+    json_put(doc.get(), block, "text", text);
     return "event: message\ndata: " + json_write(doc) + "\n\n";
 }
 

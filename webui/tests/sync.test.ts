@@ -527,18 +527,11 @@ describe('the conversations of a KiSS server', () => {
 		expect((post.init?.headers as Record<string, string>)['X-Tag']).toBe('two');
 	});
 
-	it('run the lines the server asks of the pages, what they answer going to the server with the secrets of the page sealed', async () => {
+	it('run the lines the server asks of the pages, what they answer going to the server', async () => {
 		const s = server();
-		await run(
-			'set endpoints url local http://local/v1\nset endpoints key local sk-page-only',
-			'user'
-		);
 		const ran: string[] = [];
 		serve({
-			run: async (id, lines) => (
-				ran.push(`${id} ${lines}`),
-				{ ok: true, text: '+ ran with sk-page-only' }
-			)
+			run: async (id, lines) => (ran.push(`${id} ${lines}`), { ok: true, text: '+ ran' })
 		});
 		app.conversations = [];
 		await config(true);
@@ -553,11 +546,10 @@ describe('the conversations of a KiSS server', () => {
 		expect(JSON.parse(String(post.init?.body))).toEqual({
 			id: 'a',
 			question: 2,
-			output: '+ ran with <removed>',
+			output: '+ ran',
 			ok: true
 		});
 		expect(app.asks).toEqual([]);
-		await run('no endpoints local', 'user');
 	});
 
 	it('send again what the lines answered when it did not reach the server, the lines run once', async () => {

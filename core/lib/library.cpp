@@ -4,7 +4,6 @@
 
 #include "lib/library.h"
 
-#include "engine/seal.h"
 #include "lib/json.h"
 #include "lib/log.h"
 
@@ -12,7 +11,6 @@
 #include <cstdint>
 #include <mutex>
 #include <set>
-#include <string_view>
 
 // a conversation, the versions of the library it last changed and grew at,
 // the entry a turn grows, its pulse, what it asks, the messages that wait
@@ -68,23 +66,6 @@ static words_t           g_gone;
 // the conversations gone whose file a host took to erase and has not told
 // erased yet: owed again with whatever the library owes next
 static words_t           g_erasing;
-// the secrets of the running configuration and when the pages last
-// needed every conversation again
-static words_t           g_sealed;
-static uint64_t          g_resealed = 0;
-
-void library_seal(words_t secrets) {
-    std::lock_guard<std::mutex> lock(g_mutex);
-    if (secrets == g_sealed) {
-        return;
-    }
-    g_sealed   = std::move(secrets);
-    g_resealed = ++g_version;
-    for (held & h : g_held) {
-        h.whole = true;
-    }
-    library_changed();
-}
 
 static std::vector<held>::iterator find_held(const std::string & id) {
     return std::find_if(g_held.begin(), g_held.end(), [&](const held & h) { return h.c.id == id; });
@@ -385,7 +366,7 @@ library_took library_taken(std::vector<conversation>                  found,
             continue;
         }
         const auto filed = [&] {
-            return conversation_file({ &h.c }, g_sealed);
+            return conversation_file({ &h.c });
         };
         const std::string             stored = filed();
         const std::set<std::string>   known(it->known.begin(), it->known.end());
@@ -470,9 +451,7 @@ std::vector<library_file> library_owed(bool gains) {
             const auto live = std::find_if(h.c.entries.begin(), h.c.entries.end(),
                                            [&](const conversation_entry & e) { return e.id == h.live; });
             const bool line = gains && !h.whole && live != h.c.entries.end();
-            out.push_back(
-                { h.c.id, line ? conversation_gained(*live, h.filed, g_sealed) : conversation_file({ &h.c }, g_sealed),
-                  line });
+            out.push_back({ h.c.id, line ? conversation_gained(*live, h.filed) : conversation_file({ &h.c }), line });
             // a round another one follows ended
             h.filed   = live == h.c.entries.end() || live->rounds.empty() ? 0 : live->rounds.size() - 1;
             h.whole   = false;
@@ -494,26 +473,16 @@ static std::string add_value(const std::string & path, const std::string & value
     return "{\"add\":[" + path + "],\"value\":" + value + "}\n";
 }
 
-// A secret that straddles the last event and this one changes text already
-// sent. Look back at most a secret's length and replace just that field.
-static std::string add_text(const std::string & path,
-                            const std::string & text,
-                            size_t &            seen,
-                            const words_t &     secrets) {
-    const size_t from = seen;
-    seen              = text.size();
-    for (const std::string & secret : secrets) {
-        const size_t left = std::min(from, secret.size() - 1);
-        if (left && std::string_view(text).substr(from - left, left + secret.size() - 1).find(secret) < left) {
-            return set_event(path, json_quote(seal_text(text, secrets)));
-        }
-    }
-    return "{\"add\":[" + path + "],\"text\":" + json_quote(seal_text(text.substr(from), secrets)) + "}\n";
+// what a string gained since a follower saw it
+static std::string add_text(const std::string & path, const std::string & text, size_t & seen) {
+    const std::string gained = text.substr(seen);
+    seen                     = text.size();
+    return "{\"add\":[" + path + "],\"text\":" + json_quote(gained) + "}\n";
 }
 
 // the items the protocol of a round keeps, as the round writes them
-static std::string opaque_json(const conversation_round & r, const words_t & secrets) {
-    const std::string json = conversation_round_json(r, secrets);
+static std::string opaque_json(const conversation_round & r) {
+    const std::string json = conversation_round_json(r);
     const json_doc    doc  = json_read(json);
     return json_write(yyjson_obj_get(yyjson_doc_get_root(doc.get()), "opaque"));
 }
@@ -542,52 +511,49 @@ static library_shape shape_of(const conversation_entry & e, size_t index) {
 
 // what an entry grew by since its shape, the shape grown with it; at is the
 // path of the entry
-static std::string grown(const conversation_entry & e,
-                         library_shape &            s,
-                         const std::string &        at,
-                         const words_t &            secrets) {
+static std::string grown(const conversation_entry & e, library_shape & s, const std::string & at) {
     std::string out;
     for (size_t r = 0; r < e.rounds.size(); r++) {
         const conversation_round & round = e.rounds[r];
         const std::string          rp    = at + ",\"rounds\"," + std::to_string(r);
         if (r == s.rounds.size()) {
-            out += add_value(at + ",\"rounds\"", conversation_round_json(round, secrets));
+            out += add_value(at + ",\"rounds\"", conversation_round_json(round));
             s.rounds.push_back(round_shape(round));
             continue;
         }
         library_shape::round & sr = s.rounds[r];
         if (round.reasoning.size() > sr.reasoning) {
-            out += add_text(rp + ",\"reasoning\"", round.reasoning, sr.reasoning, secrets);
+            out += add_text(rp + ",\"reasoning\"", round.reasoning, sr.reasoning);
         }
         if (round.text.size() > sr.text) {
-            out += add_text(rp + ",\"text\"", round.text, sr.text, secrets);
+            out += add_text(rp + ",\"text\"", round.text, sr.text);
         }
         if (opaque_of(round) != sr.opaque) {
-            out += set_event(rp + ",\"opaque\"", opaque_json(round, secrets));
+            out += set_event(rp + ",\"opaque\"", opaque_json(round));
             sr.opaque = opaque_of(round);
         }
         for (size_t c = 0; c < round.calls.size(); c++) {
             const conversation_call & call = round.calls[c];
             const std::string         cp   = rp + ",\"calls\"," + std::to_string(c);
             if (c == sr.calls.size()) {
-                out += add_value(rp + ",\"calls\"", conversation_call_json(call, secrets));
+                out += add_value(rp + ",\"calls\"", conversation_call_json(call));
                 sr.calls.push_back({ call.name.size(), call.args.size(), call.result.size(), call.ok.has_value() });
                 continue;
             }
             library_shape::call & sc = sr.calls[c];
             if (call.ok && !sc.done) {
-                out += set_event(cp, conversation_call_json(call, secrets));
+                out += set_event(cp, conversation_call_json(call));
                 sc = { call.name.size(), call.args.size(), call.result.size(), true };
                 continue;
             }
             if (call.name.size() > sc.name) {
-                out += add_text(cp + ",\"name\"", call.name, sc.name, secrets);
+                out += add_text(cp + ",\"name\"", call.name, sc.name);
             }
             if (call.args.size() > sc.args) {
-                out += add_text(cp + ",\"args\"", call.args, sc.args, secrets);
+                out += add_text(cp + ",\"args\"", call.args, sc.args);
             }
             if (call.result.size() > sc.result) {
-                out += add_text(cp + ",\"result\"", call.result, sc.result, secrets);
+                out += add_text(cp + ",\"result\"", call.result, sc.result);
             }
         }
     }
@@ -606,8 +572,7 @@ static library_held whole(const held & h) {
     return out;
 }
 
-// the messages that wait for a turn as a page reads them, sealed with the
-// secrets configured when it does
+// the messages that wait for a turn as a page reads them
 static std::string waiting_json(const held & h) {
     if (h.waiting.empty()) {
         return "null";
@@ -618,7 +583,7 @@ static std::string waiting_json(const held & h) {
     for (const turn_waiting & w : h.waiting) {
         yyjson_mut_val * one = yyjson_mut_arr_add_obj(made.get(), list);
         json_put(made.get(), one, "id", w.id);
-        json_put(made.get(), one, "text", seal_text(w.text, g_sealed));
+        json_put(made.get(), one, "text", w.text);
         if (!w.by.from.empty()) {
             json_put(made.get(), one, "from", w.by.from);
         }
@@ -657,12 +622,8 @@ std::string library_follow(library_follower & f, double now) {
     if (f.started && f.seen == g_version) {
         return "";
     }
-    if (f.seen < g_resealed) {
-        f = {};
-    }
-    f.seen                  = g_version;
-    const words_t & secrets = g_sealed;
-    std::string     out;
+    f.seen = g_version;
+    std::string out;
     // write the conversations straight into the first event, the turns after it
     if (!f.started) {
         f.started = true;
@@ -674,7 +635,7 @@ std::string library_follow(library_follower & f, double now) {
             if (i != 0) {
                 out += ',';
             }
-            out += conversation_json(h.c, secrets);
+            out += conversation_json(h.c);
             f.held[h.c.id] = whole(h);
             turns += turn_of(h, f.held[h.c.id]);
         }
@@ -685,7 +646,7 @@ std::string library_follow(library_follower & f, double now) {
     for (const held & h : g_held) {
         const auto it = f.held.find(h.c.id);
         if (it == f.held.end() || it->second.structure != h.structure) {
-            std::string event = set_event(json_quote(h.c.id), conversation_json(h.c, secrets));
+            std::string event = set_event(json_quote(h.c.id), conversation_json(h.c));
             out               = out.empty() ? std::move(event) : out + event;
             f.held[h.c.id]    = whole(h);
             out += turn_of(h, f.held[h.c.id]);
@@ -705,9 +666,9 @@ std::string library_follow(library_follower & f, double now) {
             const conversation_entry & e  = h.c.entries[i];
             const std::string          at = json_quote(h.c.id) + ",\"entries\"," + std::to_string(i);
             if (e.id == h.live) {
-                out += grown(e, mine.shape, at, secrets);
+                out += grown(e, mine.shape, at);
             } else {
-                out += set_event(at, conversation_entry_json(e, secrets));
+                out += set_event(at, conversation_entry_json(e));
                 mine.shape = {};
             }
         }
@@ -715,25 +676,24 @@ std::string library_follow(library_follower & f, double now) {
             const std::string id = json_quote(h.c.id);
             for (; mine.entries < h.c.entries.size(); ++mine.entries) {
                 const conversation_entry & e = h.c.entries[mine.entries];
-                out += add_value(id + ",\"entries\"", conversation_entry_json(e, secrets));
+                out += add_value(id + ",\"entries\"", conversation_entry_json(e));
                 if (e.id == h.live) {
                     mine.shape = shape_of(e, mine.entries);
                 }
             }
         }
         if (h.leaf > seen && h.c.leaf) {
-            out += set_event(json_quote(h.c.id) + ",\"leaf\"", json_quote(seal_text(*h.c.leaf, secrets)));
+            out += set_event(json_quote(h.c.id) + ",\"leaf\"", json_quote(*h.c.leaf));
         }
         if (h.title > seen) {
-            out += set_event(json_quote(h.c.id) + ",\"title\"", json_quote(seal_text(h.c.title, secrets)));
+            out += set_event(json_quote(h.c.id) + ",\"title\"", json_quote(h.c.title));
         }
         if (h.model > seen) {
-            out += set_event(json_quote(h.c.id) + ",\"model\"",
-                             h.c.model.empty() ? "null" : json_quote(seal_text(h.c.model, secrets)));
+            out += set_event(json_quote(h.c.id) + ",\"model\"", h.c.model.empty() ? "null" : json_quote(h.c.model));
         }
         if (h.scheduled > seen) {
             out += set_event(json_quote(h.c.id) + ",\"scheduled\"",
-                             h.c.scheduled.empty() ? "null" : conversation_scheduled_json(h.c, secrets));
+                             h.c.scheduled.empty() ? "null" : conversation_scheduled_json(h.c));
         }
         if (h.updated > seen) {
             out += set_event(json_quote(h.c.id) + ",\"updated\"", std::to_string((int64_t) h.c.updated));

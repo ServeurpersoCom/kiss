@@ -2,11 +2,8 @@
 
 #include "lib/log.h"
 
-#include "engine/seal.h"
-
 #include <cstdarg>
 #include <cstdio>
-#include <mutex>
 #include <utility>
 
 // the bytes a line holds at most, whatever a peer made it quote, and what
@@ -15,8 +12,6 @@ static const size_t      LINE_MAX_BYTES = 1024;
 static const std::string CUT            = "...";
 
 static thread_local const log_context * g_current = nullptr;
-static std::mutex                       g_lock;
-static words_t                          g_keys;
 
 const log_context & log_current() {
     static const log_context empty;
@@ -29,11 +24,6 @@ log_scope::log_scope(log_context value) : context(std::move(value)), previous(g_
 
 log_scope::~log_scope() {
     g_current = previous;
-}
-
-void log_seal(const words_t & secrets) {
-    std::lock_guard<std::mutex> lock(g_lock);
-    g_keys = secrets;
 }
 
 // Blank controls before the terminal, the browser or show logging sees
@@ -93,10 +83,6 @@ static void line(log_level level, const char * module, const char * fmt, va_list
         fields += " reply=" + c.entry;
     }
     fields += " " + text;
-    {
-        std::lock_guard<std::mutex> lock(g_lock);
-        fields = seal_text(fields, g_keys);
-    }
     log_output(level, module, bounded(clean(std::move(fields))));
 }
 

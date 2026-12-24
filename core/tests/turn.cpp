@@ -21,8 +21,7 @@
 // after the other; a call of its tool is an exchange too, its answer entering
 // the call; a server that does not answer serves nothing and is asked again
 // by the next turn alone; a call a server asks the user about goes again with
-// their responses, each input answered in turn, what they typed sealed out of
-// what the call shows; a call of the config tool is kept without the value
+// their responses, each input answered in turn; a call of the config tool is kept without the value
 // of a secret its lines write; a server whose session stands answers a
 // request read as it is; an item with a proxy names its route on the server
 // the proxy names
@@ -611,7 +610,6 @@ int main() {
     {
         turn t;
         open(t, START);
-        engine_run("set endpoints url mask http://mask/v1\nset endpoints key mask sk-wait", ENGINE_ADMIN);
         const std::string first = reply;
         const std::string one   = random_uuid();
         const std::string two   = random_uuid();
@@ -637,25 +635,15 @@ int main() {
                 { "2001:db8::5", 99 },
                 t.id, t.first
             });
-            return turn_waits(t, one, "left sk-wait");
+            return turn_waits(t, one, "left");
         };
         law(queue() && turn_waits(t, two, "wrong") && t.state == TURN_STREAMING && t.entry == first &&
                 held().entries.size() == 2 &&
-                waiting("[{\"id\":\"" + one + "\",\"text\":\"left <removed>\"},{\"id\":\"" + two +
-                        "\",\"text\":\"wrong\"}]"),
-            "a message sent while a turn goes waits for it, the turn going as it went, every page told what waits, "
-            "its secrets sealed");
-        engine_run("no endpoints key mask", ENGINE_ADMIN);
-        const std::string refreshed = told();
-        law(refreshed.find("{\"set\":[],") == 0 && refreshed.find("left sk-wait") != std::string::npos,
-            "a waiting message reads with the secrets still configured");
-        engine_run("set endpoints key mask sk-wait", ENGINE_ADMIN);
-        const std::string sealed = told();
-        law(sealed.find("left <removed>") != std::string::npos && sealed.find("sk-wait") == std::string::npos,
-            "a new secret seals what already waits");
+                waiting("[{\"id\":\"" + one + "\",\"text\":\"left\"},{\"id\":\"" + two + "\",\"text\":\"wrong\"}]"),
+            "a message sent while a turn goes waits for it, the turn going as it went, every page told what waits");
         const std::string none = random_uuid();
         const std::string still =
-            "[{\"id\":\"" + one + "\",\"text\":\"left <removed>\"},{\"id\":\"" + two + "\",\"text\":\"right\"}";
+            "[{\"id\":\"" + one + "\",\"text\":\"left\"},{\"id\":\"" + two + "\",\"text\":\"right\"}";
         const bool other = turn_waits(t, none, "never") && turn_rewords(t, two, "right") &&
                            waiting(still + ",{\"id\":\"" + none + "\",\"text\":\"never\"}]");
         law(other && turn_unwaits(t, none) && waiting(still + "]") && !turn_unwaits(t, none) &&
@@ -675,7 +663,7 @@ int main() {
             "the next reply carries the source of the queued message and the stable turn id");
         law(t.state == TURN_STREAMING && t.entry != first && closed.rounds.size() == 1 &&
                 closed.rounds[0].calls[0].result == "v1" && !closed.error && closed.stats && c.entries.size() == 4 &&
-                c.entries[2].id == one && c.entries[2].role == ROLE_USER && c.entries[2].text == "left sk-wait" &&
+                c.entries[2].id == one && c.entries[2].role == ROLE_USER && c.entries[2].text == "left" &&
                 c.entries[2].parent == first && c.entries[3].id == t.entry && c.entries[3].parent == one &&
                 c.leaf == t.entry && sends("left") && !sends("right"),
             "once the calls of a round ran, the reply closes there with what it spent, the first message that waits "
@@ -976,16 +964,8 @@ int main() {
         turn_piece(t, n, START + 4 * TICK, last.data(), last.size());
         turn_ended(t, n, START + 4 * TICK, "");
         const std::string whole = answer().rounds[0].calls[0].result;
-        law(live.find("got ") == 0 && live.find("hunter2") == std::string::npos && whole.find("got ") == 0 &&
-                whole.find(" st") != std::string::npos && whole.find("hunter2") == std::string::npos,
-            "the call shows its partial results as they come, then its result, what the user typed sealed out of "
-            "both");
-        stream(t, START + 5 * TICK, calling("ask") + DONE);
-        turn_kept(t, t.awaited, START + 5 * TICK);
-        handed(t, START + 6 * TICK, HTTP_OK, json, result("{\"content\":[{\"type\":\"text\",\"text\":\"hunter2\"}]}"));
-        const auto next = answer();
-        law(next.rounds.size() >= 2 && !next.rounds[1].calls.empty() && next.rounds[1].calls[0].result == "hunter2",
-            "the next call of the same tool has no secrets from the previous call");
+        law(live == "got hunter2\n" && whole == "got hunter2 st",
+            "the call shows its partial results as they come, then its result: " + live + whole);
         turn_stopped(t, START + 7 * TICK);
         engine_run("no mcp young\nno mcp old", ENGINE_ADMIN);
     }

@@ -112,19 +112,12 @@ add_executable(server server/main.cpp)
 target_compile_options(server PRIVATE ${WARNINGS})
 target_link_libraries(server PRIVATE kiss core)
 
-# seal_test: the laws of the seal of the keychain, run once built, a broken law
-# failing the build
-add_executable(seal_test core/tests/seal.cpp core/engine/seal.cpp core/engine/text.cpp)
-target_include_directories(seal_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/core)
-target_link_libraries(seal_test PRIVATE yyjson)
-add_custom_command(TARGET seal_test POST_BUILD COMMAND seal_test)
-
 # protocol_test: the laws of the protocols, a request as it goes and an event
 # as it reads, and of a reply as it is asked, run once built, a broken law
 # failing the build
 add_executable(protocol_test core/tests/protocol.cpp core/protocols/chat.cpp core/protocols/messages.cpp
                core/protocols/responses.cpp core/lib/protocol.cpp core/lib/reply.cpp core/lib/conversation.cpp
-               core/engine/parse.cpp core/engine/seal.cpp core/engine/text.cpp)
+               core/engine/parse.cpp core/engine/text.cpp)
 target_include_directories(protocol_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/core)
 target_compile_definitions(protocol_test PRIVATE BODIES="${CMAKE_CURRENT_SOURCE_DIR}/core/tests/bodies.jsonl")
 target_link_libraries(protocol_test PRIVATE yyjson)
@@ -134,7 +127,7 @@ add_custom_command(TARGET protocol_test POST_BUILD COMMAND protocol_test)
 # that holds them and tells its followers, on the files of the server, run
 # once built, a broken law failing the build
 add_executable(conversation_test core/tests/conversation.cpp core/lib/conversation.cpp core/lib/library.cpp
-               core/engine/parse.cpp core/engine/seal.cpp core/engine/text.cpp server/lib/store.cpp
+               core/engine/parse.cpp core/engine/text.cpp server/lib/store.cpp
                server/lib/changes.cpp server/lib/file.cpp server/lib/log-server.cpp core/lib/log.cpp)
 target_include_directories(conversation_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/core
                            ${CMAKE_CURRENT_SOURCE_DIR}/server)

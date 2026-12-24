@@ -7,7 +7,6 @@
 #include "engine/filter.h"
 #include "engine/folder.h"
 #include "engine/help.h"
-#include "engine/keychain.h"
 #include "engine/parse.h"
 #include "engine/registry.h"
 #include "engine/schema.h"
@@ -507,11 +506,6 @@ static engine_result batch(layer &                target,
         }
     }
     target = draft;
-    if (running && !moved.empty()) {
-        const words_t secrets = keychain_secrets(reader(target));
-        log_seal(secrets);
-        library_seal(secrets);
-    }
     for (const engine_module & m : schema_modules()) {
         if (touched(m) && m.apply) {
             log_debug("Engine", "Applying %s", m.name.c_str());
@@ -740,10 +734,7 @@ words_t engine_start(const std::string & folder, const std::string & version) {
     folder_open(folder);
     g_version = version;
     words_t skipped;
-    g_running             = startup_layer(&skipped);
-    const words_t secrets = keychain_secrets(reader(g_running));
-    log_seal(secrets);
-    library_seal(secrets);
+    g_running = startup_layer(&skipped);
     for (const engine_module & m : schema_modules()) {
         if (m.apply) {
             m.apply(reader(g_running));

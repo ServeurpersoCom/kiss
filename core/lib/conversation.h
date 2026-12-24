@@ -131,23 +131,22 @@ constexpr const char * MAX_HOPS = "max-hops";
 // crash cut left out
 std::vector<conversation> conversation_parse(const std::string & text);
 
-// one conversation as JSON, every secret sealed
-std::string conversation_json(const conversation & c, const words_t & secrets);
+// one conversation as JSON
+std::string conversation_json(const conversation & c);
 
 // a part of a conversation as JSON, the same way
-std::string conversation_scheduled_json(const conversation & c, const words_t & secrets);
-std::string conversation_entry_json(const conversation_entry & e, const words_t & secrets);
-std::string conversation_round_json(const conversation_round & r, const words_t & secrets);
-std::string conversation_call_json(const conversation_call & c, const words_t & secrets);
+std::string conversation_scheduled_json(const conversation & c);
+std::string conversation_entry_json(const conversation_entry & e);
+std::string conversation_round_json(const conversation_round & r);
+std::string conversation_call_json(const conversation_call & c);
 
 // a file holding conversations as they settled, even while the model answers,
-// every secret sealed
-std::string conversation_file(const std::vector<const conversation *> & conversations, const words_t & secrets);
+std::string conversation_file(const std::vector<const conversation *> & conversations);
 
 // the line a file gains as a turn goes: the rounds of its reply from one of
-// them on, as they settled, every secret sealed; reading the file puts them in
+// them on, as they settled; reading the file puts them in
 // place of those it held from there
-std::string conversation_gained(const conversation_entry & e, size_t from, const words_t & secrets);
+std::string conversation_gained(const conversation_entry & e, size_t from);
 
 // the outcome of a call stopped once sent: its tool may have acted
 constexpr const char * STOPPED = "Stopped before it answered: the tool may have acted";

@@ -302,7 +302,7 @@ int main() {
             e.rounds.back().calls.back().name = "config";
         });
         const conversation stored = *held(id);
-        actions_taken(conversation_parse(conversation_file({ &stored }, {})), {}, NOW);
+        actions_taken(conversation_parse(conversation_file({ &stored })), {}, NOW);
         law(once && !owes() && running()->state != TURN_DONE,
             "a conversation taken under a turn owes its file for what the turn wrote that was not stored, and "
             "nothing when all of it was");

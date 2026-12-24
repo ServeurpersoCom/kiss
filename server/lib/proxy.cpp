@@ -5,10 +5,8 @@
 // body and every header but those that stay on its side, then the headers of
 // the route, which replace those of the same name, and its key, in the header
 // its auth-header names. The key of this server never leaves it. The answer
-// keeps its status and every header but those that stay on its side, each
-// through the keychain of every secret of this server: a stream of events
-// event by event as it arrives, any other body whole, JSON filtered as decoded
-// and written again, any other text as it is written. A route the
+// keeps its status and every header but those that stay on its side, a stream
+// of events as it arrives, any other body whole. A route the
 // configuration makes unusable answers 424 here with the fix: a server that
 // refuses the key of the route, so the client never takes it for a refusal of
 // the key of this server nor for a server down for a while; one that
@@ -104,39 +102,30 @@ static bool stays(const std::string & header) {
     return false;
 }
 
-// a route as one same configuration holds it: the server it names, and
-// every secret of that configuration, the key the request carries among them
-struct route_conf {
-    remote  server;
-    words_t secrets;
-};
-
-static std::optional<route_conf> route_of(const std::string & name) {
-    std::optional<route_conf> r;
+// the server a route names, as one same configuration holds it
+static std::optional<remote> route_of(const std::string & name) {
+    std::optional<remote> r;
     engine_with([&](const engine_reader & config) {
         if (config.get("proxies url", name)) {
-            r = route_conf{ remote_of(config, "proxies", name, BEARER), keychain_secrets(config) };
+            r = remote_of(config, "proxies", name, BEARER);
         }
     });
     return r;
 }
 
-// a refusal of a route, logged and answered with its status, its text through
-// the keychain
+// a refusal of a route, logged and answered with its status
 static void refuse(httplib::Response & res,
-                   const route_conf &  r,
                    const std::string & route,
                    httplib::StatusCode status,
                    const std::string & why) {
-    const std::string text = seal_text(why, r.secrets);
-    log_error("Proxy", "Route proxy/%s refused status=%d why=%s", route.c_str(), (int) status, text.c_str());
+    log_error("Proxy", "Route proxy/%s refused status=%d why=%s", route.c_str(), (int) status, why.c_str());
     res.status = status;
-    res.set_content(text + "\n", TEXT_TYPE);
+    res.set_content(why + "\n", TEXT_TYPE);
 }
 
 // a request this server stops before its answer goes
-static void stopping(httplib::Response & res, const route_conf & r, const std::string & route) {
-    refuse(res, r, route, httplib::StatusCode::ServiceUnavailable_503, "the server stops");
+static void stopping(httplib::Response & res, const std::string & route) {
+    refuse(res, route, httplib::StatusCode::ServiceUnavailable_503, "the server stops");
 }
 
 // sends out on the thread of the relay, through a client of its stop
@@ -190,12 +179,12 @@ void proxy(const httplib::Request & req, httplib::Response & res, const std::str
     std::string                      base;
     std::shared_ptr<httplib::Client> client;
     try {
-        client = api_client(r->server, relay->stop, base);
+        client = api_client(*r, relay->stop, base);
     } catch (const api_error & e) {
         if (relay->stop.stopped) {
-            stopping(res, *r, route);
+            stopping(res, route);
         } else {
-            refuse(res, *r, route, httplib::StatusCode::FailedDependency_424, e.what());
+            refuse(res, route, httplib::StatusCode::FailedDependency_424, e.what());
         }
         return;
     }
@@ -218,7 +207,7 @@ void proxy(const httplib::Request & req, httplib::Response & res, const std::str
     }
     // a header of the route, its key among them, replaces those of the same
     // name the client sent
-    const httplib::Headers own = remote_headers(r->server);
+    const httplib::Headers own = remote_headers(*r);
     for (const auto & h : own) {
         out.headers.erase(h.first);
     }
@@ -242,12 +231,12 @@ void proxy(const httplib::Request & req, httplib::Response & res, const std::str
         return;
     }
     if (!relay->headed && relay->stop.stopped) {
-        stopping(res, *r, route);
+        stopping(res, route);
         return;
     }
     if (!relay->headed) {
-        refuse(res, *r, route, httplib::StatusCode::BadGateway_502,
-               r->server.url + " cannot be reached: " + httplib::to_string(relay->error));
+        refuse(res, route, httplib::StatusCode::BadGateway_502,
+               r->url + " cannot be reached: " + httplib::to_string(relay->error));
         return;
     }
     // an answer this server does not pass on lets the request out go
@@ -255,14 +244,14 @@ void proxy(const httplib::Request & req, httplib::Response & res, const std::str
     const int               status = answer.status;
     if (status == httplib::StatusCode::Unauthorized_401 || status == httplib::StatusCode::Forbidden_403) {
         relay->stop.stop();
-        refuse(res, *r, route, httplib::StatusCode::FailedDependency_424,
-               r->server.url + " answers " + std::to_string(status) + " -> set proxies key " + route);
+        refuse(res, route, httplib::StatusCode::FailedDependency_424,
+               r->url + " answers " + std::to_string(status) + " -> set proxies key " + route);
         return;
     }
     if (status >= httplib::StatusCode::MultipleChoices_300 && status < httplib::StatusCode::BadRequest_400) {
         relay->stop.stop();
-        refuse(res, *r, route, httplib::StatusCode::FailedDependency_424,
-               r->server.url + " answers " + std::to_string(status) + " to " + answer.get_header_value("Location") +
+        refuse(res, route, httplib::StatusCode::FailedDependency_424,
+               r->url + " answers " + std::to_string(status) + " to " + answer.get_header_value("Location") +
                    " -> set proxies url " + route);
         return;
     }
@@ -275,27 +264,25 @@ void proxy(const httplib::Request & req, httplib::Response & res, const std::str
             return;
         }
         if (relay->larger) {
-            refuse(res, *r, route, httplib::StatusCode::BadGateway_502,
-                   r->server.url + " answers a body larger than " + std::to_string(CPPHTTPLIB_PAYLOAD_MAX_LENGTH) +
-                       " bytes");
+            refuse(res, route, httplib::StatusCode::BadGateway_502,
+                   r->url + " answers a body larger than " + std::to_string(CPPHTTPLIB_PAYLOAD_MAX_LENGTH) + " bytes");
             return;
         }
         if (relay->error != httplib::Error::Success && relay->stop.stopped) {
-            stopping(res, *r, route);
+            stopping(res, route);
             return;
         }
         if (relay->error != httplib::Error::Success) {
-            refuse(res, *r, route, httplib::StatusCode::BadGateway_502,
-                   r->server.url + " cut its answer short: " + httplib::to_string(relay->error));
+            refuse(res, route, httplib::StatusCode::BadGateway_502,
+                   r->url + " cut its answer short: " + httplib::to_string(relay->error));
             return;
         }
     }
     log_debug("Proxy", "Route proxy/%s %s status=%d", route.c_str(), req.method.c_str(), status);
-    res.status            = status;
-    const words_t secrets = r->secrets;
+    res.status = status;
     for (const auto & h : answer.headers) {
         if (!stays(h.first)) {
-            res.set_header(h.first, seal_text(h.second, secrets));
+            res.set_header(h.first, h.second);
         }
     }
     if (type.empty()) {
@@ -303,14 +290,13 @@ void proxy(const httplib::Request & req, httplib::Response & res, const std::str
         return;
     }
     if (!streamed) {
-        res.set_content(seal_body(relay->body, secrets), type);
+        res.set_content(relay->body, type);
         return;
     }
     lock.unlock();
-    const auto events = std::make_shared<seal_events>(seal_events{ secrets, "" });
     res.set_chunked_content_provider(
         type,
-        [relay, events](size_t, httplib::DataSink & sink) {
+        [relay](size_t, httplib::DataSink & sink) {
             std::string    piece;
             bool           ended = false;
             httplib::Error error = httplib::Error::Success;
@@ -334,8 +320,7 @@ void proxy(const httplib::Request & req, httplib::Response & res, const std::str
             // the events as they come, the client cut off as the server was
             // when the stream breaks, and the request out let go once the
             // client left
-            const std::string sent = piece.empty() ? "" : events->feed(piece.data(), piece.size());
-            if (!sent.empty() && !sink.write(sent.data(), sent.size())) {
+            if (!piece.empty() && !sink.write(piece.data(), piece.size())) {
                 relay->stop.stop();
                 return false;
             }
@@ -343,10 +328,6 @@ void proxy(const httplib::Request & req, httplib::Response & res, const std::str
                 return true;
             }
             if (error != httplib::Error::Success) {
-                return false;
-            }
-            const std::string last = events->end();
-            if (!last.empty() && !sink.write(last.data(), last.size())) {
                 return false;
             }
             sink.done();

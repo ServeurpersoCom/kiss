@@ -4,7 +4,6 @@
 #include "lib/conversation.h"
 
 #include "engine/parse.h"
-#include "engine/seal.h"
 #include "lib/json.h"
 
 #include <algorithm>
@@ -603,39 +602,38 @@ static yyjson_mut_val * conversation_val(yyjson_mut_doc * d, const conversation 
     return o;
 }
 
-// a value written as JSON, every secret sealed as decoded
-static std::string sealed(yyjson_mut_doc * d, yyjson_mut_val * root, const words_t & secrets) {
+// a value written as JSON
+static std::string written(yyjson_mut_doc * d, yyjson_mut_val * root) {
     yyjson_mut_doc_set_root(d, root);
-    seal_doc(d, secrets);
     return json_write(d);
 }
 
-std::string conversation_json(const conversation & c, const words_t & secrets) {
+std::string conversation_json(const conversation & c) {
     const json_mut doc = json_new();
-    return sealed(doc.get(), conversation_val(doc.get(), c, FOLLOWED), secrets);
+    return written(doc.get(), conversation_val(doc.get(), c, FOLLOWED));
 }
 
-std::string conversation_scheduled_json(const conversation & c, const words_t & secrets) {
+std::string conversation_scheduled_json(const conversation & c) {
     const json_mut doc = json_new();
-    return sealed(doc.get(), scheduled_val(doc.get(), c), secrets);
+    return written(doc.get(), scheduled_val(doc.get(), c));
 }
 
-std::string conversation_entry_json(const conversation_entry & e, const words_t & secrets) {
+std::string conversation_entry_json(const conversation_entry & e) {
     const json_mut doc = json_new();
-    return sealed(doc.get(), entry_val(doc.get(), e, FOLLOWED), secrets);
+    return written(doc.get(), entry_val(doc.get(), e, FOLLOWED));
 }
 
-std::string conversation_round_json(const conversation_round & r, const words_t & secrets) {
+std::string conversation_round_json(const conversation_round & r) {
     const json_mut doc = json_new();
-    return sealed(doc.get(), round_val(doc.get(), r, FOLLOWED), secrets);
+    return written(doc.get(), round_val(doc.get(), r, FOLLOWED));
 }
 
-std::string conversation_call_json(const conversation_call & c, const words_t & secrets) {
+std::string conversation_call_json(const conversation_call & c) {
     const json_mut doc = json_new();
-    return sealed(doc.get(), call_val(doc.get(), c, FOLLOWED), secrets);
+    return written(doc.get(), call_val(doc.get(), c, FOLLOWED));
 }
 
-std::string conversation_file(const std::vector<const conversation *> & conversations, const words_t & secrets) {
+std::string conversation_file(const std::vector<const conversation *> & conversations) {
     const json_mut   doc  = json_new();
     yyjson_mut_val * root = yyjson_mut_obj(doc.get());
     yyjson_mut_obj_add_str(doc.get(), root, MARK, CONVERSATIONS);
@@ -643,10 +641,10 @@ std::string conversation_file(const std::vector<const conversation *> & conversa
     for (const conversation * c : conversations) {
         yyjson_mut_arr_append(list, conversation_val(doc.get(), *c, SETTLED));
     }
-    return sealed(doc.get(), root, secrets) + "\n";
+    return written(doc.get(), root) + "\n";
 }
 
-std::string conversation_gained(const conversation_entry & e, size_t from, const words_t & secrets) {
+std::string conversation_gained(const conversation_entry & e, size_t from) {
     const json_mut   doc  = json_new();
     yyjson_mut_doc * d    = doc.get();
     yyjson_mut_val * root = yyjson_mut_obj(d);
@@ -661,7 +659,7 @@ std::string conversation_gained(const conversation_entry & e, size_t from, const
             yyjson_mut_arr_append(rounds, round_val(d, *r, SETTLED));
         }
     }
-    return sealed(d, root, secrets) + "\n";
+    return written(d, root) + "\n";
 }
 
 std::string conversation_stopped(const std::string & output) {

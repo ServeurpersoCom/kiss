@@ -86,9 +86,9 @@ struct reply_asked {
     std::exception_ptr                                                broke;
 };
 
-// the reply a request asks of an endpoint, its body sealed, whatever the
+// the reply a request asks of an endpoint, whatever the
 // history holds; throws what keeps the body from being written
-reply_asked reply_ask(const endpoint & e, const api_request & r, const words_t & secrets);
+reply_asked reply_ask(const endpoint & e, const api_request & r);
 
 // the head of the answer to the attempt: its status, what that status says,
 // its headers; false when the body is not worth reading, a web page

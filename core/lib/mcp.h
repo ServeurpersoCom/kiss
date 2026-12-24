@@ -170,8 +170,6 @@ struct mcp_asked {
     uint64_t              token = 0;
     api_named             inputs;
     api_named             responses;
-    // text from every form of this call, sealed out of its partial and final results
-    words_t               typed;
     std::string           held;
     std::string           method;
     std::vector<mcp_tool> tools;

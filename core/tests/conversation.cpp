@@ -212,7 +212,7 @@ int main() {
     laws_of("conversation_test");
     const std::vector<conversation> read = conversation_parse(DEMO);
     {
-        const std::string                 back = conversation_file({ &read[0] }, {});
+        const std::string                 back = conversation_file({ &read[0] });
         const std::shared_ptr<yyjson_doc> a(yyjson_read(DEMO, strlen(DEMO), 0), yyjson_doc_free);
         const std::shared_ptr<yyjson_doc> b(yyjson_read(back.data(), back.size(), 0), yyjson_doc_free);
         law(b && yyjson_equals(yyjson_doc_get_root(a.get()), yyjson_doc_get_root(b.get())),
@@ -326,9 +326,9 @@ int main() {
         live.leaf               = "e";
         conversation still      = live;
         still.entries[0].rounds = conversation_settled(turn.rounds);
-        const std::string filed = conversation_file({ &live }, {});
+        const std::string filed = conversation_file({ &live });
         const auto        reads = conversation_parse(filed)[0].entries[0].rounds;
-        law(filed == conversation_file({ &still }, {}) && reads.size() == 2 && reads[1].calls.size() == 2 &&
+        law(filed == conversation_file({ &still }) && reads.size() == 2 && reads[1].calls.size() == 2 &&
                 reads[1].calls[0].result == "out" && reads[1].calls[1].result == "half\n" + marker &&
                 reads[1].calls[1].ok == false,
             "a file holds a turn that goes as it would settle now: " + filed);
@@ -339,7 +339,7 @@ int main() {
             R"("calls":[],"kept":0},{"reasoning":"","text":"a2","calls":[]}],"stats":{"tokens":1,"generation":1,)"
             R"("system":1,"context":150},"compaction":true}]}]})";
         const std::vector<conversation>   kept = conversation_parse(text);
-        const std::string                 back = conversation_file({ &kept[0] }, {});
+        const std::string                 back = conversation_file({ &kept[0] });
         const std::shared_ptr<yyjson_doc> a(yyjson_read(text.data(), text.size(), 0), yyjson_doc_free);
         const std::shared_ptr<yyjson_doc> b(yyjson_read(back.data(), back.size(), 0), yyjson_doc_free);
         law(b && yyjson_equals(yyjson_doc_get_root(a.get()), yyjson_doc_get_root(b.get())),
@@ -371,9 +371,7 @@ int main() {
     };
     law(listed() == words_t{ "one" }, "a file holds the conversation its name names, else stays out");
 
-    library_follower f;
-    const words_t    secrets = { "sk-secret-0001" };
-    library_seal(secrets);
+    library_follower  f;
     const std::string first = library_follow(f, NOW);
     law(first.find("{\"set\":[],\"value\":{\"protocol\":2,\"now\":1000,\"conversations\":") == 0 &&
             first.find(",\"conversations\":[{\"id\":\"one\"") != std::string::npos,
@@ -383,24 +381,23 @@ int main() {
         "one",
         [](conversation & c) {
             c.pinned = false;
-            c.title  = "key sk-secret-0001";
+            c.title  = "key k1";
             return std::string();
         },
         LIBRARY_UPDATE);
     const std::string changed = library_follow(f, NOW);
     law(pinned.empty() && changed ==
-                              "{\"set\":[\"one\",\"title\"],\"value\":\"key <removed>\"}\n"
+                              "{\"set\":[\"one\",\"title\"],\"value\":\"key k1\"}\n"
                               "{\"set\":[\"one\",\"pinned\"],\"value\":null}\n",
-        "only the changed fields reach a follower, the title sealed and the pin gone");
+        "only the changed fields reach a follower, the title and the pin gone");
     std::string kept;
     file_load(root / "one.json", SIZE_MAX, kept);
-    const bool later = kept.find("key <removed>") == std::string::npos;
+    const bool later = kept.find("key k1") == std::string::npos;
     store_keep();
     file_load(root / "one.json", SIZE_MAX, kept);
-    law(later && kept.find("key <removed>") != std::string::npos && kept.find("sk-secret") == std::string::npos &&
-            !fs::exists(root / "one.json.tmp") && conversation_parse(kept).size() == 1,
-        "a change owes its file, written whole once the store keeps it, read back as one conversation, no secret in "
-        "it");
+    law(later && kept.find("key k1") != std::string::npos && !fs::exists(root / "one.json.tmp") &&
+            conversation_parse(kept).size() == 1,
+        "a change owes its file, written whole once the store keeps it, read back as one conversation");
     law(library_owed().empty(), "a file written is owed no more");
     law(library_change("one", [](conversation &) { return std::string("no"); }) == "no" &&
             library_follow(f, NOW).empty(),
@@ -408,7 +405,7 @@ int main() {
     {
         const auto snapshot = [&] {
             std::string out;
-            library_read("one", [&](const conversation & c) { out = conversation_json(c, {}); });
+            library_read("one", [&](const conversation & c) { out = conversation_json(c); });
             return out;
         };
         const std::string before  = snapshot();
@@ -459,17 +456,16 @@ int main() {
             e.rounds[0].calls.push_back({ "c1", "ba", "{\"c", "", std::nullopt, {}, false });
         });
         library_grow("one", live, [](conversation_entry & e) {
-            e.rounds[0].text += "lo sk-secret-0001";
+            e.rounds[0].text += "lo you";
             e.rounds[0].calls[0].name += "sh";
         });
         law(library_follow(f, NOW) ==
-                "{\"add\":" + at + "\"rounds\",0,\"text\"],\"text\":\"Hello <removed>\"}\n" + "{\"add\":" + at +
+                "{\"add\":" + at + "\"rounds\",0,\"text\"],\"text\":\"Hello you\"}\n" + "{\"add\":" + at +
                     "\"rounds\",0,\"calls\"],\"value\":{\"id\":\"c1\",\"name\":\"bash\",\"args\":\"{\\\"c\"}}\n",
-            "what a string gained comes as text, sealed, a call that comes is pushed whole");
-        library_grow("one", live, [](conversation_entry & e) { e.rounds[0].calls[0].result = "par sk-secret-0001"; });
-        law(library_follow(f, NOW) ==
-                "{\"add\":" + at + "\"rounds\",0,\"calls\",0,\"result\"],\"text\":\"par <removed>\"}\n",
-            "the output a running call gives comes as text, sealed");
+            "what a string gained comes as text, a call that comes is pushed whole");
+        library_grow("one", live, [](conversation_entry & e) { e.rounds[0].calls[0].result = "par"; });
+        law(library_follow(f, NOW) == "{\"add\":" + at + "\"rounds\",0,\"calls\",0,\"result\"],\"text\":\"par\"}\n",
+            "the output a running call gives comes as text");
         library_grow("one", live, [](conversation_entry & e) {
             e.rounds[0].calls[0].args += "\":1}";
             e.rounds[0].calls[0].result = "done";
@@ -484,12 +480,6 @@ int main() {
         library_grow("one", live, [](conversation_entry & e) { e.rounds[0].text += "!"; });
         law(library_follow(late, NOW) == "{\"add\":" + at + "\"rounds\",0,\"text\"],\"text\":\"!\"}\n",
             "a follower that came during a turn gets what grew since it came");
-        library_grow("one", live, [](conversation_entry & e) { e.rounds[0].reasoning = "try sk-sec"; });
-        library_follow(late, NOW);
-        library_grow("one", live, [](conversation_entry & e) { e.rounds[0].reasoning += "ret-0001 here"; });
-        law(library_follow(late, NOW) ==
-                "{\"set\":" + at + "\"rounds\",0,\"reasoning\"],\"value\":\"try <removed> here\"}\n",
-            "a secret split across events replaces just the field it spans");
         law(!library_grow("one", "gone", [](conversation_entry &) {}), "an entry gone grows no more");
         library_turn("one", "{\"round\":1,\"phase\":\"writing\"}");
         law(library_follow(late, NOW) == "{\"set\":[\"one\",\"turn\"],\"value\":{\"round\":1,\"phase\":\"writing\"}}\n",
@@ -505,7 +495,7 @@ int main() {
         std::string grown;
         store_keep();
         law(library_unwritten("one").empty() && file_load(root / "one.json", SIZE_MAX, grown).empty() &&
-                grown.find("Hello <removed>!?") != std::string::npos && unowed && !told,
+                grown.find("Hello you!?") != std::string::npos && unowed && !told,
             "what a turn grows owes no file, a conversation kept owes its file as it stands, what grew in it "
             "included, and tells no follower anything");
         // the file of a turn that goes gains a line a call, and always reads
@@ -518,9 +508,9 @@ int main() {
         };
         const auto stands = [&] {
             std::string whole;
-            library_read("one", [&](const conversation & c) { whole = conversation_file({ &c }, secrets); });
+            library_read("one", [&](const conversation & c) { whole = conversation_file({ &c }); });
             const std::vector<conversation> got = conversation_parse(read());
-            return conversation_file({ &got[0] }, secrets) == whole;
+            return conversation_file({ &got[0] }) == whole;
         };
         bool gained = true;
         for (int round = 1; round <= 6; round++) {
@@ -542,15 +532,14 @@ int main() {
                         conversation_call & x = e.rounds.back().calls[c];
                         x.sent                = c <= call + 1;
                         if (c == call) {
-                            x.result = "out sk-secret-0001";
+                            x.result = "out";
                             x.ok     = true;
                         }
                     }
                 });
             }
         }
-        law(gained && read().find("sk-secret") == std::string::npos,
-            "the file of a turn that goes gains a line, sealed, and reads as the conversation settles");
+        law(gained, "the file of a turn that goes gains a line, and reads as the conversation settles");
         const std::string lines = read();
         write(file, lines.substr(0, lines.size() - 9));
         const auto cut = conversation_parse(read());
@@ -565,16 +554,8 @@ int main() {
         }
         law(told_wrong.find(".entry: names no turn") != std::string::npos,
             "a line of no turn is refused: " + told_wrong);
-        const words_t more = { "sk-secret-0001", "round 1" };
-        library_seal(more);
-        library_keep("one");
-        store_keep();
-        law(stands() == false && read().find("round 1") == std::string::npos && read().find('\n') == read().size() - 1,
-            "a secret that comes has the file written whole, sealed of it");
-        library_seal(secrets);
         fs::remove(file);
         library_keep("one");
-        library_seal(more);
         store_keep();
         library_keep("one");
         store_keep();
@@ -587,7 +568,6 @@ int main() {
         law(refused && library_unwritten("one").empty() && fs::exists(file) && conversation_parse(read()).size() == 1,
             "a line that could not be written has the file written whole next");
         library_keep("one");
-        library_seal(secrets);
         store_keep();
         library_follow(late, NOW);
         library_asking("one", "{\"kind\":\"call\",\"tool\":\"x\",\"args\":\"{}\"}");
@@ -848,8 +828,7 @@ int main() {
         // random changes of every kind, read by followers at three paces;
         // at each check every follower holds what a new one gets, the log
         // printing errors alone meanwhile
-        std::mt19937 rng(20261017);
-        library_seal({});
+        std::mt19937       rng(20261017);
         const char * const words[] = { "a", "bc ", "\"q\"", "\xc3\xa9t\xc3\xa9", "\\n", "{}" };
         const auto         word    = [&] {
             return std::string(words[rng() % 6]);
@@ -1043,7 +1022,7 @@ int main() {
                 held = held && now.protocol == LIBRARY_PROTOCOL;
                 // the tree stands whatever left it: its file reads back
                 library_each(
-                    [&](const conversation & c) { held = held && refusal(conversation_file({ &c }, {})).empty(); });
+                    [&](const conversation & c) { held = held && refusal(conversation_file({ &c })).empty(); });
                 checks++;
             }
         }

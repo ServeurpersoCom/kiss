@@ -7,7 +7,7 @@ import { fill } from './form.js';
 import { pulse, type Pulse } from './pulse.js';
 import { newest } from './conversation.js';
 import * as local from './local.js';
-import { engine, host } from './shared.js';
+import { host } from './shared.js';
 
 // the page follows the conversations of a KiSS server: it shows them as the
 // events of the server tell them and never writes one, the server changing
@@ -131,8 +131,7 @@ function forget(): void {
 
 // lines the model of the server asks the attached pages to run, as the
 // config tool of the page runs them for a model, what they answer going to
-// the server with every secret of the page sealed, as the server knows none
-// of them, the first answer of a page settling the call; the run stops once
+// the server, the first answer of a page settling the call; the run stops once
 // the turn withdraws it; an answer that does not reach the server is sent
 // again while the question stands, the lines never run twice
 function run(id: string, request: Run & { question: number }): void {
@@ -144,7 +143,7 @@ function run(id: string, request: Run & { question: number }): void {
 			const body = {
 				id,
 				question: request.question,
-				output: engine.seal(out.text),
+				output: out.text,
 				ok: out.ok
 			};
 			while (!stop.signal.aborted) {
@@ -311,8 +310,7 @@ class ProtocolError extends Error {}
 // what a request to the server followed carries, its headers then its key, as
 // the core reads them when the request leaves, so the page holds no key; the
 // page follows the server anew as soon as the configuration names it
-// otherwise, so they are those of the url the request goes to, the core
-// keeping every secret it knows by then sealed in what the page answers
+// otherwise, so they are those of the url the request goes to
 function headers(): Record<string, string> {
 	return host.reach(BACKEND)?.headers ?? {};
 }

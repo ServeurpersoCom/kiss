@@ -1,7 +1,7 @@
 import { DB_NAME, DB_STORE, DB_VERSION, storeName } from './config.js';
 
 // the conversations of the page in the browser, one record each, held as the
-// file of a KiSS server holds one: the core hands the page that file, sealed,
+// file of a KiSS server holds one: the core hands the page that file,
 // and reads it back as the page opens
 
 // what a file of conversations opens on, naming what it holds

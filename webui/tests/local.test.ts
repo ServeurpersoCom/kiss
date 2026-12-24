@@ -122,22 +122,6 @@ beforeEach(() => {
 });
 
 describe('a detached page', () => {
-	it('refreshes an open conversation when a key is added, replaced or removed', async () => {
-		const k = await page();
-		network(endpoint());
-		await k.run(WITH_E, 'user');
-		const id = await k.say('llama.cpp sk-next');
-		await k.over(id);
-		const reads = (text: string) => expect(k.app.current?.entries[0]).toMatchObject({ text });
-		reads('llama.cpp sk-next');
-		await k.run('set endpoints key e llama.cpp', 'user');
-		reads('<removed> sk-next');
-		await k.run('set endpoints key e sk-next', 'user');
-		reads('llama.cpp <removed>');
-		await k.run('no endpoints key e', 'user');
-		reads('llama.cpp sk-next');
-	});
-
 	it('answers a message through its core: the request leaves as written, following no redirect, the answer streams into the thread, and the browser keeps it as it settled', async () => {
 		const k = await page();
 		const sent = network(endpoint([{ content: 'hel' }, { content: 'lo' }]));

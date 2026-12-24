@@ -3,7 +3,6 @@
 
 #include "lib/reply.h"
 
-#include "engine/seal.h"
 #include "lib/json.h"
 
 #include <algorithm>
@@ -100,18 +99,16 @@ bool api_events::feed(const char * piece, size_t n, const std::function<bool(con
     return true;
 }
 
-reply_asked reply_ask(const endpoint & e, const api_request & r, const words_t & secrets) {
+reply_asked reply_ask(const endpoint & e, const api_request & r) {
     reply_asked a;
     a.asked        = e;
     a.sent.method  = "POST";
     a.sent.url     = reply_url(e, e.speaks->path);
     a.sent.headers = reply_headers(e);
     a.sent.headers.emplace(TYPE_HEADER, JSON_TYPE);
-    a.sent.timeout      = e.server.timeout;
-    const json_mut body = e.speaks->body(r);
-    seal_doc(body.get(), secrets);
-    a.sent.body = json_write(body);
-    a.read      = e.speaks->reader();
+    a.sent.timeout = e.server.timeout;
+    a.sent.body    = json_write(e.speaks->body(r));
+    a.read         = e.speaks->reader();
     return a;
 }
 

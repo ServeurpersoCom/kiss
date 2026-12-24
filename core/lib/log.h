@@ -5,7 +5,6 @@
 
 #include <cstdint>
 #include <string>
-#include <vector>
 
 // the levels of a line, each printing those before it: what fails, what
 // happens, and the detail of it
@@ -43,12 +42,8 @@ class log_scope {
     log_scope & operator=(const log_scope &) = delete;
 };
 
-// Only the running keys, refreshed outside the log path. Logging never takes
-// the lock of the engine, which may itself have something to tell.
-void log_seal(const std::vector<std::string> & secrets);
-
-// The host selects the level and writes a single line, already sealed and
-// opening on its level.
+// The host selects the level and writes a single line, which opens on its
+// level.
 bool log_enabled(log_level level);
 void log_output(log_level level, const char * module, const std::string & line);
 

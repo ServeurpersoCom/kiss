@@ -21,10 +21,6 @@
 // waits for it and calls nothing of the library there, its lock being held
 void library_changed();
 
-// the secrets of the files and events: a change sends every page a fresh
-// snapshot and makes the next write of each file whole
-void library_seal(words_t secrets);
-
 // the conversations the library holds as its host starts, as their files
 // held them
 void library_load(std::vector<conversation> found);
@@ -124,7 +120,7 @@ struct library_took {
 // which no other writer holds further. A turn named goes on, with its pulse, its
 // question and the messages that wait for it, while its reply stands in what
 // comes of it. A conversation owes its file again when it holds more than
-// the other writer stored, as a file holds it, the secrets aside
+// the other writer stored, as a file holds it
 library_took library_taken(std::vector<conversation>                  found,
                            const words_t &                            gone,
                            const std::map<std::string, std::string> & growing);
@@ -141,7 +137,7 @@ struct library_file {
 // from then on is what changes after, and the files of the conversations
 // gone that no host told erased, owed with it again; a host whose files can
 // gain a line takes what a turn grew alone, the whole again once anything
-// else changed, a write failed or the secrets changed
+// else changed or a write failed
 std::vector<library_file> library_owed(bool gains = false);
 
 // what a follower holds of an entry a turn writes: the length of every string,
@@ -194,7 +190,7 @@ struct library_follower {
 constexpr int LIBRARY_PROTOCOL = 2;
 
 // what a follower is to apply, as events, one JSON object per line: every
-// conversation at its first call and on a change of secrets, with the protocol
+// conversation at its first call, with the protocol
 // and now, the time on the clock of the host, the same as a pulse reads;
 // after it, new entries, any changes to the leaf, title, model, schedule, time and pin,
 // the reply whole once it ends,

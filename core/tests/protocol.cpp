@@ -304,7 +304,7 @@ int main() {
             return std::string();
         };
 
-        reply_asked a = reply_ask(e, ask, {});
+        reply_asked a = reply_ask(e, ask);
         law(a.sent.method == "POST" && a.sent.url == "http://e/v1/chat/completions" &&
                 a.sent.headers.count("authorization") == 1 && api_header(a.sent.headers, TYPE_HEADER) == JSON_TYPE &&
                 a.sent.body.find("\"model\":\"m\"") != std::string::npos && a.attempt == 1,
@@ -321,7 +321,7 @@ int main() {
                 text == "hi" && !piece(a, done) && !reply_end(a, ""),
             "a stream gives a delta per event, however its pieces come, until its last");
 
-        reply_asked spent = reply_ask(e, ask, {});
+        reply_asked spent = reply_ask(e, ask);
         bool        asked = true;
         for (int attempt = 1; attempt <= e.retries; attempt++) {
             reply_head(spent, 429, "Too Many Requests", typed(TEXT_TYPE));
@@ -332,28 +332,28 @@ int main() {
         law(asked && thrown(spent, "") == "http://e/v1 answers 429 slow down",
             "an endpoint is asked again as many times as it takes, then fails with what it said");
 
-        reply_asked refused = reply_ask(e, ask, {});
+        reply_asked refused = reply_ask(e, ask);
         reply_head(refused, 401, "Unauthorized", typed(JSON_TYPE));
         piece(refused, "{\"error\":{\"message\":\"bad key\"}}");
         law(thrown(refused, "") == "http://e/v1 answers 401 bad key -> set endpoints key <name> <key>",
             "a status that does not pass fails at once, with the command that fixes it");
 
-        reply_asked cut = reply_ask(e, ask, {});
+        reply_asked cut = reply_ask(e, ask);
         reply_head(cut, 200, "OK", typed(EVENTS_TYPE));
         piece(cut, hello);
         law(thrown(cut, "") == "the stream ended before [DONE]", "a stream that ends before its last event fails");
 
-        reply_asked web = reply_ask(e, ask, {});
+        reply_asked web = reply_ask(e, ask);
         law(!reply_head(web, 200, "OK", typed("text/html; charset=utf-8")) &&
                 thrown(web, "") == "http://e/v1 answers a web page, not an LLM -> set endpoints url <name> <url>",
             "a web page is not read, and is no LLM");
 
-        reply_asked silent = reply_ask(e, ask, {});
+        reply_asked silent = reply_ask(e, ask);
         law(thrown(silent, "Connection refused") ==
                 "http://e/v1 does not answer: Connection refused -> set endpoints url <name> <url>",
             "an endpoint that does not answer fails with why");
 
-        reply_asked broken = reply_ask(e, ask, {});
+        reply_asked broken = reply_ask(e, ask);
         reply_head(broken, 200, "OK", typed(EVENTS_TYPE));
         law(!piece(broken, "data: {not json\n\n" + hello) && text == "hihi" &&
                 thrown(broken, "") == "http://e/v1 sent an event that does not read: {not json",

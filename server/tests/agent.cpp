@@ -950,26 +950,7 @@ int main() {
         "a batch of the model that compacts folds the history before its next request");
     engine_run("set models compaction-preserve-steps e/m 2", ENGINE_ADMIN);
 
-    library_follower watching;
-    library_follow(watching, clock_now());
-    const auto resynced = [&] {
-        return library_follow(watching, clock_now()).find("{\"set\":[],") == 0;
-    };
-    engine_run("set endpoints key t9 llama.cpp", ENGINE_ADMIN);
-    const bool added = resynced();
-    engine_run("set endpoints key t9 sk-new-4321", ENGINE_ADMIN);
-    const bool replaced = resynced() && seal_text("llama.cpp sk-new-4321", keychain_secrets()) == "llama.cpp <removed>";
-    engine_run("set endpoints url other http://other/v1\nset endpoints key other sk-new-4321", ENGINE_ADMIN);
-    const bool shared = library_follow(watching, clock_now()).empty();
     engine_run("no endpoints t9", ENGINE_ADMIN);
-    const bool stays =
-        library_follow(watching, clock_now()).empty() && seal_text("sk-new-4321", keychain_secrets()) == "<removed>";
-    engine_run("no endpoints other", ENGINE_ADMIN);
-    law(added && replaced && shared && stays && resynced() &&
-            seal_text("sk-new-4321", keychain_secrets()) == "sk-new-4321" &&
-            library_follow(watching, clock_now()).empty(),
-        "only a change of the active secrets sends a page every conversation again");
-
     conversation gone;
     gone.id = random_uuid();
     conversation_entry vanish;
