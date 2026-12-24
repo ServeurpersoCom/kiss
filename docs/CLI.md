@@ -27,7 +27,7 @@ erase <id> [<id> ...] | conversations | <config>: delete conversations, a save o
 help [word] | all: show the help: a summary, a command or a setting, or everything
 no <key> [name] [value] | <module> <name>: remove a setting, or a whole item
 prune: delete the old versions of edited messages and retried answers
-refresh: ask the servers again for their models and their tools
+scan: ask all the servers for their models and their tools
 send new [on <model>] <message> | copy [on <model>] <message> | <id> <message>: send a message to another conversation, where a model answers it
 set <key> [name] <value>: change a setting
 show <key> [name] | <module> [name]: show settings
@@ -117,14 +117,14 @@ When a message is edited or an answer retried, the old version is kept, with eve
 KiSS asks for confirmation first. What is deleted cannot be recovered.
 ```
 
-### refresh
+### scan
 
 ```
-KiSS already asks them when it starts, when you add one, and every refresh-retry minutes when one did not answer.
-Use refresh when a server has changed: it asks them all now.
+KiSS already scans each server when KiSS starts, when you add it, and every scan-pause seconds if it did not answer.
+Use scan when the models or the tools of a server have changed: it asks all the servers now.
 
 Example:
-refresh
+scan
 show models
 show tools
 ```
@@ -164,7 +164,7 @@ set model hugging-face/Qwen/Qwen4-35B-A3B
 ### show
 
 ```
-show models and show tools also list what the servers offer, as KiSS remembers it. refresh asks them again.
+show models and show tools also list what the servers offer, as KiSS remembers it. scan asks them again.
 
 Example:
 ! all the endpoints, then their urls only
@@ -358,12 +358,12 @@ set files jpeg-quality 70
 ### max-hops
 
 ```
-max-hops <number>: how many messages models can send each other in a row, with no message from the user. A model needs the approval of the user to set it [30]
+max-hops <number>: how many messages models can send each other in a row, with no message from the user. A model needs the approval of the user to set it [100]
 
 A message from the user resets the count. With 0, models cannot send messages.
 
 Example:
-set max-hops 50
+set max-hops 200
 ```
 
 ### mcp: the MCP servers, which give tools to the model
@@ -434,15 +434,15 @@ set proxies url hugging-face https://router.huggingface.co/v1
 set proxies key hugging-face
 ```
 
-### refresh-retry
+### scan-pause
 
 ```
-refresh-retry <minutes>: how long to wait before asking again a server that did not answer [5]
+scan-pause <seconds>: how long to wait before scanning again a server that did not answer [300]
 
-KiSS asks each server for its models or its tools when it starts and when you add one. With 0, a server that did not answer is asked again only by refresh.
+KiSS scans each server for its models or its tools when it starts and when you add one. With 0, a server that did not answer is scanned again only by scan.
 
 Example:
-set refresh-retry 1
+set scan-pause 60
 ```
 
 ### server: the settings of this server

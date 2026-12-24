@@ -66,7 +66,7 @@ show css | include composer
 ```
 show version: show the version of the page and of its KiSS servers
 
-A server is listed once the page reached it, which refresh does.
+A server is listed once the page reached it, which scan does.
 ```
 
 ## display

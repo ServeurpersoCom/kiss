@@ -1158,10 +1158,10 @@ int main() {
     const auto has = [](const words_t & all, const std::string & w) {
         return std::find(all.begin(), all.end(), w) != all.end();
     };
-    const std::string asked_all = engine_run("refresh", ENGINE_ADMIN).text;
+    const std::string asked_all = engine_run("scan", ENGINE_ADMIN).text;
     law(asked_all.find("! endpoints e 1 model\n") != std::string::npos &&
             asked_all.find("! mcp down http://") != std::string::npos,
-        "refresh tells what each server has, one that fails telling why: " + asked_all);
+        "scan tells what each server has, one that fails telling why: " + asked_all);
     law(engine_run("show models", ENGINE_ADMIN).text ==
             "! endpoints e\nset models compaction-trigger-tokens e/m 100\nset models compaction-preserve-steps e/m 2",
         "show models lists the models every endpoint serves, by endpoint");

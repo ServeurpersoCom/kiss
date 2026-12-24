@@ -66,7 +66,6 @@ export function localTime(date: string | number): string {
 }
 
 export const SECOND_MS = 1000;
-export const MINUTE_MS = 60000;
 const DAY_MS = 86400000;
 
 // the day of a moment on the calendar of the browser, as a count of days

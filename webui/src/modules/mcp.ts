@@ -1,5 +1,5 @@
 import type { Module } from '../engine/engine.js';
-import { failing, offered, refresh, routed } from '../lib/servers.js';
+import { failing, offered, scan, routed } from '../lib/servers.js';
 import { follow } from '../lib/sync.js';
 
 export default {
@@ -24,7 +24,7 @@ export default {
 	// first round that needs them finds them listed; the page follows its
 	// backend wherever it goes
 	apply() {
-		refresh().catch((e: Error) => console.error(e.message));
+		scan().catch((e: Error) => console.error(e.message));
 		follow();
 	},
 	// every server answers with its tools, each under a name the model takes

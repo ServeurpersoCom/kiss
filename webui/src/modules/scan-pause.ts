@@ -1,19 +1,19 @@
 import type { Module } from '../engine/engine.js';
-import { MINUTE_MS } from '../lib/config.js';
-import { refresh } from '../lib/servers.js';
+import { SECOND_MS } from '../lib/config.js';
+import { scan } from '../lib/servers.js';
 
 let timer: ReturnType<typeof setInterval> | undefined;
 
 export default {
-	name: 'refresh-retry',
+	name: 'scan-pause',
 	// the servers that failed are asked again at this pace, none with 0
 	apply(config) {
 		clearInterval(timer);
-		const minutes = Number(config.get('refresh-retry'));
-		if (minutes)
+		const seconds = Number(config.get('scan-pause'));
+		if (seconds)
 			timer = setInterval(
-				() => refresh(true).catch((e: Error) => console.error(e.message)),
-				minutes * MINUTE_MS
+				() => scan(true).catch((e: Error) => console.error(e.message)),
+				seconds * SECOND_MS
 			);
 	}
 } satisfies Module;

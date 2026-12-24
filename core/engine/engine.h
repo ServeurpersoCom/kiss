@@ -265,7 +265,7 @@ void engine_sending(std::function<engine_told(const engine_message &)> send);
 
 // a moment of the host, taken every second or so: a server is asked what it
 // serves in the background once the configuration names it, and again every
-// refresh-retry minutes while it fails
+// scan-pause seconds while it fails
 void engine_tend();
 
 // the words that may complete a line being typed, as Tab and ? of the console

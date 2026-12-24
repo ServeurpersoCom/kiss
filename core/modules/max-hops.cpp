@@ -9,7 +9,7 @@ static engine_module make_max_hops() {
     hops.min     = 0;
     hops.max     = 1000000;
     hops.integer = true;
-    hops.reset   = "30";
+    hops.reset   = "100";
     hops.guard   = true;
 
     hops.help  = "how many messages models can send each other in a row, with no message from the user";
@@ -19,7 +19,7 @@ static engine_module make_max_hops() {
     m.name    = MAX_HOPS;
     m.help    = "how many messages models can send each other in a row";
     m.more    = "A message from the user resets the count. With 0, models cannot send messages.";
-    m.example = "set max-hops 50";
+    m.example = "set max-hops 200";
     m.keys    = { hops };
     return m;
 }

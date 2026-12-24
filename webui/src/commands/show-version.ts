@@ -9,7 +9,7 @@ export default {
 	path: ['show', 'version'],
 	roles: ['user', 'llm'],
 	help: 'show the version of the page and of its KiSS servers',
-	more: 'A server is listed once the page reached it, which refresh does.',
+	more: 'A server is listed once the page reached it, which scan does.',
 	run(ctx) {
 		const { says } = host.served(ctx.running.asked);
 		return [SYSTEM, `page ${__KISS_VERSION__}`, ...says].map(comment).join(NEWLINE);

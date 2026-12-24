@@ -1,5 +1,5 @@
 import type { Module } from '../engine/engine.js';
-import { failing, refresh, routed } from '../lib/servers.js';
+import { failing, scan, routed } from '../lib/servers.js';
 
 export default {
 	name: 'endpoints',
@@ -21,7 +21,7 @@ export default {
 	},
 	// an endpoint is asked its models as soon as the configuration names it
 	apply() {
-		refresh().catch((e: Error) => console.error(e.message));
+		scan().catch((e: Error) => console.error(e.message));
 	},
 	// every endpoint lists its models
 	async check() {

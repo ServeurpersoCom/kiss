@@ -227,7 +227,7 @@ int main() {
         law(!r.ok && holds(r.text, "nothing applied") && value("display tool-calls") == "inference",
             "a batch whose last line fails applies none: " + r.text);
         user("set endpoints url a http://a/v1");
-        const std::string broken = user("refresh\nshow running-config | bogus");
+        const std::string broken = user("scan\nshow running-config | bogus");
         law(holds(broken, "line 2: unknown filter") && g_asked.empty(),
             "every line compiles before the first one runs, no source asked: " + broken);
         const engine_result lone = engine_run("bogus", ENGINE_ADMIN);
@@ -327,15 +327,15 @@ int main() {
         };
         reads(user("show models"), "! endpoints a not listed yet\n! endpoints b not listed yet",
               "a listing reads what KiSS remembers, a server that listed nothing telling so");
-        reads(user("refresh"), "! endpoints a http://a/v1 is down\n! endpoints b 2 models",
-              "refresh asks them all, one that fails telling why beside the others");
+        reads(user("scan"), "! endpoints a http://a/v1 is down\n! endpoints b 2 models",
+              "scan asks them all, one that fails telling why beside the others");
         reads(user("show models"), "! endpoints a http://a/v1 is down\n! endpoints b\n! b/m\n! b/org/n",
               "a listing goes by group, a server that failed telling why");
         user("set models seed b/m 1");
         g_models = {
             { "http://b/v1", {} }
         };
-        user("refresh");
+        user("scan");
         const std::string gone = user("show models");
         law(holds(gone, "! unavailable\nset models seed b/m 1") && engine_run(gone, ENGINE_ADMIN).ok,
             "a setting no source serves goes last, and a listing pastes back: " + gone);
@@ -911,7 +911,7 @@ int main() {
         g_models = {
             { "http://hf/v1", { "a", "b" } }
         };
-        user("refresh");
+        user("scan");
         reads(user("set model hf/a\nshow model"), "set model hf/a\n- set model \"\"\n+ set model hf/a",
               "it is set and shown by its name alone, beside models");
         reads(user("set automation 2 two words\nset automation 10 ten"),
@@ -952,7 +952,7 @@ int main() {
         g_models = {
             { "http://hf/v1", { "qwen/a", "qwen/b", "deepseek/v4" } }
         };
-        user("refresh");
+        user("scan");
         law(completes("set model hf/q") == words_t{ "hf/qwen/a", "hf/qwen/b" } &&
                 completes("set models seed hf/d") == words_t{ "hf/deepseek/v4" } &&
                 completes("show models hf/d") == words_t{ "hf/deepseek/v4" },

@@ -1,13 +1,13 @@
-// refresh.cpp: refresh, the models of every endpoint and the tools of every MCP
+// scan.cpp: scan, the models of every endpoint and the tools of every MCP
 // server asked now: the one command that does, show reading what it brought
 
 #include "engine/registry.h"
 #include "engine/run.h"
 #include "engine/schema.h"
 
-static step_t compile_refresh(const words_t & args) {
+static step_t compile_scan(const words_t & args) {
     if (!args.empty()) {
-        fail(beyond({ "refresh" }, args));
+        fail(beyond({ "scan" }, args));
     }
     return [](context & ctx) {
         words_t out;
@@ -26,16 +26,16 @@ static step_t compile_refresh(const words_t & args) {
     };
 }
 
-static command make_refresh() {
-    command c = { { "refresh" }, false, compile_refresh, nullptr };
-    c.help    = "ask the servers again for their models and their tools";
+static command make_scan() {
+    command c = { { "scan" }, false, compile_scan, nullptr };
+    c.help    = "ask all the servers for their models and their tools";
     c.more =
-        R"(KiSS already asks them when it starts, when you add one, and every refresh-retry minutes when one did not answer.
-Use refresh when a server has changed: it asks them all now.)";
-    c.example = R"(refresh
+        R"(KiSS already scans each server when KiSS starts, when you add it, and every scan-pause seconds if it did not answer.
+Use scan when the models or the tools of a server have changed: it asks all the servers now.)";
+    c.example = R"(scan
 show models
 show tools)";
     return c;
 }
 
-ENGINE_COMMAND(make_refresh);
+ENGINE_COMMAND(make_scan);

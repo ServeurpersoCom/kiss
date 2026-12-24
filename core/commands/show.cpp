@@ -181,8 +181,7 @@ static command make_show() {
     command c = { { "show" }, true, compile_show, next_key_or_item };
     c.usage   = "<key> [name] | <module> [name]";
     c.help    = "show settings";
-    c.more =
-        "show models and show tools also list what the servers offer, as KiSS remembers it. refresh asks them again.";
+    c.more = "show models and show tools also list what the servers offer, as KiSS remembers it. scan asks them again.";
     c.example = R"(! all the endpoints, then their urls only
 show endpoints
 show endpoints url

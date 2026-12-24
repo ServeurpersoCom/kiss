@@ -14,7 +14,6 @@
 #include <atomic>
 #include <chrono>
 #include <mutex>
-#include <ratio>
 #include <set>
 
 // the groups the sources of a module serve for a configuration; a source that
@@ -36,7 +35,7 @@ static std::set<std::string> g_asking;
 
 // the servers never asked, and with failed those that failed, asked in threads
 // of their own, their answers remembered
-static void refresh(bool failed) {
+static void scan(bool failed) {
     const layer now = engine_running();
     for (const listing & l : listing_due(reader(now), failed)) {
         const std::string           key = l.module + "\n" + l.server + "\n" + l.signature;
@@ -58,11 +57,11 @@ static std::atomic<bool> g_moved{ true };
 void engine_tend() {
     static auto last = std::chrono::steady_clock::now();
     if (g_moved.exchange(false)) {
-        refresh(false);
+        scan(false);
     }
-    const std::chrono::duration<double, std::ratio<60>> pause(std::stod(*engine_get(REFRESH_RETRY)));
+    const std::chrono::duration<double> pause(std::stod(*engine_get(SCAN_PAUSE)));
     if (pause.count() > 0 && std::chrono::steady_clock::now() - last >= pause) {
-        refresh(true);
+        scan(true);
         last = std::chrono::steady_clock::now();
     }
 }

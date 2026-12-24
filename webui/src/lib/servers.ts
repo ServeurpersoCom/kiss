@@ -41,7 +41,7 @@ const asking = new Map<string, Promise<unknown>>();
 // with failed those that failed, asked now, their answers remembered by the
 // core, the thread reading the item of each tool by the name it is called by;
 // done once none is asked any more
-export async function refresh(failed = false): Promise<void> {
+export async function scan(failed = false): Promise<void> {
 	for (const { module, server, signature } of host.due(failed)) {
 		const key = [module, server, signature].join(NEWLINE);
 		if (asking.has(key)) continue;
@@ -57,7 +57,7 @@ export async function refresh(failed = false): Promise<void> {
 
 // why the servers of a module fail, those that failed asked again first
 export async function failing(module: Due['module']): Promise<string[]> {
-	await refresh(true);
+	await scan(true);
 	return host
 		.due(true)
 		.filter((d) => d.module === module && d.why)

@@ -20,5 +20,5 @@ struct listing {
 // failed those that failed too
 std::vector<listing> listing_due(const engine_reader & config, bool failed);
 
-// the key of the minutes between two tries of a server that failed
-constexpr const char * REFRESH_RETRY = "refresh-retry";
+// the key of the seconds between two tries of a server that failed
+constexpr const char * SCAN_PAUSE = "scan-pause";

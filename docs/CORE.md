@@ -234,9 +234,9 @@ tools of the host and those of every MCP server. KiSS remembers what each server
 it failed, and what only reads, `show` and completion, reads that memory. A server is asked:
 
 - in the background, once the configuration names it, at the start as after a change of its url, its
-  key or its headers, then every `refresh-retry` minutes while it fails;
+  key or its headers, then every `scan-pause` seconds while it fails;
 - when a `set` names an item of it that KiSS does not remember, that server alone;
-- by `refresh`, every server at once;
+- by `scan`, every server at once;
 - by a round of a turn, an MCP server with no session that did not fail.
 
 Each request for a list is given 10 seconds, or the `timeout` of its item when shorter, whatever a
@@ -432,7 +432,7 @@ with `show messages <id> last`. What the user types is theirs: no `from`, and th
 from it. A message for a conversation that answers waits as one of the user does, and enters
 between two rounds.
 
-`max-hops` bounds the count, 30 by default, and a model asks the user to raise it. It bounds a
+`max-hops` bounds the count, 100 by default, and a model asks the user to raise it. It bounds a
 chain, not how many conversations a model opens. A model out of a conversation, an MCP client,
 sends nothing.
 
