@@ -240,6 +240,12 @@ arrow.
 
 ## The configuration
 
+Where a thing is kept follows from what it holds for:
+
+- every conversation: the configuration, in the running-config until `write` keeps it;
+- one conversation: its own file, written at once, never a configuration;
+- one browser: that browser, as the width of the sidebar or a draft, never a server.
+
 A configuration is the running-config, in memory, the startup-config, which the host starts on, or a
 save by its name. Each one kept is a file of set lines, the startup-config listed among the saves.
 `copy running-config lab` keeps the running configuration as the save `lab`, `copy lab
