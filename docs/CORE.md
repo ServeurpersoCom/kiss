@@ -106,7 +106,8 @@ core/protocols/            one file per protocol an endpoint speaks: chat, messa
 core/lib/conversation.cpp|h
                            the conversations as a file, and their tree of entries
 core/lib/library.cpp|h     the conversations of a host, held in memory: what each follower is to
-                           apply, and the files it owes
+                           apply, and the files it owes; it tells its host each change and waits
+                           for none
 core/lib/actions.cpp|h     the actions of the user on the conversations, and the messages that
                            come due
 core/lib/turns.cpp|h       the turns of the conversations, one at most in each

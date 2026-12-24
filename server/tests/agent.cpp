@@ -100,7 +100,7 @@ static std::string agent_ran(const std::string & id, uint64_t question, const st
 
 static void agent_stop(const std::string & id) {
     library_follower page;
-    library_follow(page, 0, clock_now());
+    library_follow(page, clock_now());
     const json_doc    pulse = json_read(page.held.at(id).turn);
     const std::string first = json_text(yyjson_obj_get(yyjson_doc_get_root(pulse.get()), "id"));
     acted("stop", "{\"id\":" + json_quote(id) + ",\"turn\":" + json_quote(first) + "}");
@@ -110,7 +110,7 @@ static void agent_stop(const std::string & id) {
 // conversations is told
 static bool agent_busy(const std::string & id) {
     library_follower page;
-    library_follow(page, 0, clock_now());
+    library_follow(page, clock_now());
     const auto held = page.held.find(id);
     return held != page.held.end() && !held->second.turn.empty();
 }
@@ -562,7 +562,7 @@ int main() {
     library_follower watcher;
     std::string      seen;
     const auto       number = [&]() -> uint64_t {
-        seen += library_follow(watcher, 0, clock_now());
+        seen += library_follow(watcher, clock_now());
         const size_t at = seen.rfind("\"question\":");
         return at == std::string::npos ? 0 : std::stoull(seen.substr(at + 11));
     };
@@ -677,7 +677,7 @@ int main() {
         bool       asked   = false;
         when([&] {
             library_follower look;
-            library_follow(look, 0, clock_now());
+            library_follow(look, clock_now());
             const auto held = look.held.find(waiting.id);
             return asked    = held != look.held.end() && !held->second.asking.empty();
         });
@@ -700,14 +700,14 @@ int main() {
         // goes all the same
         agent_erase({ "gone-since", waiting.id });
         library_follower look;
-        library_follow(look, 0, clock_now());
+        library_follow(look, clock_now());
         law(look.held.find(waiting.id) == look.held.end(),
             "a conversation a batch erased goes though another it erased went since");
     }
     library_follower page;
     agent_attach();
     agent_attach();
-    library_follow(page, 0, clock_now());
+    library_follow(page, clock_now());
     message("page");
     const size_t count = entries().size();
     law(!acted("command", "{\"id\":" + json_quote(c.id) + ",\"input\":\"show version\"}").empty() &&
@@ -719,7 +719,7 @@ int main() {
     when([&] { return agent_grant(c.id, number(), "once").empty(); });
     std::string asked;
     when([&] {
-        asked += library_follow(page, 0, clock_now());
+        asked += library_follow(page, clock_now());
         return asked.find("\"kind\":\"run\",\"lines\":\"show version\"") != std::string::npos;
     });
     law(asked.find("\"lines\":\"show version\"") != std::string::npos, "the call asks the pages to run its lines");
@@ -729,7 +729,7 @@ int main() {
         "the first page that answers settles the call: " + called().result);
     law(!agent_ran(c.id, run, "! page ran too", true).empty() && called().result == "! page ran",
         "the answer of another page settles nothing more");
-    library_follow(page, 0, clock_now());
+    library_follow(page, clock_now());
     {
         std::lock_guard<std::mutex> lock(g_mutex);
         law(g_tools.back().find("client_config") != std::string::npos,
@@ -740,7 +740,7 @@ int main() {
     when([&] { return agent_grant(c.id, number(), "once").empty(); });
     asked.clear();
     when([&] {
-        asked += library_follow(page, 0, clock_now());
+        asked += library_follow(page, clock_now());
         return asked.find("\"kind\":\"run\"") != std::string::npos;
     });
     agent_detach();
@@ -949,23 +949,23 @@ int main() {
     engine_run("set models compaction-preserve-steps e/m 2", ENGINE_ADMIN);
 
     library_follower watching;
-    library_follow(watching, 0, clock_now());
+    library_follow(watching, clock_now());
     const auto resynced = [&] {
-        return library_follow(watching, 0, clock_now()).find("{\"set\":[],") == 0;
+        return library_follow(watching, clock_now()).find("{\"set\":[],") == 0;
     };
     engine_run("set endpoints key t9 llama.cpp", ENGINE_ADMIN);
     const bool added = resynced();
     engine_run("set endpoints key t9 sk-new-4321", ENGINE_ADMIN);
     const bool replaced = resynced() && seal_text("llama.cpp sk-new-4321", keychain_secrets()) == "llama.cpp <removed>";
     engine_run("set endpoints url other http://other/v1\nset endpoints key other sk-new-4321", ENGINE_ADMIN);
-    const bool shared = library_follow(watching, 0, clock_now()).empty();
+    const bool shared = library_follow(watching, clock_now()).empty();
     engine_run("no endpoints t9", ENGINE_ADMIN);
     const bool stays =
-        library_follow(watching, 0, clock_now()).empty() && seal_text("sk-new-4321", keychain_secrets()) == "<removed>";
+        library_follow(watching, clock_now()).empty() && seal_text("sk-new-4321", keychain_secrets()) == "<removed>";
     engine_run("no endpoints other", ENGINE_ADMIN);
     law(added && replaced && shared && stays && resynced() &&
             seal_text("sk-new-4321", keychain_secrets()) == "sk-new-4321" &&
-            library_follow(watching, 0, clock_now()).empty(),
+            library_follow(watching, clock_now()).empty(),
         "only a change of the active secrets sends a page every conversation again");
 
     conversation gone;

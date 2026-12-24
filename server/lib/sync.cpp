@@ -5,6 +5,7 @@
 
 #include "engine/engine.h"
 #include "lib/agent.h"
+#include "lib/changes.h"
 #include "lib/clock.h"
 #include "lib/http.h"
 #include "lib/json.h"
@@ -16,6 +17,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstdint>
 #include <functional>
 #include <mutex>
 #include <thread>
@@ -23,8 +25,8 @@
 // how long a stream waits for a change before it looks whether the page is
 // still there, and how long it stays silent at most, an empty message telling
 // a page that waits it is still there
-static const int TICK_MS = 1000;
-static const int IDLE_MS = 15000;
+static const int                  TICK_MS = 1000;
+static const std::chrono::seconds IDLE{ 15 };
 
 // how long a read waits once its stream is closed: the least a wait takes,
 // so a frame the page trickles ends at the first byte not there yet
@@ -91,13 +93,17 @@ void sync_events(httplib::ws::WebSocket & ws, const std::function<std::string(co
     }
     library_follower f;
     agent_attach();
-    for (int idle = 0; open();) {
-        const std::string events = library_follow(f, TICK_MS, clock_now());
-        idle                     = events.empty() ? idle + TICK_MS : 0;
-        if ((!events.empty() || idle >= IDLE_MS) && !ws.send(events)) {
+    auto told = std::chrono::steady_clock::now();
+    for (uint64_t seen = 0; open(); seen = changes_wait(seen, TICK_MS)) {
+        const std::string events = library_follow(f, clock_now());
+        const auto        now    = std::chrono::steady_clock::now();
+        if (events.empty() && now - told < IDLE) {
+            continue;
+        }
+        if (!ws.send(events)) {
             break;
         }
-        idle = idle >= IDLE_MS ? 0 : idle;
+        told = now;
     }
     agent_detach();
     closing(httplib::ws::CloseStatus::Normal, "");

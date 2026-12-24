@@ -16,6 +16,11 @@
 #include <string>
 #include <vector>
 
+// what the library tells its host at each change, the followers and the files
+// then having something to take; defined by the host, which wakes whoever
+// waits for it and calls nothing of the library there, its lock being held
+void library_changed();
+
 // the secrets of the files and events: a change sends every page a fresh
 // snapshot and makes the next write of each file whole
 void library_seal(words_t secrets);
@@ -131,10 +136,6 @@ struct library_file {
     bool                       gains = false;
 };
 
-// whether the library owes a file, after up to wait_ms for one; an erase its
-// host could not make is owed again once the wait is over
-bool library_owing(int wait_ms);
-
 // the files the library owes, each as it stands now, taken: what it owes
 // from then on is what changes after, and the files of the conversations
 // gone that no host told erased, owed with it again; a host whose files can
@@ -202,6 +203,5 @@ constexpr int LIBRARY_PROTOCOL = 2;
 // why its file is not written, or null once it is, and
 // what an entry a turn writes grew by: the text a string gained, a round or a
 // call that came, the items its protocol keeps, whole, a call whole once its
-// outcome came; it waits up to wait_ms for a change, a host with no thread
-// waiting none, nothing when none came
-std::string library_follow(library_follower & f, int wait_ms, double now);
+// outcome came; nothing when nothing changed
+std::string library_follow(library_follower & f, double now);

@@ -97,6 +97,7 @@ server/lib/place.cpp|h     the place the tools on files act on: this machine, or
                            reaches
 server/lib/store.cpp|h     the files of the conversations, one each in conversations/, read
                            once, then written and removed as the library owes them
+server/lib/changes.cpp|h   the wait of the streams of sync for the library to change
 server/lib/sync.cpp|h      the conversations over HTTP: the stream of events of a page, and its
                            actions
 server/lib/agent.cpp|h     the agent: the host of the turns, each on its own thread, doing the

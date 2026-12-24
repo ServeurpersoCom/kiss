@@ -117,7 +117,7 @@ int main() {
     // what a page following the conversations is told since it last read
     library_follower page;
     const auto       told = [&] {
-        return library_follow(page, 0, START);
+        return library_follow(page, START);
     };
     // an answer handed whole to the turn: its head, its body, its end
     const auto handed = [&](turn & t, double now, int status, const api_headers & headers, const std::string & body) {

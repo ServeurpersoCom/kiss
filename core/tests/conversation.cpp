@@ -8,6 +8,7 @@
 // gone; every follower, through any run of changes, read at any pace, holds
 // what a new follower gets
 
+#include "lib/changes.h"
 #include "lib/file.h"
 #include "lib/library.h"
 #include "lib/store.h"
@@ -15,6 +16,7 @@
 #include "yyjson.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -25,6 +27,7 @@
 #include <random>
 #include <stdexcept>
 #include <string>
+#include <thread>
 
 namespace fs = std::filesystem;
 
@@ -371,11 +374,11 @@ int main() {
     library_follower f;
     const words_t    secrets = { "sk-secret-0001" };
     library_seal(secrets);
-    const std::string first = library_follow(f, 0, NOW);
+    const std::string first = library_follow(f, NOW);
     law(first.find("{\"set\":[],\"value\":{\"protocol\":2,\"now\":1000,\"conversations\":") == 0 &&
             first.find(",\"conversations\":[{\"id\":\"one\"") != std::string::npos,
         "a follower first gets every conversation, with the protocol and the moment of the server");
-    law(library_follow(f, 10, NOW).empty(), "a follower gets nothing while nothing changes");
+    law(library_follow(f, NOW).empty(), "a follower gets nothing while nothing changes");
     const std::string pinned = library_change(
         "one",
         [](conversation & c) {
@@ -384,7 +387,7 @@ int main() {
             return std::string();
         },
         LIBRARY_UPDATE);
-    const std::string changed = library_follow(f, 10, NOW);
+    const std::string changed = library_follow(f, NOW);
     law(pinned.empty() && changed ==
                               "{\"set\":[\"one\",\"title\"],\"value\":\"key <removed>\"}\n"
                               "{\"set\":[\"one\",\"pinned\"],\"value\":null}\n",
@@ -400,7 +403,7 @@ int main() {
         "it");
     law(library_owed().empty(), "a file written is owed no more");
     law(library_change("one", [](conversation &) { return std::string("no"); }) == "no" &&
-            library_follow(f, 10, NOW).empty(),
+            library_follow(f, NOW).empty(),
         "a change refused changes nothing and tells nobody");
     {
         const auto snapshot = [&] {
@@ -419,7 +422,7 @@ int main() {
                 return std::string("no");
             },
             LIBRARY_REPLY);
-        law(refused == "no" && snapshot() == before && library_owed().empty() && library_follow(f, 0, NOW).empty(),
+        law(refused == "no" && snapshot() == before && library_owed().empty() && library_follow(f, NOW).empty(),
             "a refused reply leaves no message, title, time, branch, file or event behind");
     }
     {
@@ -435,7 +438,7 @@ int main() {
                 return std::string();
             },
             LIBRARY_REPLY);
-        const std::string appended = library_follow(f, 10, NOW);
+        const std::string appended = library_follow(f, NOW);
         law(appended.find("{\"add\":[\"one\",\"entries\"],") == 0 &&
                 appended.find("{\"set\":[\"one\",\"leaf\"],\"value\":\"live\"}") != std::string::npos &&
                 appended.find("\"title\"") == std::string::npos &&
@@ -445,10 +448,10 @@ int main() {
                 appended.find("\"time\":1000}") != std::string::npos,
             "an entry enters at the moment its host gives, in whole milliseconds");
         const std::string at = "[\"one\",\"entries\",3,";
-        law(library_grow("one", live, [](conversation_entry &) {}) && library_follow(f, 10, NOW).empty(),
+        law(library_grow("one", live, [](conversation_entry &) {}) && library_follow(f, NOW).empty(),
             "a follower knows the reply as soon as it enters");
         law(library_grow("one", live, [](conversation_entry & e) { e.rounds.emplace_back(); }) &&
-                library_follow(f, 10, NOW) ==
+                library_follow(f, NOW) ==
                     "{\"add\":" + at + "\"rounds\"],\"value\":{\"reasoning\":\"\",\"text\":\"\",\"calls\":[]}}\n",
             "a round that comes is pushed");
         library_grow("one", live, [](conversation_entry & e) {
@@ -459,12 +462,12 @@ int main() {
             e.rounds[0].text += "lo sk-secret-0001";
             e.rounds[0].calls[0].name += "sh";
         });
-        law(library_follow(f, 10, NOW) ==
+        law(library_follow(f, NOW) ==
                 "{\"add\":" + at + "\"rounds\",0,\"text\"],\"text\":\"Hello <removed>\"}\n" + "{\"add\":" + at +
                     "\"rounds\",0,\"calls\"],\"value\":{\"id\":\"c1\",\"name\":\"bash\",\"args\":\"{\\\"c\"}}\n",
             "what a string gained comes as text, sealed, a call that comes is pushed whole");
         library_grow("one", live, [](conversation_entry & e) { e.rounds[0].calls[0].result = "par sk-secret-0001"; });
-        law(library_follow(f, 10, NOW) ==
+        law(library_follow(f, NOW) ==
                 "{\"add\":" + at + "\"rounds\",0,\"calls\",0,\"result\"],\"text\":\"par <removed>\"}\n",
             "the output a running call gives comes as text, sealed");
         library_grow("one", live, [](conversation_entry & e) {
@@ -472,34 +475,33 @@ int main() {
             e.rounds[0].calls[0].result = "done";
             e.rounds[0].calls[0].ok     = true;
         });
-        law(library_follow(f, 10, NOW) ==
+        law(library_follow(f, NOW) ==
                 "{\"set\":" + at + "\"rounds\",0,\"calls\",0],\"value\":{\"id\":\"c1\",\"name\":\"bash\",\"args\":" +
                     "\"{\\\"c\\\":1}\",\"result\":\"done\",\"ok\":true}}\n",
             "a call whose outcome came is set whole, its result in place of the output it gave");
         library_follower late;
-        library_follow(late, 0, NOW);
+        library_follow(late, NOW);
         library_grow("one", live, [](conversation_entry & e) { e.rounds[0].text += "!"; });
-        law(library_follow(late, 10, NOW) == "{\"add\":" + at + "\"rounds\",0,\"text\"],\"text\":\"!\"}\n",
+        law(library_follow(late, NOW) == "{\"add\":" + at + "\"rounds\",0,\"text\"],\"text\":\"!\"}\n",
             "a follower that came during a turn gets what grew since it came");
         library_grow("one", live, [](conversation_entry & e) { e.rounds[0].reasoning = "try sk-sec"; });
-        library_follow(late, 0, NOW);
+        library_follow(late, NOW);
         library_grow("one", live, [](conversation_entry & e) { e.rounds[0].reasoning += "ret-0001 here"; });
-        law(library_follow(late, 0, NOW) ==
+        law(library_follow(late, NOW) ==
                 "{\"set\":" + at + "\"rounds\",0,\"reasoning\"],\"value\":\"try <removed> here\"}\n",
             "a secret split across events replaces just the field it spans");
         law(!library_grow("one", "gone", [](conversation_entry &) {}), "an entry gone grows no more");
         library_turn("one", "{\"round\":1,\"phase\":\"writing\"}");
-        law(library_follow(late, 10, NOW) ==
-                "{\"set\":[\"one\",\"turn\"],\"value\":{\"round\":1,\"phase\":\"writing\"}}\n",
+        law(library_follow(late, NOW) == "{\"set\":[\"one\",\"turn\"],\"value\":{\"round\":1,\"phase\":\"writing\"}}\n",
             "a follower is told the pulse of a turn");
         library_turn("one", "");
-        law(library_follow(late, 10, NOW) == "{\"set\":[\"one\",\"turn\"],\"value\":null}\n", "and that it ended");
+        law(library_follow(late, NOW) == "{\"set\":[\"one\",\"turn\"],\"value\":null}\n", "and that it ended");
         store_keep();
         library_grow("one", live, [](conversation_entry & e) { e.rounds[0].text += "?"; });
-        library_follow(late, 10, NOW);
+        library_follow(late, NOW);
         const bool unowed = library_owed().empty();
         library_keep("one");
-        const bool  told = !library_follow(late, 10, NOW).empty();
+        const bool  told = !library_follow(late, NOW).empty();
         std::string grown;
         store_keep();
         law(library_unwritten("one").empty() && file_load(root / "one.json", SIZE_MAX, grown).empty() &&
@@ -587,35 +589,34 @@ int main() {
         library_keep("one");
         library_seal(secrets);
         store_keep();
-        library_follow(late, 10, NOW);
+        library_follow(late, NOW);
         library_asking("one", "{\"kind\":\"call\",\"tool\":\"x\",\"args\":\"{}\"}");
-        law(library_follow(late, 10, NOW) ==
+        law(library_follow(late, NOW) ==
                 "{\"set\":[\"one\",\"asking\"],\"value\":{\"kind\":\"call\",\"tool\":\"x\",\"args\":\"{}\"}}\n",
             "a follower is told what a turn asks the user");
         library_asking("one", "");
-        law(library_follow(late, 10, NOW) == "{\"set\":[\"one\",\"asking\"],\"value\":null}\n",
-            "and that it asks no more");
+        law(library_follow(late, NOW) == "{\"set\":[\"one\",\"asking\"],\"value\":null}\n", "and that it asks no more");
         library_written("one", "disk \"full\"");
-        const std::string unwritten = library_follow(late, 10, NOW);
+        const std::string unwritten = library_follow(late, NOW);
         library_written("one", "disk \"full\"");
-        const bool       once = library_follow(late, 10, NOW).empty();
+        const bool       once = library_follow(late, NOW).empty();
         library_follower came;
         const bool       held =
-            library_follow(came, 0, NOW).find("{\"set\":[\"one\",\"unwritten\"],\"value\":\"disk \\\"full\\\"\"}\n") !=
+            library_follow(came, NOW).find("{\"set\":[\"one\",\"unwritten\"],\"value\":\"disk \\\"full\\\"\"}\n") !=
             std::string::npos;
         library_written("one", "");
         law(unwritten == "{\"set\":[\"one\",\"unwritten\"],\"value\":\"disk \\\"full\\\"\"}\n" && once && held &&
-                library_follow(late, 10, NOW) == "{\"set\":[\"one\",\"unwritten\"],\"value\":null}\n",
+                library_follow(late, NOW) == "{\"set\":[\"one\",\"unwritten\"],\"value\":null}\n",
             "a follower is told why the file of a conversation is not written, once, one that comes too, and that "
             "it is written again");
-        library_follow(f, 10, NOW);
+        library_follow(f, NOW);
     }
     library_remove({ "one" });
     const bool stands = fs::exists(root / "one.json");
     store_keep();
     law(listed().empty() && stands && !fs::exists(root / "one.json") && fs::exists(root / "two.json"),
         "an erased conversation goes at once, its file alone once the store keeps it");
-    law(library_follow(f, 10, NOW) == "{\"set\":[\"one\"],\"value\":null}\n",
+    law(library_follow(f, NOW) == "{\"set\":[\"one\"],\"value\":null}\n",
         "a follower gets an erased conversation as null");
     {
         // another writer of the same files, as a second tab of a browser is
@@ -625,18 +626,18 @@ int main() {
         conversation fresh;
         fresh.id = "fresh";
         library_taken({ theirs, fresh }, {}, {});
-        const std::string told = library_follow(f, 0, NOW);
+        const std::string told = library_follow(f, NOW);
         law(told.find("{\"set\":[\"two\"],\"value\":{") != std::string::npos &&
                 told.find("\"title\":\"theirs\"") != std::string::npos &&
                 told.find("{\"set\":[\"fresh\"],\"value\":{") != std::string::npos && library_owed().empty(),
             "a conversation stored elsewhere is taken as its file holds it, a follower told it whole, no file owed");
         fresh.title = "again";
         library_taken({ fresh }, {}, {});
-        law(library_follow(f, 0, NOW).find("{\"set\":[\"fresh\"],\"value\":{\"id\":\"fresh\",\"title\":\"again\"") !=
+        law(library_follow(f, NOW).find("{\"set\":[\"fresh\"],\"value\":{\"id\":\"fresh\",\"title\":\"again\"") !=
                 std::string::npos,
             "one a follower holds already is told whole again");
         library_taken({}, { "fresh" }, {});
-        law(library_follow(f, 0, NOW) == "{\"set\":[\"fresh\"],\"value\":null}\n" && library_owed().empty(),
+        law(library_follow(f, NOW) == "{\"set\":[\"fresh\"],\"value\":null}\n" && library_owed().empty(),
             "one erased elsewhere is let go, its erase owed to no one");
         // two writers of one conversation, each holding what the other does
         // not know: a message and its reply, the file stored
@@ -808,6 +809,23 @@ int main() {
         library_taken({}, { "filed" }, {});
     }
     {
+        // the wait of the server on the library, with no time given to it
+        const uint64_t seen = changes_wait(0, 0);
+        library_load({});
+        const uint64_t now = changes_wait(seen, 0);
+        law(now != seen && changes_wait(now, 0) == now,
+            "a change that comes before a wait ends it, and that one alone");
+        const auto  start = std::chrono::steady_clock::now();
+        std::thread later([] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            library_load({});
+        });
+        const bool  woken = changes_wait(now, 5000) != now;
+        later.join();
+        law(woken && std::chrono::steady_clock::now() - start < std::chrono::seconds(2),
+            "a change that comes during a wait ends it at once");
+    }
+    {
         // a file the store cannot erase stays owed: the conversation would
         // come back at the next start
         conversation stuck;
@@ -820,13 +838,10 @@ int main() {
         store_keep();
         const bool kept = fs::exists(root / "stuck.json");
         fs::remove_all(root / "stuck.json" / "held");
-        // nothing changes in the library: the keeper is told to try again
-        const bool again = library_owing(0);
         store_keep();
-        const bool rested = !library_owing(0);
-        law(kept && again && rested && !fs::exists(root / "stuck.json") && library_owed().empty(),
+        law(kept && !fs::exists(root / "stuck.json") && library_owed().empty(),
             "a file the store could not erase is owed, and tried again, until it erases it");
-        library_follow(f, 10, NOW);
+        library_follow(f, NOW);
     }
 
     {
@@ -1014,15 +1029,15 @@ int main() {
             }
             for (int k = 0; k < 3; k++) {
                 if (fair(pace[k])) {
-                    take(pages[k], library_follow(followers[k], 0, NOW));
+                    take(pages[k], library_follow(followers[k], NOW));
                 }
             }
             if (step % 20 == 19) {
                 library_follower fresh;
                 page_t           now;
-                take(now, library_follow(fresh, 0, NOW));
+                take(now, library_follow(fresh, NOW));
                 for (int k = 0; k < 3; k++) {
-                    take(pages[k], library_follow(followers[k], 0, NOW));
+                    take(pages[k], library_follow(followers[k], NOW));
                     held = held && !pages[k].lost && held_by(pages[k]) == held_by(now);
                 }
                 held = held && now.protocol == LIBRARY_PROTOCOL;

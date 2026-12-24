@@ -712,6 +712,9 @@ __attribute__((export_name("taken"))) int taken(double now, const char * text, s
     });
 }
 
+// the page asks what changed after each thing it does: nothing waits to be told
+void library_changed() {}
+
 // what the page holds of the conversations, as a page that follows a server
 static library_follower g_page;
 
@@ -723,7 +726,7 @@ __attribute__((export_name("follow"))) int follow(int over, double now) {
         if (over) {
             g_page = {};
         }
-        return library_follow(g_page, 0, now);
+        return library_follow(g_page, now);
     });
 }
 

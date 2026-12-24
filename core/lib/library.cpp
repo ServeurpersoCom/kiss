@@ -9,8 +9,6 @@
 #include "lib/log.h"
 
 #include <algorithm>
-#include <chrono>
-#include <condition_variable>
 #include <cstdint>
 #include <mutex>
 #include <set>
@@ -59,22 +57,21 @@ static words_t entries_of(const conversation & c) {
     return ids;
 }
 
-static std::mutex              g_mutex;
-static std::condition_variable g_changed;
-static std::vector<held>       g_held;
-static uint64_t                g_version = 0;
+static std::mutex        g_mutex;
+static std::vector<held> g_held;
+static uint64_t          g_version = 0;
 // how many times conversations went, so a follower looks for those gone only
 // when some did
-static uint64_t                g_went    = 0;
+static uint64_t          g_went    = 0;
 // the conversations gone whose file is still to remove
-static words_t                 g_gone;
+static words_t           g_gone;
 // the conversations gone whose file a host took to erase and has not told
 // erased yet: owed again with whatever the library owes next
-static words_t                 g_erasing;
+static words_t           g_erasing;
 // the secrets of the running configuration and when the pages last
 // needed every conversation again
-static words_t                 g_sealed;
-static uint64_t                g_resealed = 0;
+static words_t           g_sealed;
+static uint64_t          g_resealed = 0;
 
 void library_seal(words_t secrets) {
     std::lock_guard<std::mutex> lock(g_mutex);
@@ -86,7 +83,7 @@ void library_seal(words_t secrets) {
     for (held & h : g_held) {
         h.whole = true;
     }
-    g_changed.notify_all();
+    library_changed();
 }
 
 static std::vector<held>::iterator find_held(const std::string & id) {
@@ -111,7 +108,7 @@ void library_load(std::vector<conversation> found) {
     sort_held();
     // those that came are told to whoever follows already
     ++g_version;
-    g_changed.notify_all();
+    library_changed();
 }
 
 void library_each(const std::function<void(const conversation &)> & read_one) {
@@ -178,7 +175,7 @@ void library_create(const conversation & c) {
     h.owed      = true;
     g_held.push_back(std::move(h));
     sort_held();
-    g_changed.notify_all();
+    library_changed();
 }
 
 std::string library_change(const std::string &                                id,
@@ -249,7 +246,7 @@ std::string library_change(const std::string &                                id
     if (edit == LIBRARY_CHANGE || it->updated == it->version) {
         sort_held();
     }
-    g_changed.notify_all();
+    library_changed();
     return "";
 }
 
@@ -258,7 +255,7 @@ void library_keep(const std::string & id) {
     const auto                  it = find_held(id);
     if (it != g_held.end()) {
         it->owed = true;
-        g_changed.notify_all();
+        library_changed();
     }
 }
 
@@ -282,7 +279,7 @@ bool library_grow(const std::string &                               id,
             if (std::find(it->grown.begin(), it->grown.end(), entry) == it->grown.end()) {
                 it->grown.push_back(entry);
             }
-            g_changed.notify_all();
+            library_changed();
             return true;
         }
     }
@@ -295,7 +292,7 @@ void library_turn(const std::string & id, const std::string & pulse) {
     if (it != g_held.end()) {
         it->turn    = pulse;
         it->version = ++g_version;
-        g_changed.notify_all();
+        library_changed();
     }
 }
 
@@ -305,7 +302,7 @@ void library_asking(const std::string & id, const std::string & question) {
     if (it != g_held.end()) {
         it->asking  = question;
         it->version = ++g_version;
-        g_changed.notify_all();
+        library_changed();
     }
 }
 
@@ -316,7 +313,7 @@ void library_waiting(const std::string & id, const std::vector<turn_waiting> & m
         it->waiting = messages;
         it->version = ++g_version;
         it->queued  = messages.empty() ? 0 : it->version;
-        g_changed.notify_all();
+        library_changed();
     }
 }
 
@@ -338,7 +335,7 @@ void library_written(const std::string & id, const std::string & unwritten) {
     if (it->unwritten != unwritten) {
         it->unwritten = unwritten;
         it->version   = ++g_version;
-        g_changed.notify_all();
+        library_changed();
     }
 }
 
@@ -356,7 +353,7 @@ void library_remove(const words_t & ids) {
         g_gone.push_back(id);
         ++g_went;
         ++g_version;
-        g_changed.notify_all();
+        library_changed();
         const log_scope scope({ log_current().origin, id });
         log_info("Library", "Erased");
     }
@@ -448,20 +445,8 @@ library_took library_taken(std::vector<conversation>                  found,
     }
     sort_held();
     ++g_version;
-    g_changed.notify_all();
+    library_changed();
     return took;
-}
-
-// whether a file is owed, under the lock
-static bool owing() {
-    return !g_gone.empty() || std::any_of(g_held.begin(), g_held.end(), [](const held & h) { return h.owed; });
-}
-
-bool library_owing(int wait_ms) {
-    std::unique_lock<std::mutex> lock(g_mutex);
-    // an erase its host could not make wakes no one: it is owed again once
-    // the wait is over, so its host tries it again at that pace
-    return g_changed.wait_for(lock, std::chrono::milliseconds(wait_ms), owing) || !g_erasing.empty();
 }
 
 std::vector<library_file> library_owed(bool gains) {
@@ -662,11 +647,8 @@ static std::string turn_of(const held & h, library_held & mine) {
     return out;
 }
 
-std::string library_follow(library_follower & f, int wait_ms, double now) {
-    std::unique_lock<std::mutex> lock(g_mutex);
-    if (f.started && wait_ms > 0) {
-        g_changed.wait_for(lock, std::chrono::milliseconds(wait_ms), [&] { return g_version != f.seen; });
-    }
+std::string library_follow(library_follower & f, double now) {
+    std::lock_guard<std::mutex> lock(g_mutex);
     // nothing changed since the follower last asked: nothing to tell, whatever
     // the library holds
     if (f.started && f.seen == g_version) {

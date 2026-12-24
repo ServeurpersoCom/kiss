@@ -32,9 +32,9 @@
 // where a server kept its startup-config before it kept a folder
 static const char * const FORMER_STARTUP = "server.conf";
 
-// how long the writer of the files waits for the library to owe one, before
-// it looks whether the process ends
-static const int STORE_TICK_MS = 100;
+// how often the files the library owes are written, an erase the disk refused
+// tried again
+static const std::chrono::milliseconds STORE_TICK{ 100 };
 
 // how often the schedule is looked at, a message being due to the minute
 static const std::chrono::seconds SCHEDULE_TICK{ 1 };
@@ -110,12 +110,10 @@ int main(int argc, char ** argv) {
     }
     engine_erasing(agent_erase);
     store_open(conversations);
-    // the files follow the library as a page does, written as it owes them
     quit_thread([] {
         while (!quit_ending()) {
-            if (library_owing(STORE_TICK_MS)) {
-                store_keep();
-            }
+            store_keep();
+            std::this_thread::sleep_for(STORE_TICK);
         }
     });
 

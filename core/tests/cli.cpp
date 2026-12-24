@@ -61,6 +61,8 @@ bool log_enabled(log_level) {
 
 void log_output(log_level, const char *, const std::string &) {}
 
+void library_changed() {}
+
 std::string prompts_page_json() {
     return "{}";
 }

@@ -135,10 +135,10 @@ add_custom_command(TARGET protocol_test POST_BUILD COMMAND protocol_test)
 # once built, a broken law failing the build
 add_executable(conversation_test core/tests/conversation.cpp core/lib/conversation.cpp core/lib/library.cpp
                core/engine/parse.cpp core/engine/seal.cpp core/engine/text.cpp server/lib/store.cpp
-               server/lib/file.cpp server/lib/log-server.cpp core/lib/log.cpp)
+               server/lib/changes.cpp server/lib/file.cpp server/lib/log-server.cpp core/lib/log.cpp)
 target_include_directories(conversation_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/core
                            ${CMAKE_CURRENT_SOURCE_DIR}/server)
-target_link_libraries(conversation_test PRIVATE yyjson)
+target_link_libraries(conversation_test PRIVATE yyjson Threads::Threads)
 add_custom_command(TARGET conversation_test POST_BUILD COMMAND conversation_test)
 
 # cli_test: the laws of the CLI on the core alone, the test its whole host, run

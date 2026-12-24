@@ -99,7 +99,7 @@ int main() {
 
     library_follower watching;
     const auto       events = [&] {
-        return library_follow(watching, 0, NOW);
+        return library_follow(watching, NOW);
     };
     events();
     const bool pinned = run("pin", "{\"id\":" + quoted(id) + ",\"pinned\":true}").status == 0 && held(id)->pinned;
@@ -190,12 +190,12 @@ int main() {
         const bool        alone = held(lined.created)->entries.empty();
         // another writer of the same files stores the conversation meanwhile
         library_follower  page;
-        library_follow(page, 0, NOW);
+        library_follow(page, NOW);
         conversation theirs = *held(lined.created);
         theirs.pinned       = true;
         actions_taken({ theirs }, {}, NOW);
         const bool still =
-            library_follow(page, 0, NOW).find("\"waiting\"],\"value\":[{\"id\":\"" + entry) != std::string::npos;
+            library_follow(page, NOW).find("\"waiting\"],\"value\":[{\"id\":\"" + entry) != std::string::npos;
         // the user gives it other words, and sends one more that they take
         // back
         const std::string of       = target + ",\"entry\":";
@@ -277,7 +277,7 @@ int main() {
         const words_t     kept  = actions_taken({ titled }, {}, NOW).going;
         const auto        grown = held(id);
         library_follower  came;
-        const std::string told  = library_follow(came, 0, NOW);
+        const std::string told  = library_follow(came, NOW);
         const bool        still = told.find("\"asking\"],\"value\":{\"kind\":\"call\"}") != std::string::npos &&
                            told.find(quoted(id) + ",\"turn\"],\"value\":{") != std::string::npos;
         const bool goes = kept == words_t{ id } && running()->state != TURN_DONE && grown->title == "titled" &&
