@@ -31,8 +31,12 @@ std::string prompts_marked(std::string text, const prompt_marks & marks) {
     return text;
 }
 
-std::string prompts_page_description(const prompt_marks & marks) {
-    return prompts_marked(json_text(yyjson_obj_get(entry("tools", TOOL_CONFIG), "description")), marks);
+std::string prompts_page_description(bool attached) {
+    return prompts_marked(json_text(yyjson_obj_get(entry("tools", TOOL_CONFIG), "description")),
+                          {
+                              { "page",         json_text(entry("page",            attached ? "attached" : "detached")) },
+                              { "conversation", attached ? json_text(entry("page", "conversation")) : ""                }
+    });
 }
 
 std::string prompts_page_input() {

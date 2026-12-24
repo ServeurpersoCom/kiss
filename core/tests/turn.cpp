@@ -754,6 +754,66 @@ int main() {
         turn_stopped(t, START + 4 * TICK);
     }
 
+    // the automations, messages that enter by themselves once a reply ended
+    {
+        const auto held = [&] {
+            conversation out;
+            library_read(id, [&](const conversation & c) { out = c; });
+            return out;
+        };
+        // the messages of the user as the conversation holds them
+        const auto said = [&] {
+            std::string out;
+            for (const conversation_entry & e : held().entries) {
+                if (e.role == ROLE_USER) {
+                    out += "|" + e.text + (e.automation ? "#" + std::to_string(e.automation) : "");
+                }
+            }
+            return out;
+        };
+        const auto goes = [&](const std::function<void(turn &)> & ends, const std::string & scheduled = "") {
+            const auto t = std::make_shared<turn>();
+            open(*t, START, "go", scheduled);
+            library_change(id, [&](conversation & c) {
+                c.title = "Demo";
+                return std::string();
+            });
+            ends(*t);
+            return t;
+        };
+        const auto answers = [&](turn & t) {
+            stream(t, START + TICK, TEXT + DONE);
+        };
+        engine_run("no chat automation 2", ENGINE_ADMIN);
+        law(goes(answers)->state == TURN_DONE && said() == "|go", "an automation taken back writes nothing");
+        engine_run("set chat automation 2 second\nset chat automation 1 'title {title}'\nset chat automation 10 tenth",
+                   ENGINE_ADMIN);
+        const auto t = goes(answers);
+        law(t->state == TURN_STREAMING && said() == "|go|title Demo#1" && held().entries[1].rounds[0].text == "done",
+            "an automation enters once the reply to the message it counts to ended, holding the title: " + said());
+        stream(*t, START + 2 * TICK, TEXT + DONE);
+        law(t->state == TURN_DONE && said() == "|go|title Demo#1",
+            "it enters a thread once, and counts for no message of the user: " + said());
+        const auto w     = goes([&](turn & t) {
+            turn_waits(t, random_uuid(), "mine");
+            answers(t);
+        });
+        const bool first = said() == "|go|mine";
+        for (int i = 2; i < 5; i++) {
+            stream(*w, START + i * TICK, TEXT + DONE);
+        }
+        law(first && w->state == TURN_DONE && said() == "|go|mine|title Demo#1|second#2",
+            "a message of the user enters first, then each automation in the order of its number: " + said());
+        law(goes([&](turn & t) { turn_stopped(t, START + TICK); })->state == TURN_DONE && said() == "|go",
+            "none enters after a reply that did not end well");
+        law(goes(answers, "2026-12-24T09:00")->alone && !goes(answers)->alone,
+            "after a scheduled message nobody is there to agree to what an automation runs either");
+        law(engine_run("set chat automation x go", ENGINE_ADMIN).text.find("counts no messages") != std::string::npos &&
+                !engine_run("set chat automation 0 go", ENGINE_ADMIN).ok,
+            "an automation is named by a number of messages");
+        engine_run("no chat automation 1\nno chat automation 10", ENGINE_ADMIN);
+    }
+
     // an MCP server of the 2025 era, old, whose url no client reaches, so
     // nothing but the law answers it; then one that does not answer
     {

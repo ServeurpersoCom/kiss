@@ -38,6 +38,8 @@ modules
   chat
     model <model>                   none, the one model of the one endpoint
     system-prompt <text>            none
+    automation <count> <message>    2 in the factory configuration, a title asked: a message that
+                                    enters every conversation once, after that many of the user
   conversation                      in a conversation only, kept by it and by no configuration
     model <model>                   none, chat model
     title <title>                   its first message, 60 characters at most
@@ -430,6 +432,24 @@ the conversation keeps says so. An endpoint gone leaves the conversation on an e
 never on another model.
 
 A conversation takes its title from its first message; one the CLI opened has none until then.
+
+### Automations
+
+```
+set chat automation 10 "Note in your memory what we decided"
+no chat automation 2
+```
+
+An automation is a message that enters every conversation as one of the user, once: when the reply
+to their message of its number ended, or a later one, in a turn like any other. The entry holds the
+message with `{title}` replaced by the title of the conversation, and `automation`, its number. The
+messages of the user that wait enter first, then the automations due, the lowest number first; none
+enters after a reply stopped or failed, and none counts as a message of the user. A branch that
+opens before it has it enter again.
+
+The factory configurations hold one, `chat automation 2`, which asks the model to title the
+conversation with `set conversation title`, unless somebody did. Its text is the only thing that
+makes it a title: another one, set under the same number, takes its place.
 
 ### Scheduled messages
 

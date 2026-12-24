@@ -243,7 +243,7 @@ describe('a detached page', () => {
 		const sent = network(
 			endpoint([calling('config', lines)], [{ content: 'steered' }], [calling('config', lines)])
 		);
-		await k.run(`${WITH_E}\nset tools use config ask`, 'user');
+		await k.run(`${WITH_E}\nset tools use config ask\nno chat automation 2`, 'user');
 		const id = await k.say('go');
 		const c = () => k.app.conversations.find((x) => x.id === id)!;
 		await vi.waitFor(() => expect(k.askOf(id)?.kind).toBe('grant'));

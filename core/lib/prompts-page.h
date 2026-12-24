@@ -16,9 +16,9 @@ std::string prompts_marked(std::string text, const prompt_marks & marks);
 // the prompts.json of the page, as whoever hosts these texts embeds it
 std::string prompts_page_json();
 
-// the description of the config tool of the page, each {mark} replaced by
-// its value
-std::string prompts_page_description(const prompt_marks & marks);
+// the description of the config tool of the page, as the agent of the page
+// reads it, or as the one of the server its pages are attached to does
+std::string prompts_page_description(bool attached);
 
 // the JSON schema of the arguments of the config tool of the page
 std::string prompts_page_input();

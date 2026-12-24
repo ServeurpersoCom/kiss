@@ -191,7 +191,8 @@ static const check_t & file() {
             return all;
         };
         const fields_t messages = {
-            { USER, object(with({ { "role", constant(USER) }, { "text", string } }), { { "scheduled", string } }) },
+            { USER, object(with({ { "role", constant(USER) }, { "text", string } }),
+             { { "scheduled", string }, { "automation", number } }) },
             { ASSISTANT, object(with({ { "role", constant(ASSISTANT) }, { "rounds", array(round) } }),
              { { "error", string }, { "stats", stats }, { "compaction", yes } }) },
             { CLI, object(with(
@@ -308,8 +309,9 @@ static conversation_entry entry_of(yyjson_val * v) {
     yyjson_val * x;
     switch (e.role) {
         case ROLE_USER:
-            e.text      = field_text(v, "text");
-            e.scheduled = field_text(v, "scheduled");
+            e.text       = field_text(v, "text");
+            e.scheduled  = field_text(v, "scheduled");
+            e.automation = (size_t) yyjson_get_num(yyjson_obj_get(v, "automation"));
             break;
         case ROLE_ASSISTANT:
             yyjson_arr_foreach(yyjson_obj_get(v, "rounds"), i, n, x) {
@@ -512,6 +514,9 @@ static yyjson_mut_val * message_val(yyjson_mut_doc * d, const conversation_entry
             json_ref(d, o, "text", e.text);
             if (!e.scheduled.empty()) {
                 json_ref(d, o, "scheduled", e.scheduled);
+            }
+            if (e.automation) {
+                yyjson_mut_obj_add_uint(d, o, "automation", e.automation);
             }
             break;
         case ROLE_ASSISTANT:
@@ -730,14 +735,16 @@ size_t conversation_say(conversation &                     c,
                         const std::string &                text,
                         const std::string &                id,
                         double                             now,
-                        const std::string &                scheduled) {
+                        const std::string &                scheduled,
+                        size_t                             automation) {
     if (c.title.empty()) {
         c.title = conversation_cut(text, TITLE_LENGTH);
     }
     conversation_entry e;
-    e.role      = ROLE_USER;
-    e.text      = text;
-    e.scheduled = scheduled;
+    e.role       = ROLE_USER;
+    e.text       = text;
+    e.scheduled  = scheduled;
+    e.automation = automation;
     return conversation_append(c, parent, std::move(e), id, now);
 }
 

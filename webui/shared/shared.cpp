@@ -543,10 +543,7 @@ __attribute__((export_name("engine_path"))) int engine_path(const char * text, s
 static std::vector<tool> page_tools(const engine_reader &) {
     tool t;
     t.suffix      = TOOL_CONFIG;
-    t.description = prompts_page_description({
-        { "page",         "this chat page" },
-        { "conversation", ""               }
-    });
+    t.description = prompts_page_description(false);
     t.input       = prompts_page_input();
     return { t };
 }

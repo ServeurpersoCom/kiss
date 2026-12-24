@@ -334,6 +334,7 @@ int main() {
                                                             << "set chat system-prompt 'be brief'\n"
                                                             << "set models compaction-trigger-tokens e/m 100\n"
                                                             << "set models compaction-preserve-steps e/m 2\n"
+                                                            << "no chat automation 2\n"
                                                             << "set mcp url down " << at << "/down\n"
                                                             << "set mcp url twin " << at << "/twin\n";
     laws_factory();

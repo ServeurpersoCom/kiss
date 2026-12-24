@@ -30,7 +30,7 @@ describe('the engine of the server, hosting the page', () => {
 	it('starts on the factory configuration and the one of the site, telling what stays out', async () => {
 		const k = await page('set chat system-prompt site\nset nothing x');
 		expect(k.skipped).toEqual(['line 2: unknown key "nothing"']);
-		expect((await k.run('show chat', 'user')).text).toBe(
+		expect((await k.run('show chat | exclude automation', 'user')).text).toBe(
 			'set chat model ""\nset chat system-prompt site'
 		);
 		expect(k.settings.get('chat system-prompt')).toBe('site');

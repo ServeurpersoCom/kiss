@@ -63,12 +63,7 @@ size_t turn_attached(int more) {
 tool turn_page_tool() {
     tool t;
     t.suffix      = AGENT_CLIENT_TOOL;
-    t.description = prompts_page_description({
-        { "page",         "every KiSS page attached to this server"                       },
-        { "conversation",
-         " A page holds no conversation of this server, this one included: its conversation "
-          "keys and compact fail there, they are lines of the config tool of the server." }
-    });
+    t.description = prompts_page_description(true);
     t.input       = prompts_page_input();
     return t;
 }
@@ -212,10 +207,11 @@ static void rest(turn & t, double now, const std::string & parent) {
     if (!t.waiting.empty()) {
         const turn_waiting next = t.waiting.front();
         t.waiting.erase(t.waiting.begin());
-        t.compact         = false;
-        const bool enters = reply(t, now, [&](conversation & c) {
-                                return c.entries[conversation_say(c, parent, next.text, next.id, now)].id;
-                            }).empty();
+        t.compact = false;
+        const bool enters =
+            reply(t, now, [&](conversation & c) {
+                return c.entries[conversation_say(c, parent, next.text, next.id, now, {}, next.automation)].id;
+            }).empty();
         if (!enters) {
             t.waiting.clear();
         }
@@ -242,7 +238,8 @@ static void begin(turn & t, double now) {
     t.context.reset();
     library_read(t.id, [&](const conversation & c) {
         for (const conversation_entry * e : conversation_path(c, t.entry)) {
-            if (e->role == ROLE_USER) {
+            // nobody came between a scheduled message and the automation after it
+            if (e->role == ROLE_USER && !e->automation) {
                 t.alone = !e->scheduled.empty();
             }
             if (e->role == ROLE_ASSISTANT && e->id != t.entry) {
@@ -279,6 +276,33 @@ static void lined(turn & t, double now, const std::string & output, bool ok, boo
         return;
     }
     rest(t, now, t.first);
+}
+
+// the automation due once the reply ended, the lowest whose number the messages
+// of the user in the thread reached and that wrote none of them, its {title}
+// the one of the conversation
+static std::optional<turn_waiting> automation(turn & t) {
+    std::map<size_t, std::string> all;
+    engine_with([&](const engine_reader & config) {
+        for (const std::string & count : config.names("chat")) {
+            all[std::stoull(count)] = config.get("chat automation", count).value_or("");
+        }
+    });
+    std::optional<turn_waiting> due;
+    library_read(t.id, [&](const conversation & c) {
+        size_t said = 0;
+        for (const conversation_entry * e : conversation_path(c, t.entry)) {
+            said += e->role == ROLE_USER && !e->automation;
+            all.erase(e->automation);
+        }
+        if (!all.empty() && all.begin()->first <= said) {
+            const std::string text = prompts_marked(all.begin()->second, {
+                                                                             { "title", c.title }
+            });
+            due                    = turn_waiting{ conversation_next(t.seed), text, t.origin, all.begin()->first };
+        }
+    });
+    return due;
 }
 
 // the reply ends: after a stop no call runs, and the reply keeps what settled
@@ -345,6 +369,12 @@ static void finish(turn & t, double now, const std::optional<std::string> & erro
            !failed     ? "" :
            why.empty() ? error->c_str() :
                          why.c_str());
+    // an automation enters as a message that waited, those of the user first
+    if (!error && !t.compact && t.waiting.empty()) {
+        if (const auto due = automation(t)) {
+            t.waiting.push_back(*due);
+        }
+    }
     rest(t, now, t.entry);
 }
 

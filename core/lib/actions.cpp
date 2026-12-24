@@ -127,10 +127,10 @@ static bool a_response(yyjson_val * response) {
 // what a line that scheduled a message says once its moment went by
 static const char * const MISSED = "% missed, KiSS was not running";
 
-// whether the user wrote an entry: a message, but one that came due, or a
-// line, but the trace of one missed
+// whether the user wrote an entry: a message, but one that came due or of
+// an automation, or a line, but the trace of one missed
 static bool written(const conversation_entry & e) {
-    return e.role == ROLE_USER ? e.scheduled.empty() : e.role == ROLE_CLI && e.output != MISSED;
+    return e.role == ROLE_USER ? e.scheduled.empty() && !e.automation : e.role == ROLE_CLI && e.output != MISSED;
 }
 
 // the model of the conversation the user last wrote in, a message or a line,

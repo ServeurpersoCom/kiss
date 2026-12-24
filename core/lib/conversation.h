@@ -85,6 +85,8 @@ struct conversation_entry {
     // the user just wrote it
     std::string                       text;
     std::string                       scheduled;
+    // user, the number of the automation that wrote it, 0 for the user
+    size_t                            automation = 0;
     // assistant, compaction when it writes the summary of the history alone
     std::vector<conversation_round>   rounds;
     std::optional<std::string>        error;
@@ -170,14 +172,16 @@ size_t conversation_append(conversation &                     c,
                            double                             now);
 
 // a message of the user entering the conversation the same way, scheduled the
-// moment it was set for when it came due; the conversation takes its title
-// from it while it has none; returns its index
+// moment it was set for when it came due, automation the number of the one that
+// wrote it; the conversation takes its title from it while it has none; returns
+// its index
 size_t conversation_say(conversation &                     c,
                         const std::optional<std::string> & parent,
                         const std::string &                text,
                         const std::string &                id,
                         double                             now,
-                        const std::string &                scheduled = {});
+                        const std::string &                scheduled  = {},
+                        size_t                             automation = 0);
 
 // the entries from the first one to the one an id names, that one last, none
 // when no entry has it: the history of a reply, read where the conversation

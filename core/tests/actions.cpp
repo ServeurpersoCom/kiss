@@ -392,7 +392,7 @@ int main() {
             "an empty model is no way to keep none: " + held(a)->entries.back().output);
         law(engine_run("set conversation model f/big", ENGINE_ADMIN).text == "% no conversation here" &&
                 engine_run("write conversation model", ENGINE_ADMIN).ok == false &&
-                line(b, "show running-config all").find("conversation") == std::string::npos,
+                line(b, "show running-config all").find("\nset conversation ") == std::string::npos,
             "no configuration holds what a conversation keeps");
         const words_t writes = engine_suggest("write ", b);
         law(std::find(writes.begin(), writes.end(), "conversation") == writes.end() &&
