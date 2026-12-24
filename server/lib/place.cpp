@@ -57,6 +57,11 @@ static std::string quoted(const std::string & s) {
     return out + "'";
 }
 
+// what a run whose output passes its budget answers
+static std::string oversized(size_t budget) {
+    return "Output larger than " + std::to_string(budget) + " bytes";
+}
+
 // a script run by the shell of the place, its output within budget, and the
 // answer it frames; the message of what kept it from ending well, empty when
 // it exits 0 with its answer framed
@@ -76,7 +81,7 @@ static std::string run(const place &                 p,
         return "Killed after " + std::to_string(p.timeout) + " s";
     }
     if (r.truncated) {
-        return "Output larger than " + std::to_string(budget) + " bytes";
+        return oversized(budget);
     }
     // the first line KISS-BEGIN, as a wrapper prints before the script, and
     // the last line KISS-END, as a name in a listing may hold one
@@ -246,10 +251,15 @@ std::string place_write(const place &                 p,
     return "";
 }
 
-// every entry two levels below the directory the shell starts in, one record
-// each: type, size and path apart by spaces, the records apart by NUL
+// every entry below the directory the shell starts in, one record each:
+// type, size and path apart by spaces, the records apart by NUL
 static const char * const WALK = R"sh(
-find . -mindepth 1 -maxdepth 1 -prune > /dev/null 2>&1 || fail 'find lists nothing here, missing or without -mindepth'
+find . -mindepth 1 -prune > /dev/null 2>&1 || fail 'find lists nothing here, missing or without -mindepth'
+echo KISS-BEGIN
+# GNU find tells the size itself; any other, as that of macOS, leaves it to ls
+if find . -prune -printf '' 2> /dev/null; then
+    find . -mindepth 1 \( -type f -printf 'f %s %p\0' -o -type d -printf 'd 0 %p\0' -o -type l -printf 'l 0 %p\0' -o -printf 'o 0 %p\0' \) 2> /dev/null
+else
 nl='
 '
 
@@ -271,12 +281,12 @@ batch='ls -lnd -- "$@" | while read -r mode links user group size rest; do
     eval "$told"
 done'
 
-echo KISS-BEGIN
-find . -mindepth 1 -maxdepth 2 ! -type f -exec sh -c "$kinds" sh {} + 2> /dev/null
+find . -mindepth 1 ! -type f -exec sh -c "$kinds" sh {} + 2> /dev/null
 # a name with a line break takes two lines of ls, one with a blank at its end
 # loses it to read: each is asked alone
-find . -mindepth 1 -maxdepth 2 -type f \( -name "*$nl*" -o -name "*[[:space:]]" \) -exec sh -c "$alone" sh {} + 2> /dev/null
-find . -mindepth 1 -maxdepth 2 -type f ! -name "*$nl*" ! -name "*[[:space:]]" -exec sh -c "$batch" sh {} + 2> /dev/null
+find . -mindepth 1 -type f \( -name "*$nl*" -o -name "*[[:space:]]" \) -exec sh -c "$alone" sh {} + 2> /dev/null
+find . -mindepth 1 -type f ! -name "*$nl*" ! -name "*[[:space:]]" -exec sh -c "$batch" sh {} + 2> /dev/null
+fi
 echo
 echo KISS-END
 )sh";
@@ -300,9 +310,6 @@ std::string place_walk(const place &                                    p,
             if (!tick()) {
                 return CANCELLED;
             }
-            if (it.depth() > 0) {
-                it.disable_recursion_pending();
-            }
             place_entry     e;
             std::error_code fe;
             e.rel     = it->path().lexically_relative(root).generic_u8string();
@@ -322,7 +329,7 @@ std::string place_walk(const place &                                    p,
     std::string       answer;
     const std::string why = run(p, FAIL + ("cd " + quoted(given) + " || exit 1\n") + WALK, limit, answer, tick);
     if (!why.empty()) {
-        return why;
+        return why == oversized(limit) ? "Directory too large to list: " + given : why;
     }
     for (size_t from = 0; from < answer.size();) {
         const size_t      nul    = answer.find('\0', from);

@@ -2,17 +2,18 @@
 // ends: the machine of the server and a POSIX shell that reaches the same
 // directory answer alike, what a path names and its size, the bytes of a file
 // whatever they are, a file written in place with its directories made,
-// telling whether it was there, and the entries two levels below a directory
-// with their depth and the size of a regular file; a file past the limit loads through
+// telling whether it was there, and every entry below a directory with its
+// depth and the size of a regular file; a file past the limit loads through
 // neither; a wrapper that prints around the shell, an empty line first or any
-// other, changes nothing, a far side without find lists nothing and says so, a file
-// is no directory to walk, a line it slips into the answer fails the read, and
-// a shell that frames no answer reads nothing; a machine with no POSIX shell
-// keeps the laws of the server alone; the configuration gives the tools the
-// shell files shell names, else the machine of the server, and fails every
-// call when it names no shell; view lists a directory of the place two levels
-// deep, its hidden entries counted, node_modules closed; a command that closes
-// its output runs on to its end
+// other, changes nothing, nor does a find that tells no size, a far side
+// without find lists nothing and says so, a file is no directory to walk, a
+// line it slips into the answer fails the read, and a shell that frames no
+// answer reads nothing; a machine with no POSIX shell keeps the laws of the
+// server alone; the configuration gives the tools the shell files shell names,
+// else the machine of the server, and fails every call when it names no shell;
+// view lists a directory of the place two levels deep, its hidden entries
+// counted, node_modules closed; a command that closes its output runs on to
+// its end
 
 #include "lib/place.h"
 
@@ -231,15 +232,22 @@ int main() {
 
     const std::vector<std::string> server = walked(host, ".");
     law(std::find(server.begin(), server.end(), "deep/er 1") != server.end() &&
-            std::find(server.begin(), server.end(), "a.txt 0 file 6") != server.end() &&
-            std::find(server.begin(), server.end(), "deep/er/est 2") == server.end(),
-        "the server walks two levels, each entry with its depth and the size of a file");
+            std::find(server.begin(), server.end(), "deep/er/est/c.txt 3 file 3000") != server.end(),
+        "the server walks every entry with its depth and the size of a file");
     if (linked) {
         law(std::find(server.begin(), server.end(), "link 0") != server.end(), "a link is no regular file");
     }
     if (places.size() > 1) {
         law(walked(shell, ".") == server, "a shell walks the entries the server walks, whatever their names");
         law(walked(noisy, ".") == server && walked(blank, ".") == server, "a wrapped shell walks them the same");
+        // a find that tells no size, as the one of macOS, first on the PATH
+        const fs::path plain = root / "plain";
+        put(plain / "find",
+            "#!/bin/sh\ncase \"$*\" in *-printf*) exit 1;; esac\nexec " + sh_quoted(job_find("find")) + " \"$@\"\n");
+        fs::permissions(plain / "find", fs::perms::owner_all, fs::perm_options::add, ec);
+        place sizeless = shell;
+        sizeless.shell = "sh -c \"PATH=" + sh_quoted(plain.u8string()) + ":$PATH; cd box && exec sh -s\"";
+        law(walked(sizeless, ".") == server, "a shell whose find tells no size walks them the same");
         // a far side without find: an empty directory for a PATH
         const fs::path bin = root / "bin";
         fs::create_directories(bin);

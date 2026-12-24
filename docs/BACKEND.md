@@ -418,9 +418,9 @@ It gives the model what a shell gives badly, an image it sees and a text it can 
 `view` on `always` and every other tool on `never` in KiSS, a machine is open to the model for
 reading only.
 
-- A directory lists every entry two levels deep, sorted by path, a file with its size, and nothing
-  below is read: hidden entries and the content of `node_modules` stay out. The last line counts the
-  entries.
+- A directory lists every entry two levels deep, sorted by path, itself first, each with the size of
+  all it holds, as `find` and `du -sh` would: hidden entries and the content of `node_modules` stay
+  out. The last line counts the entries.
 - A PNG, JPEG, GIF or WebP image, known by its first bytes, comes back as an image block. A JPEG
   that fits `files max-dimension` goes as it is, and an opaque PNG that fits too when it weighs less
   than its JPEG, as a drawing or a screenshot does. Any other image is made a JPEG of `files
@@ -584,12 +584,12 @@ output, stays out. A file reads and writes through `base64`, decoded strictly, i
 checked against what the far side counts, so a line slipped into the answer fails the call rather
 than adds a byte. A directory lists through `find`, one record of type, size and path per entry, the
 records apart by NUL, the one byte no name holds, so a name with a line break or an arrow reads as
-it is; `ls` tells the size of a file, which is never read, as one of `/proc` may have no end. The
-far side needs `sh`, `base64` with `-d`, `find` with `-mindepth`, `ls`, `wc`, `dirname` and `mkdir`,
-as every Linux, macOS, WSL and container image has, and a listing where `find` is missing fails
-saying so rather than shows an empty directory; a PowerShell item is no `files shell`. A path is
-read on the far side, relative to the directory its shell starts in, and a message names it as
-given.
+it is; `find` tells the size of a file, or `ls` where it cannot, as on macOS; no file is read, as
+one of `/proc` may have no end. The far side needs `sh`, `base64` with `-d`, `find` with
+`-mindepth`, `ls`, `wc`, `dirname` and `mkdir`, as every Linux, macOS, WSL and container image has,
+and a listing where `find` is missing fails saying so rather than shows an empty directory; a
+PowerShell item is no `files shell`. A path is read on the far side, relative to the directory its
+shell starts in, and a message names it as given.
 
 A `files shell` that names no shell, a VM taken out of the startup-config or a line refused at the
 start, stays as it is written, and the three tools answer `files shell vm names no shell`: a
