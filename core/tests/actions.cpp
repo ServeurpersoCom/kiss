@@ -22,6 +22,7 @@
 #include "lib/json.h"
 #include "lib/library.h"
 #include "lib/prompts-page.h"
+#include "lib/quit.h"
 #include "lib/tools.h"
 #include "lib/turns.h"
 #include "tests/factory.h"
@@ -669,5 +670,7 @@ int main() {
         "erase takes every conversation it names or none");
 
     fs::remove_all(root);
-    return laws_told();
+    const int code = laws_told();
+    quit_all();
+    return code;
 }

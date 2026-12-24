@@ -322,13 +322,6 @@ int main() {
         const std::string gone = user("show models");
         law(holds(gone, "! unavailable\nset models seed b/m 1") && engine_run(gone, ENGINE_ADMIN).ok,
             "a setting no source serves goes last, and a listing pastes back: " + gone);
-        words_t each;
-        for (const std::string & name : module_names()) {
-            if (name != "conversation") {
-                each.push_back(user("show " + name));
-            }
-        }
-        reads(user("show run al"), join(each, "\n"), "show running-config all lists every module as show does");
     }
 
     // the layers

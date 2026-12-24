@@ -196,8 +196,8 @@ drops it with the rest. A `no` line that takes back nothing stays out at the sta
 A save keeps what the running configuration sets only, its `no` lines included, and every
 configuration shows as it runs, over what the site sets: a `client.conf` changed reaches every save
 without being written in it. `show diff` compares two of them through the layers below, a reset
-value that goes shown too. `show running-config all` lists every key of every module as `show
-<module>` lists it, the modules in the order of their names.
+value that goes shown too. `show running-config all` lists every key of every module with its value,
+the modules in the order of their names, and asks no server what it has.
 
 A value is read by the kind of its key: a string, a number within its bounds, an enum by any prefix
 that names one value, a secret, or a url: `http://` or `https://` in small letters, a host after it,

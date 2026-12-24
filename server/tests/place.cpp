@@ -2,11 +2,10 @@
 // ends: the machine of the server and a POSIX shell that reaches the same
 // directory answer alike, what a path names and its size, the bytes of a file
 // whatever they are, a file written in place with its directories made,
-// telling whether it was there, and every entry below a directory with its
-// depth and the size of a regular file; a file past the limit loads through
+// telling whether it was there, and the entries two levels below a directory
+// with their depth and the size of a regular file; a file past the limit loads through
 // neither; a wrapper that prints around the shell, an empty line first or any
-// other, changes nothing, nor does a wc that pads its counts or loses a line
-// of a batch, a far side without find or wc lists nothing and says so, a file
+// other, changes nothing, a far side without find lists nothing and says so, a file
 // is no directory to walk, a line it slips into the answer fails the read, and
 // a shell that frames no answer reads nothing; a machine with no POSIX shell
 // keeps the laws of the server alone; the configuration gives the tools the
@@ -232,47 +231,23 @@ int main() {
 
     const std::vector<std::string> server = walked(host, ".");
     law(std::find(server.begin(), server.end(), "deep/er 1") != server.end() &&
-            std::find(server.begin(), server.end(), "deep/er/est/c.txt 3 file 3000") != server.end(),
-        "the server walks every entry with its depth and the size of a file");
+            std::find(server.begin(), server.end(), "a.txt 0 file 6") != server.end() &&
+            std::find(server.begin(), server.end(), "deep/er/est 2") == server.end(),
+        "the server walks two levels, each entry with its depth and the size of a file");
     if (linked) {
         law(std::find(server.begin(), server.end(), "link 0") != server.end(), "a link is no regular file");
     }
     if (places.size() > 1) {
         law(walked(shell, ".") == server, "a shell walks the entries the server walks, whatever their names");
         law(walked(noisy, ".") == server && walked(blank, ".") == server, "a wrapped shell walks them the same");
-        // a wc that pads its counts with blanks, as the one of macOS does
-        // when it reads stdin, first on the PATH
-        const fs::path pads = root / "pads";
-        put(pads / "wc", "#!/bin/sh\n" + sh_quoted(job_find("wc")) + " \"$@\" | sed 's/^/   /'\n");
-        fs::permissions(pads / "wc", fs::perms::owner_all, fs::perm_options::add, ec);
-        place padded = shell;
-        padded.shell = "sh -c \"PATH=" + sh_quoted(pads.u8string()) + ":$PATH; cd box && exec sh -s\"";
-        law(walked(padded, ".") == server, "a shell whose wc pads its counts walks them the same");
-        // a wc that loses the first line of a batch, as one that cannot read a
-        // file does, the batch then counted one by one
-        const fs::path loses = root / "loses";
-        put(loses / "wc", "#!/bin/sh\nif [ $# -gt 1 ]; then " + sh_quoted(job_find("wc")) + " \"$@\" | sed 1d; else " +
-                              sh_quoted(job_find("wc")) + " \"$@\"; fi\n");
-        fs::permissions(loses / "wc", fs::perms::owner_all, fs::perm_options::add, ec);
-        place losing = shell;
-        losing.shell = "sh -c \"PATH=" + sh_quoted(loses.u8string()) + ":$PATH; cd box && exec sh -s\"";
-        law(walked(losing, ".") == server, "a batch wc loses a line of is counted one by one");
-        // a far side with wc and no find, then with neither: a copy of wc in a
-        // directory of its own, the paths quoted for the shell
+        // a far side without find: an empty directory for a PATH
         const fs::path bin = root / "bin";
         fs::create_directories(bin);
-        const bool copied = fs::copy_file(job_find("wc"), bin / "wc", ec) && !ec;
-        place      bare   = shell;
+        place bare = shell;
         bare.shell =
             "sh -c \"PATH=" + sh_quoted(bin.u8string()) + "; cd box && exec " + sh_quoted(job_find("sh")) + " -s\"";
-        if (copied) {
-            law(walked(bare, ".") ==
-                    std::vector<std::string>{ "! find lists nothing here, missing or without -mindepth" },
-                "a far side without find lists nothing and says so");
-        }
-        fs::remove(bin / "wc", ec);
-        law(walked(bare, ".") == std::vector<std::string>{ "! wc is found nowhere on the far side" },
-            "a far side without wc lists nothing and says so");
+        law(walked(bare, ".") == std::vector<std::string>{ "! find lists nothing here, missing or without -mindepth" },
+            "a far side without find lists nothing and says so");
         place mute = shell;
         mute.shell = "sh -c \"cat > /dev/null; echo QUJD\"";
         std::string bytes;

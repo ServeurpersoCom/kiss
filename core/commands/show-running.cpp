@@ -9,7 +9,7 @@
 // IOS show running-config: every line the running configuration holds over
 // the factory configuration, those of the site of the host among them, as the
 // line that sets it; all, every key of every
-// module with the value in force, as show <module> lists it, by source
+// module with the value in force
 static step_t compile_show_running(const words_t & args) {
     if (!args.empty() && pick(args[0], { ALL }, "word").empty()) {
         fail(beyond({ "show", RUNNING_CONFIG }, args));
@@ -25,7 +25,7 @@ static step_t compile_show_running(const words_t & args) {
                 if (find_module(m)->here) {
                     continue;
                 }
-                shown.push_back(show_module(reader(ctx.draft), m, "", "", engine_sourced(ctx, m)));
+                shown.push_back(show_module(reader(ctx.draft), m, "", "", nullptr));
             }
             return join(shown, "\n");
         }

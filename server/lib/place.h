@@ -36,8 +36,8 @@ enum place_kind {
     PLACE_OTHER,
 };
 
-// an entry below a directory: its path relative to it, how deep, 0 for one
-// right in it, and the size of a regular file that is no link
+// an entry below a directory, two levels at most: its path relative to it, how
+// deep, 0 for one right in it, and the size of a regular file that is no link
 struct place_entry {
     std::string rel;
     int         depth   = 0;

@@ -246,11 +246,10 @@ std::string place_write(const place &                 p,
     return "";
 }
 
-// every entry below the directory the shell starts in, one record each:
-// type, size and path apart by spaces, the records apart by NUL
+// every entry two levels below the directory the shell starts in, one record
+// each: type, size and path apart by spaces, the records apart by NUL
 static const char * const WALK = R"sh(
-command -v wc > /dev/null 2>&1 || fail 'wc is found nowhere on the far side'
-find . -mindepth 1 -prune > /dev/null 2>&1 || fail 'find lists nothing here, missing or without -mindepth'
+find . -mindepth 1 -maxdepth 1 -prune > /dev/null 2>&1 || fail 'find lists nothing here, missing or without -mindepth'
 nl='
 '
 
@@ -260,28 +259,24 @@ kinds='for f do
     printf "%s 0 %s\0" $t "$f"
 done'
 
-# files counted one by one, the count through arithmetic, as a wc that reads
-# stdin pads it with blanks
+# the size as ls tells it, never read: a file of /proc may have no end; ls
+# tells the type again, as find takes what a container mounts over a file for one
+told='case $mode in -*) printf "f %s %s\0" "$size" "$f";; *) printf "o 0 %s\0" "$f";; esac'
+export told
 alone='for f do
-    s=$(wc -c < "$f") || s=0
-    printf "f %s %s\0" $((s)) "$f"
+    ls -lnd -- "$f" | { read -r mode links user group size rest; eval "$told"; }
 done'
-export alone
-
-# a batch counted by one wc, which tells a file it could not read by a line
-# less, the batch then counted one by one
-batch='out=$(wc -c -- "$@")
-if [ "$(printf "%s\n" "$out" | wc -l)" -eq $(($# > 1 ? $# + 1 : $#)) ]; then
-    printf "%s\n" "$out" | { for f do read -r s rest; printf "f %s %s\0" "$s" "$f"; done; }
-else
-    eval "$alone"
-fi'
+batch='ls -lnd -- "$@" | while read -r mode links user group size rest; do
+    f=./${rest#* ./}
+    eval "$told"
+done'
 
 echo KISS-BEGIN
-find . -mindepth 1 ! -type f -exec sh -c "$kinds" sh {} + 2> /dev/null
-# a name with a line break is counted alone, its line in wc being two
-find . -mindepth 1 -type f -name "*$nl*" -exec sh -c "$alone" sh {} + 2> /dev/null
-find . -mindepth 1 -type f ! -name "*$nl*" -exec sh -c "$batch" sh {} + 2> /dev/null
+find . -mindepth 1 -maxdepth 2 ! -type f -exec sh -c "$kinds" sh {} + 2> /dev/null
+# a name with a line break takes two lines of ls, one with a blank at its end
+# loses it to read: each is asked alone
+find . -mindepth 1 -maxdepth 2 -type f \( -name "*$nl*" -o -name "*[[:space:]]" \) -exec sh -c "$alone" sh {} + 2> /dev/null
+find . -mindepth 1 -maxdepth 2 -type f ! -name "*$nl*" ! -name "*[[:space:]]" -exec sh -c "$batch" sh {} + 2> /dev/null
 echo
 echo KISS-END
 )sh";
@@ -304,6 +299,9 @@ std::string place_walk(const place &                                    p,
         for (const fs::recursive_directory_iterator end; !ec && it != end; it.increment(ec)) {
             if (!tick()) {
                 return CANCELLED;
+            }
+            if (it.depth() > 0) {
+                it.disable_recursion_pending();
             }
             place_entry     e;
             std::error_code fe;

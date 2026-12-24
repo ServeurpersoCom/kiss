@@ -1,5 +1,5 @@
-// view.cpp: the view tool: a directory two levels deep with the size of each
-// entry, an image as an image block, a text file with numbered lines
+// view.cpp: the view tool: a directory two levels deep with the size of its
+// files, an image as an image block, a text file with numbered lines
 
 #include "lib/base64.h"
 #include "lib/file.h"
@@ -94,39 +94,20 @@ static bool shown(const fs::path & rel) {
     return true;
 }
 
-// every entry two levels deep, sorted by path, each with the size of all it
-// holds, as find and du -sh list them, then the count of the hidden ones
+// every entry two levels deep, sorted by path, a file with its size, then the
+// count of the hidden ones
 static tool_outcome listing(const viewer & v, const std::string & given, ticker & t) {
-    std::map<std::string, uintmax_t> sizes = {
-        { "", 0 }
-    };
-    long long         hidden = 0;
-    const std::string why    = place_walk(
+    std::map<std::string, std::string> sizes;
+    long long                          hidden = 0;
+    const std::string                  why    = place_walk(
         v.at, given, v.load,
         [&](const place_entry & e) {
             const fs::path rel = fs::u8path(e.rel);
-            if (e.depth <= 1 && shown(rel)) {
-                sizes.emplace(rel.generic_u8string(), 0);
-            } else if (e.depth <= 1 && rel.filename().u8string()[0] == '.' && shown(rel.parent_path()) &&
+            if (shown(rel)) {
+                sizes[rel.generic_u8string()] = e.regular ? human(e.size) + " " : "";
+            } else if (rel.filename().u8string()[0] == '.' && shown(rel.parent_path()) &&
                        rel.parent_path().filename() != PACKAGES) {
                 hidden++;
-            }
-            if (!e.regular) {
-                return true;
-            }
-            // the file counts in the root and in its two first ancestors
-            fs::path prefix;
-            sizes[""] += e.size;
-            int depth = 0;
-            for (const fs::path & part : rel) {
-                if (++depth > 2) {
-                    break;
-                }
-                prefix /= part;
-                auto at = sizes.find(prefix.generic_u8string());
-                if (at != sizes.end()) {
-                    at->second += e.size;
-                }
             }
             return true;
         },
@@ -140,12 +121,11 @@ static tool_outcome listing(const viewer & v, const std::string & given, ticker 
         // separator, the one a shell reaches by a slash
         const std::string there = given + (given.back() == '/' ? "" : "/") + rel;
         const std::string here  = (fs::u8path(given) / fs::u8path(rel).make_preferred()).u8string();
-        const std::string path  = rel.empty() ? given : v.at.shell.empty() ? here : there;
-        const std::string line  = human(size) + " " + path + "\n";
+        const std::string line  = size + (v.at.shell.empty() ? here : there) + "\n";
         kept.add(line.data(), line.size());
     }
     const std::string tail = hidden ? ", " + std::to_string(hidden) + " hidden" : "";
-    return { true, kept.closed(output_counted((long long) sizes.size() - 1, "entry", "entries") + tail) };
+    return { true, kept.closed(output_counted((long long) sizes.size(), "entry", "entries") + tail) };
 }
 
 // an image as the result tells it: its type, its size and its bytes
