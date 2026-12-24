@@ -145,7 +145,7 @@ alone, a key named whole, so there is no mode to enter or leave and no line depe
 batch   = line { newline line }              a line opening with ! is a comment
 line    = command [ "|" filter ]
 command = "set" key [ value ]                a secret left out is asked
-        | "no" key [ value ] | "no" module item  a value is left as IOS does
+        | "no" key [ value ] | "no" module item  a value is the one in force
         | "show" module [ word [ item ] ] | "show" module item
         | "show running-config" [ "all" ]    the overlays, or the state of every key
         | "show" ( "startup-config" | "version" | "conversations" )
@@ -192,8 +192,8 @@ but the one of an enum, `model` included.
 Right after `set`, `no` or `show`, the words of longer commands and the names of the modules
 compete: on a page, `show d` is ambiguous between `diff` and `display`. A module named as a word of
 a longer command is refused as it registers. A collection is named in the plural, `endpoints`,
-`tools`, `saves`, `models`, its singular, a prefix of it, naming it too; an acronym, `mcp`, or a
-whole, `display`, keeps its one name.
+`tools`, `saves`, `models`, its singular, a prefix of it, naming it too but for `model`, a key; an
+acronym, `mcp`, or a whole, `display`, keeps its one name.
 
 Every word completes: the words above, the items set and those their sources serve, the filters
 after a pipe, and for a value its current one, a secret aside, and the items of the module it names.
@@ -216,9 +216,9 @@ name, and `show models hf/` names one by a prefix. A setting no source serves no
 `! unavailable`, a source down or a name gone, and stays until a `no` drops it. A module without
 sources reads at the margin.
 
-Every line `show running-config` writes pastes back after `no`, whatever value follows its key, and
-removes only itself, unless a rule of its module says why it stays: a model still names the endpoint
-it would remove.
+Every line `show running-config` writes pastes back after `no`, its value the one in force, any
+other refused, and removes only itself, unless a rule of its module says why it stays: a model still
+names the endpoint it would remove.
 
 ### Messages
 

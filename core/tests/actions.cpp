@@ -316,6 +316,28 @@ int main() {
         law(!held(lined), "a conversation erased elsewhere goes");
     }
 
+    // the message of an automation, edited, is still of that automation
+    {
+        engine_run("set automation 1 auto", ENGINE_ADMIN);
+        const std::string in = run("send", "{\"text\":\"one\"}").created;
+        turns_stop(in, NOW);
+        turns_leave(in);
+        std::string wrote;
+        library_change(in, [&](conversation & c) {
+            wrote = c.entries[conversation_say(c, c.leaf, "auto", "auto", NOW, {}, 1)].id;
+            return std::string();
+        });
+        run("edit", "{\"id\":" + quoted(in) + ",\"entry\":" + quoted(wrote) + ",\"text\":\"mended\"}");
+        const auto c    = held(in);
+        const auto path = conversation_path(*c, *c->leaf);
+        law(path[path.size() - 2]->text == "mended" && path[path.size() - 2]->automation == 1,
+            "an automation edited is not written again after itself");
+        turns_stop(in, NOW);
+        turns_leave(in);
+        run("erase", "{\"ids\":[" + quoted(in) + "]}");
+        engine_run("no automation 1", ENGINE_ADMIN);
+    }
+
     // a message leaves with all that follows it, as the page has it
     {
         const std::string in    = run("send", "{\"text\":\"first\"}").created;

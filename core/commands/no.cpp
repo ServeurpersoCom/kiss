@@ -2,6 +2,7 @@
 
 #include "engine/moment.h"
 #include "engine/near.h"
+#include "engine/parse.h"
 #include "engine/registry.h"
 #include "engine/run.h"
 #include "engine/schema.h"
@@ -28,7 +29,7 @@ static void take_back(layer & draft, const std::string & s) {
 
 // no server listen-port names a key, no shells zsh an item of a collection, an
 // item one the configuration holds through its layers, a prefix being enough;
-// a key takes the line show running-config writes, whatever value follows it
+// a key takes the line show running-config writes, its value the one in force
 static step_t compile_no(const words_t & args) {
     if (args.size() == 2) {
         const std::string module = schema_module(args[0]);
@@ -57,13 +58,22 @@ static step_t compile_no(const words_t & args) {
             };
         }
     }
-    const key_words kw = schema_read(args);
-    return [kw](context & ctx) {
-        layer &       draft = engine_layer(ctx, kw.module);
-        const words_t names = reader(draft).names(kw.module);
-        take_back(draft, stored(kw.key, kw.item.empty() ? "" :
-                                        kw.def->moment  ? moment_among(kw.item, names) :
-                                                          choose(kw.item, names, kw.module)));
+    const key_words   kw    = schema_read(args);
+    // a secret is never compared, so no answer tells one
+    const bool        given = !kw.rest.empty() && kw.def->kind != ENGINE_SECRET;
+    const std::string value = given ? schema_parse(kw.key, join(kw.rest, " ")) : "";
+    return [kw, given, value](context & ctx) {
+        layer &           draft = engine_layer(ctx, kw.module);
+        const words_t     names = reader(draft).names(kw.module);
+        const std::string item  = kw.item.empty() ? "" :
+                                  kw.def->moment  ? moment_among(kw.item, names) :
+                                                    choose(kw.item, names, kw.module);
+        const std::string s     = stored(kw.key, item);
+        const auto        held  = reader(draft).get(kw.key, item);
+        if (given && held != value) {
+            fail(s + " is " + (held ? quote(*held) : "not set") + ", not " + quote(value));
+        }
+        take_back(draft, s);
         return std::string();
     };
 }

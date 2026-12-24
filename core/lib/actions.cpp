@@ -108,13 +108,15 @@ static refusal answer(acting & a, const std::function<std::string(conversation &
 
 // a message of the user entering the conversation of an action after the
 // entry parent names, else after the thread, the model answering it; the
-// conversation takes its title from it while it has none
+// conversation takes its title from it while it has none; automation is the
+// number of the one whose message it rewrites, which wrote it still
 static refusal say(acting &                                          a,
                    const std::string &                               text,
-                   const std::optional<std::optional<std::string>> & parent = std::nullopt) {
+                   const std::optional<std::optional<std::string>> & parent     = std::nullopt,
+                   size_t                                            automation = 0) {
     const std::string entry = conversation_next(a.seed);
     return answer(a, [&](conversation & c) {
-        return c.entries[conversation_say(c, parent ? *parent : c.leaf, text, entry, a.now)].id;
+        return c.entries[conversation_say(c, parent ? *parent : c.leaf, text, entry, a.now, {}, automation)].id;
     });
 }
 
@@ -374,7 +376,7 @@ static refusal edit(acting & a) {
     if (e.role != ROLE_USER) {
         return { MALFORMED, "\"" + a.entry + "\" is not a message of the user" };
     }
-    return e.text == text ? refusal{} : say(a, text, e.parent);
+    return e.text == text ? refusal{} : say(a, text, e.parent, e.automation);
 }
 
 static refusal retry(acting & a) {

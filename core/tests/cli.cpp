@@ -851,6 +851,16 @@ int main() {
             "it is kept alone as any key: " + g_kept["startup-config"]);
         user("no automation 2\nno model");
         law(user("show automation") == "set automation 10 ten" && value("model").empty(), "it is taken back alone");
+        user("set model hf/a\nset tools max-rounds 7");
+        law(user("no model hf/b") == "% model is hf/a, not hf/b" &&
+                user("no tools max-rounds 8") == "% tools max-rounds is 7, not 8" && value("model") == "hf/a",
+            "a value after no is the one in force, any other refused");
+        user("no model hf/a\nno tools max-rounds 7");
+        law(value("model").empty() && value("tools max-rounds") != "7", "the one in force goes");
+        user("set mcp url k http://k/mcp\nset mcp key k sk-k");
+        reads(user("no mcp key k sk-wrong"), "- ! mcp key k is set", "a secret goes whatever follows it, none told");
+        law(user("no mcp").find("! ") == 0 && value("mcp url", "k") == "http://k/mcp",
+            "no with a module alone takes nothing back, it lists what may follow");
         law(user("set model") == "! <string>" && user("set automation") == "! 10 <name>" &&
                 user("set automation 2") == "! <string>" && user("no automation") == "! 10",
             "a line that stops short lists what may follow it");
