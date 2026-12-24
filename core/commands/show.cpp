@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <optional>
 
 static words_t effective_lines(const engine_module & m,
                                const reader &        config,
@@ -40,24 +41,20 @@ static words_t effective_lines(const engine_module & m,
     return out;
 }
 
-// the lines of groups, each body after its header: a failed group holds its
-// error on the header, an empty one shows nothing, and one without a name, the
+// the lines of groups, each body after its header, which holds the error of
+// one that has one; an empty one shows nothing, and one without a name, the
 // one source of its module, has no header
 static words_t grouped(const std::vector<engine_group> &                   groups,
                        const std::function<words_t(const std::string &)> & body) {
     words_t out;
     for (const engine_group & g : groups) {
-        if (!g.error.empty()) {
-            out.push_back(comment(g.group + " " + g.error));
-            continue;
-        }
         words_t lines;
         for (const std::string & n : g.names) {
             const words_t b = body(n);
             lines.insert(lines.end(), b.begin(), b.end());
         }
-        if (!g.group.empty() && !lines.empty()) {
-            out.push_back(comment(g.group));
+        if (!g.group.empty() && !(lines.empty() && g.error.empty())) {
+            out.push_back(comment(g.group + (g.error.empty() ? "" : " " + g.error)));
         }
         out.insert(out.end(), lines.begin(), lines.end());
     }
@@ -155,8 +152,8 @@ static step_t compile_show(const words_t & args) {
             }
         }
     }
-    // a module with sources lists their items, and an item names one set or
-    // one they serve
+    // a module with sources lists their items as KiSS remembers them, and an
+    // item names one set or one of those: show reads memory and asks nobody
     return [module, key, item](context & ctx) {
         // what the conversation keeps reads over the draft
         layer seen = ctx.draft;
@@ -165,19 +162,22 @@ static step_t compile_show(const words_t & args) {
             seen.insert(here.begin(), here.end());
         }
         const reader config(seen);
-        const auto * sources = engine_sourced(ctx, module);
-        words_t      known   = config.names(module);
-        if (sources) {
-            for (const engine_group & g : *sources) {
-                known.insert(known.end(), g.names.begin(), g.names.end());
-            }
+        const auto & remembers = find_module(module)->known;
+        // without a memory the items are fixed ones, that the host itself holds
+        const auto * fixed     = remembers ? nullptr : engine_sourced(ctx, module);
+        const auto   sources   = remembers ? std::optional(remembers(config)) :
+                                 fixed     ? std::optional(*fixed) :
+                                             std::nullopt;
+        words_t      known     = config.names(module);
+        for (const engine_group & g : sources.value_or(std::vector<engine_group>{})) {
+            known.insert(known.end(), g.names.begin(), g.names.end());
         }
         const bool moment = !key.empty() && find_key(key)->moment;
         return show_module(config, module, key,
                            item.empty() ? "" :
                            moment       ? moment_among(item, known) :
                                           choose(item, known, module),
-                           sources);
+                           sources ? &*sources : nullptr);
     };
 }
 
@@ -185,12 +185,13 @@ static command make_show() {
     command c = { { "show" }, true, compile_show, next_key_or_item };
     c.usage   = "<key> [name] | <module> [name]";
     c.help    = "show settings";
-    c.more    = "show models lists all the models the servers offer, and show tools all the tools.";
+    c.more =
+        "show models and show tools also list what the servers offer, as KiSS remembers it. refresh asks them again.";
     c.example = R"(! all the endpoints, then their urls only
 show endpoints
 show endpoints url
 ! the models of one endpoint
-show models hugging-face/)";
+show models | include hugging-face/)";
     return c;
 }
 

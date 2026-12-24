@@ -11,6 +11,7 @@
 
 #include "lib/mcp.h"
 
+#include "engine/keychain.h"
 #include "engine/run.h"
 #include "engine/text.h"
 #include "lib/log.h"
@@ -331,6 +332,28 @@ std::vector<mcp_tool> mcp_kept(const remote & r) {
     const auto                  it = g_sessions.find(r.name);
     return it != g_sessions.end() && it->second.signature == remote_signature(r) ? it->second.tools :
                                                                                    std::vector<mcp_tool>{};
+}
+
+std::string mcp_said(const remote & r) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    const auto                  it = g_sessions.find(r.name);
+    return it != g_sessions.end() && it->second.signature == remote_signature(r) ? it->second.says : "";
+}
+
+std::vector<engine_group> mcp_known(const engine_reader & config) {
+    std::vector<engine_group> out;
+    for (const std::string & name : config.names("mcp")) {
+        const std::vector<mcp_tool> tools = mcp_kept(remote_of(config, "mcp", name, BEARER));
+        engine_group                g     = mcp_group(name, tools, tools.empty() ? ENGINE_UNASKED : "");
+        // the tools set stand under their server until it is asked
+        for (const std::string & item : tools.empty() ? config.names("tools") : words_t{}) {
+            if (starts_with(item, mcp_item(name, ""))) {
+                g.names.push_back(item);
+            }
+        }
+        out.push_back(g);
+    }
+    return out;
 }
 
 // why KiSS does not answer an input a server asks for, empty when it does: a

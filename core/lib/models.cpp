@@ -7,6 +7,8 @@
 #include "lib/json.h"
 
 #include <cstring>
+#include <map>
+#include <mutex>
 
 // the command that fixes a key that names no model
 static std::string model_fix(const char * key) {
@@ -46,6 +48,44 @@ void models_piece(models_asked & a, const char * piece, size_t n) {
     a.body.append(piece, n);
 }
 
+// the models each endpoint listed last, by its name, with the signature of the
+// remote it was then
+struct listed_t {
+    std::string signature;
+    words_t     ids;
+};
+
+static std::mutex                      g_mutex;
+static std::map<std::string, listed_t> g_listed;
+
+void models_keep(const endpoint & e, const words_t & ids) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    g_listed[e.server.name] = { remote_signature(e.server), ids };
+}
+
+std::optional<words_t> models_kept(const endpoint & e) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    const auto                  it = g_listed.find(e.server.name);
+    return it != g_listed.end() && it->second.signature == remote_signature(e.server) ? std::optional(it->second.ids) :
+                                                                                        std::nullopt;
+}
+
+std::vector<engine_group> models_known(const engine_reader & config) {
+    std::vector<engine_group> out;
+    for (const endpoint & e : models_endpoints(config)) {
+        const auto   ids = models_kept(e);
+        engine_group g   = models_group(e.server.name, ids.value_or(words_t{}), ids ? "" : ENGINE_UNASKED);
+        // the models set stand under their endpoint until it is asked
+        for (const std::string & item : ids ? words_t{} : config.names("models")) {
+            if (starts_with(item, e.server.name + MODEL_SEPARATOR)) {
+                g.names.push_back(item);
+            }
+        }
+        out.push_back(g);
+    }
+    return out;
+}
+
 api_named models_end(const models_asked & a, const std::string & unanswered) {
     const endpoint & e = a.asked;
     if (a.status == 0) {
@@ -70,6 +110,11 @@ api_named models_end(const models_asked & a, const std::string & unanswered) {
             out.emplace_back(yyjson_get_str(id), json_write(m));
         }
     }
+    words_t ids;
+    for (const auto & listed : out) {
+        ids.push_back(listed.first);
+    }
+    models_keep(e, ids);
     return out;
 }
 

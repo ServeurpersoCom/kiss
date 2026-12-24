@@ -47,7 +47,8 @@ static engine_module make_mcp() {
     m.example  = R"(set mcp url exa https://mcp.exa.ai/mcp
 ! only if the server needs a key: KiSS then asks the user for it
 set mcp key exa
-! list the tools, then let the model use one without asking
+! ask for the tools, list them, then let the model use one without asking
+refresh
 show tools
 set tools use exa/web_search_exa always)";
     m.keys     = { url, key, auth, headers, timeout };

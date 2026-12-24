@@ -101,6 +101,10 @@ struct engine_group {
     std::string              error;
 };
 
+// why a group remembers nothing: its server has listed nothing yet, never asked
+// or failing, with the line that asks it
+constexpr const char * ENGINE_UNASKED = "not listed yet -> refresh";
+
 // the items every module with sources knows beyond those set, by module
 using engine_known = std::map<std::string, std::vector<std::string>>;
 
@@ -129,6 +133,8 @@ struct engine_module {
     // registers them, read from the configuration given: they ask over the network, so the engine asks them outside its
     // lock, a batch that reads them stopping to run again with their answer
     std::function<std::vector<engine_group>(const engine_reader &)>                     items;
+    // the same items as the host remembers them, asking nobody: what show reads
+    std::function<std::vector<engine_group>(const engine_reader &)>                     known;
     // whoever hosts the engine checks the module against the network before a
     // batch that changes its keys applies, a page the routes of a proxy: the
     // batch waits for what the host found of the configuration it writes
@@ -154,9 +160,12 @@ void engine_undeclare();
 // a file in sources/ registers the sources of a module by existing, apart
 // from the module: they ask over the network, which a module never does, so
 // the file of a module reads the same wherever the engine runs
-bool engine_source(const char * module, std::vector<engine_group> (*items)(const engine_reader &));
+bool engine_source(const char * module,
+                   std::vector<engine_group> (*items)(const engine_reader &),
+                   std::vector<engine_group> (*known)(const engine_reader &));
 
-#define ENGINE_SOURCE(module, items) static const bool engine_sourced_##items = engine_source(module, items)
+#define ENGINE_SOURCE(module, items, known) \
+    static const bool engine_sourced_##items = engine_source(module, items, known)
 
 // what the user is to answer, of one kind: a secret to type, by its stored
 // key, and the url of its item, where it goes, when its module has one; a

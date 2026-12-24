@@ -27,6 +27,7 @@ erase <id> [<id> ...] | conversations | <config>: delete conversations, a save o
 help [word] | all: show the help: a summary, a command or a setting, or everything
 no <key> [name] [value] | <module> <name>: remove a setting, or a whole item
 prune: delete the old versions of edited messages and retried answers
+refresh: ask the servers again for their models and their tools
 send new [on <model>] <message> | copy [on <model>] <message> | <id> <message>: send a message to another conversation, where a model answers it
 set <key> [name] <value>: change a setting
 show <key> [name] | <module> [name]: show settings
@@ -116,6 +117,18 @@ When a message is edited or an answer retried, the old version is kept, with eve
 KiSS asks for confirmation first. What is deleted cannot be recovered.
 ```
 
+### refresh
+
+```
+KiSS asks each endpoint for its models and each MCP server for its tools, and remembers the answers. show models and show tools then read them.
+Use it after adding a server, or when a server has changed.
+
+Example:
+refresh
+show models
+show tools
+```
+
 ### send
 
 ```
@@ -151,14 +164,14 @@ set model hugging-face/Qwen/Qwen4-35B-A3B
 ### show
 
 ```
-show models lists all the models the servers offer, and show tools all the tools.
+show models and show tools also list what the servers offer, as KiSS remembers it. refresh asks them again.
 
 Example:
 ! all the endpoints, then their urls only
 show endpoints
 show endpoints url
 ! the models of one endpoint
-show models hugging-face/
+show models | include hugging-face/
 ```
 
 ### show conversations
@@ -320,7 +333,8 @@ Example:
 set endpoints url hugging-face https://router.huggingface.co/v1
 set endpoints key hugging-face
 ! KiSS now asks the user for the key
-! list the models, then choose one
+! ask for the models, list them, then choose one
+refresh
 show models
 set model hugging-face/Qwen/Qwen4-35B-A3B
 ! a server on this machine, without a key
@@ -366,7 +380,8 @@ Example:
 set mcp url exa https://mcp.exa.ai/mcp
 ! only if the server needs a key: KiSS then asks the user for it
 set mcp key exa
-! list the tools, then let the model use one without asking
+! ask for the tools, list them, then let the model use one without asking
+refresh
 show tools
 set tools use exa/web_search_exa always
 ```
@@ -377,6 +392,7 @@ set tools use exa/web_search_exa always
 model <endpoint/model>: the model that answers, except in conversations that have their own
 
 Example:
+refresh
 show models
 set model hugging-face/Qwen/Qwen4-35B-A3B
 ```

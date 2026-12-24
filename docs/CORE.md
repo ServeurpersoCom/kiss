@@ -126,12 +126,11 @@ runs in marked `*`, the words that may follow a line that stops short, and `coun
 IOS, `! number of lines which match regexp = 12`. A batch always answers, `! no change` when it
 writes nothing and changes nothing.
 
-A listing from many sources goes by group, `! <group>` over its lines, `! <group> <error>` alone
-when the source fails: `show models` by endpoint, `! endpoints hf`, `show tools` by who serves it,
+A listing from many sources goes by group, `! <group>` over its lines, with why it holds none when
+its server listed none: `show models` by endpoint, `! endpoints hf`, `show tools` by who serves it,
 `! KiSS`, `! pages`, `! mcp exa`. An item that has a setting shows by its lines, another by its
-name, and `show models hf/` names one by a prefix. A setting no source serves now goes last, under
-`! unavailable`, a source down or a name gone, and stays until a `no` drops it. A module without
-sources reads at the margin.
+name, and `show models hf/` names one by a prefix. A setting no server listed goes last, under
+`! unavailable`, and stays until a `no` drops it. A module without sources reads at the margin.
 
 Every line `show running-config` writes pastes back after `no`, its value the one in force, any
 other refused, and removes only itself, unless a rule of its module says why it stays: a model still
@@ -238,7 +237,10 @@ The sources answer over the network, so a batch that reads them stops for them. 
 are asked for the draft, so one batch gives an endpoint its url and lists its models; those of a
 model for the configuration as it applies, so nothing it writes reaches the network before the
 firewall lets it. Every endpoint lists at once, one that fails beside the others, and answers within
-its timeout, its body included, so none holds a batch.
+its timeout, its body included, so none holds a batch. `show` asks nobody: it reads what KiSS
+remembers, the models and the tools each server listed last,
+`! endpoints hf not listed yet -> refresh` for one that listed none. `refresh` asks them all again
+and tells how many each has, or why it fails.
 
 ### The start
 

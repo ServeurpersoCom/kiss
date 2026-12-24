@@ -66,6 +66,13 @@ std::string mcp_left_out(const std::string & server, const std::string & name);
 // from a server never listed
 std::vector<mcp_tool> mcp_kept(const remote & r);
 
+// what a server said of itself as its session opened, its serverInfo as JSON,
+// kept the same way, empty for one never reached
+std::string mcp_said(const remote & r);
+
+// the tools of every MCP server as KiSS remembers them, asking none
+std::vector<engine_group> mcp_known(const engine_reader & config);
+
 // the request a server sends for the user to answer, and the one mode of it
 // KiSS answers; what the response of the user says, with its content or without
 constexpr const char * MCP_ELICITATION = "elicitation/create";

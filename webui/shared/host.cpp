@@ -7,6 +7,8 @@
 #include "engine/folder.h"
 #include "engine/text.h"
 #include "lib/log.h"
+#include "lib/models.h"
+#include "lib/tools.h"
 
 #include <algorithm>
 #include <cstring>
@@ -74,4 +76,5 @@ std::vector<engine_group> host_sourced(const engine_reader &) {
 }
 
 // the modules the page has in common with the server ask their items of it
-static const bool g_hosted = engine_source("models", host_sourced) && engine_source("tools", host_sourced);
+static const bool g_hosted =
+    engine_source("models", host_sourced, models_known) && engine_source("tools", host_sourced, tools_known);

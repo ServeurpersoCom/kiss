@@ -104,7 +104,7 @@ int main() {
         bool        example = false;
         for (const std::string & l : split(admin("help all"), '\n')) {
             example = l == "Example:" || (example && !l.empty());
-            if (!example || l == "Example:" || l[0] == '!' || starts_with(l, "show ")) {
+            if (!example || l == "Example:" || l[0] == '!' || l == "refresh") {
                 continue;
             }
             const std::string said = admin(l);

@@ -51,4 +51,11 @@ static std::vector<engine_group> tools_items(const engine_reader & config) {
     return out;
 }
 
-ENGINE_SOURCE("tools", tools_items);
+// what this server remembers of them, the tool of the pages among them
+static std::vector<engine_group> remembered(const engine_reader & config) {
+    std::vector<engine_group> out = tools_known(config);
+    out.insert(out.begin() + 1, engine_group{ "pages", { AGENT_CLIENT_TOOL }, "" });
+    return out;
+}
+
+ENGINE_SOURCE("tools", tools_items, remembered);

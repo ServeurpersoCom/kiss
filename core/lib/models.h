@@ -9,6 +9,7 @@
 #include "lib/remote.h"
 #include "lib/reply.h"
 
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -68,6 +69,15 @@ std::string models_only(const api_named & list);
 engine_group models_group(const std::string &              endpoint,
                           const std::vector<std::string> & ids,
                           const std::string &              error);
+
+// the models an endpoint listed last, by id, while its url, key and headers
+// stay, none for one that listed none yet; an answer that ends keeps them
+void                   models_keep(const endpoint & e, const words_t & ids);
+std::optional<words_t> models_kept(const endpoint & e);
+
+// the models of every endpoint as KiSS remembers them, asking none: what the
+// models module knows
+std::vector<engine_group> models_known(const engine_reader & config);
 
 // what a list says of one model, JSON, empty when it lists no such model
 std::string models_described(const api_named & list, const std::string & model);

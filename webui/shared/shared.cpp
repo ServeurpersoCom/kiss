@@ -1374,6 +1374,15 @@ __attribute__((export_name("served"))) int served(const char * text, size_t size
             }
             words_put(d, o, "own", own);
             json_put(d, o, "group", TOOLS_GROUP);
+            words_t says;
+            for (const std::string & server : config.names("mcp")) {
+                const json_doc said = json_read(mcp_said(remote_of(config, "mcp", server, BEARER)));
+                yyjson_val *   v    = said ? yyjson_doc_get_root(said.get()) : nullptr;
+                if (json_text(yyjson_obj_get(v, "title")) == ENGINE_SYSTEM) {
+                    says.push_back(json_text(yyjson_obj_get(v, "description")));
+                }
+            }
+            words_put(d, o, "says", says);
             yyjson_mut_val * list = yyjson_mut_obj_add_arr(d, o, "tools");
             for (const std::string & server : config.names("mcp")) {
                 for (const mcp_tool & t : mcp_kept(remote_of(config, "mcp", server, BEARER))) {

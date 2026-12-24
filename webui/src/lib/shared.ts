@@ -633,8 +633,8 @@ export const host = {
 	},
 	// the tools a model of the page sees under a configuration, from what
 	// each of its MCP servers listed last: those of the page, then those of
-	// the servers
-	served(of?: number): { own: string[]; group: string; tools: Offered[] } {
+	// the servers; and the line each KiSS server gave of itself
+	served(of?: number): { own: string[]; group: string; says: string[]; tools: Offered[] } {
 		return JSON.parse(call(core.served, of === undefined ? '' : String(of)));
 	},
 	// an MCP server as a request reaches it now: its url, through the route

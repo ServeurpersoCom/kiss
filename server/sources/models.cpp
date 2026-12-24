@@ -32,4 +32,4 @@ static std::vector<engine_group> models_items(const engine_reader & config) {
     return out;
 }
 
-ENGINE_SOURCE("models", models_items);
+ENGINE_SOURCE("models", models_items, models_known);

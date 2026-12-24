@@ -98,13 +98,13 @@ describe('a batch', () => {
 		const h = held();
 		vi.stubGlobal('fetch', h.fetch);
 		await k.run('set endpoints url a http://a/v1', 'user');
-		const slow = k.run('show models', 'llm');
+		const slow = k.run('refresh', 'llm');
 		await vi.waitFor(() => expect(h.fetch).toHaveBeenCalledTimes(1));
 		expect((await k.run('set system-prompt blue', 'user')).ok).toBe(true);
 		h.release();
 		await vi.waitFor(() => expect(h.fetch).toHaveBeenCalledTimes(2));
 		h.release();
-		expect((await slow).text).toBe('! endpoints a\n! a/m');
+		expect((await slow).text).toBe('! endpoints a 1 model');
 	});
 });
 
@@ -121,11 +121,11 @@ describe('a model list', () => {
 		vi.stubGlobal('fetch', fetch);
 		await k.run('set endpoints url b http://b/v1\nset endpoints url a http://a/v1', 'user');
 		await k.run('set endpoints url c http://c/v1', 'user');
-		const r = k.run('show models', 'user');
+		const r = k.run('refresh', 'user');
 		await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
 		release();
 		expect((await r).text).toBe(
-			'! endpoints a http://a/v1 does not answer: down -> /set endpoints url <name> <url>\n! endpoints b\n! b/m\n! b/org/n'
+			'! endpoints a http://a/v1 does not answer: down -> /set endpoints url <name> <url>\n! endpoints b 2 models\n! endpoints c 0 models'
 		);
 	});
 
@@ -133,7 +133,7 @@ describe('a model list', () => {
 		const k = await page();
 		vi.stubGlobal('fetch', held().fetch);
 		await k.run('set endpoints url a http://a/v1\nset endpoints timeout a 0.1', 'user');
-		expect((await k.run('show models', 'user')).text).toBe(
+		expect((await k.run('refresh', 'user')).text).toBe(
 			'! endpoints a http://a/v1 does not answer: nothing within 0.1 s -> /set endpoints url <name> <url>'
 		);
 		expect((await k.run('set system-prompt blue', 'user')).ok).toBe(true);
@@ -151,7 +151,7 @@ describe('a model list', () => {
 		});
 		vi.stubGlobal('fetch', fetch);
 		await k.run('set endpoints url a http://a/v1\nset endpoints timeout a 0.1', 'user');
-		expect((await k.run('show models', 'user')).text).toContain(
+		expect((await k.run('refresh', 'user')).text).toContain(
 			'http://a/v1 sent a model list that does not read'
 		);
 		expect((await k.run('set system-prompt blue', 'user')).ok).toBe(true);
@@ -234,7 +234,7 @@ describe('after a stop', () => {
 		vi.stubGlobal('fetch', h.fetch);
 		await k.run('set endpoints url a http://a/v1', 'user');
 		const stop = new AbortController();
-		const r = k.run('set system-prompt blue\nshow models', 'llm', { signal: stop.signal });
+		const r = k.run('set system-prompt blue\nrefresh', 'llm', { signal: stop.signal });
 		await vi.waitFor(() => expect(h.fetch).toHaveBeenCalled());
 		stop.abort();
 		await expect(r).rejects.toThrow();
@@ -306,7 +306,7 @@ describe('a proxy', () => {
 			].join(NEWLINE),
 			'user'
 		);
-		expect((await k.run('show models', 'user')).text).toContain('hf/m');
+		expect((await k.run('refresh', 'user')).text).toContain('! endpoints hf 1 model');
 		expect(sent['http://k/proxy/hf/models']).toEqual({ Authorization: 'Bearer K' });
 		const claude = sent['http://k/proxy/claude/models?limit=1000'];
 		expect(claude).toMatchObject({
@@ -318,7 +318,7 @@ describe('a proxy', () => {
 		expect((await k.run('set endpoints timeout claude 5', 'user')).ok).toBe(true);
 		await k.run('set endpoints url hf http://h/v1\nset endpoints key hf H', 'user');
 		delete sent['http://k/proxy/hf/models'];
-		await k.run('show models', 'user');
+		await k.run('refresh', 'user');
 		expect(sent['http://k/proxy/hf/models']).toEqual({ Authorization: 'Bearer K' });
 		expect(sent['http://h/v1/models']).toBeUndefined();
 		expect((await k.run('set endpoints proxy hf nowhere', 'user')).text).toBe(
@@ -332,7 +332,7 @@ describe('a proxy', () => {
 			'% endpoints: endpoints bare holds a key, route bare of mcp kiss holds none -> set proxies key bare on mcp kiss'
 		);
 		expect((await k.run('no endpoints proxy hf', 'llm')).ok).toBe(true);
-		await k.run('show models', 'user');
+		await k.run('refresh', 'user');
 		expect(sent['http://h/v1/models']).toEqual({ Authorization: 'Bearer H' });
 		expect((await k.run('set endpoints proxy hf kiss', 'llm')).text).toBe(
 			'% nobody is here to agree to the change'

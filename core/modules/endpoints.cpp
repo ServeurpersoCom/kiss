@@ -78,7 +78,8 @@ static engine_module make_endpoints() {
     m.example  = R"(set endpoints url hugging-face https://router.huggingface.co/v1
 set endpoints key hugging-face
 ! KiSS now asks the user for the key
-! list the models, then choose one
+! ask for the models, list them, then choose one
+refresh
 show models
 set model hugging-face/Qwen/Qwen4-35B-A3B
 ! a server on this machine, without a key

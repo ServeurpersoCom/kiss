@@ -10,6 +10,19 @@
 
 #include "engine/engine.h"
 #include "engine/text.h"
+#include "lib/mcp.h"
+
+std::vector<engine_group> tools_known(const engine_reader & config) {
+    std::vector<engine_group> out = {
+        { TOOLS_GROUP, {}, "" }
+    };
+    for (const tool & t : tools_list(config)) {
+        out[0].names.push_back(t.suffix);
+    }
+    const std::vector<engine_group> mcp = mcp_known(config);
+    out.insert(out.end(), mcp.begin(), mcp.end());
+    return out;
+}
 
 static engine_module make_tools() {
     // the rounds of tool calls a turn takes at most

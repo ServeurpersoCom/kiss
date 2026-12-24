@@ -95,6 +95,7 @@ describe('the engine of the server, hosting the page', () => {
 		);
 		vi.stubGlobal('fetch', fetch);
 		await k.run('set endpoints url e http://e/v1', 'user');
+		expect((await k.run('refresh', 'user')).text).toBe('! endpoints e 1 model');
 		expect((await k.run('show models', 'user')).text).toBe('! endpoints e\n! e/m1');
 		expect((await k.run('set models top_p e/m1 0.5', 'user')).text).toBe(
 			'+ set models top_p e/m1 0.5'
@@ -167,9 +168,9 @@ describe('the engine of the server, hosting the page', () => {
 		);
 		expect((await k.run('set endpoints url hf http://hf/v1', 'user')).ok).toBe(true);
 		const forgot = vi.spyOn(engine, 'forget');
-		await expect(k.run('show models', 'user', { signal: stop.signal })).rejects.toThrow();
+		await expect(k.run('refresh', 'user', { signal: stop.signal })).rejects.toThrow();
 		expect(forgot).toHaveBeenCalledTimes(1);
-		expect(forgot.mock.calls[0][0]).toHaveLength(1);
+		expect(forgot.mock.calls[0][0]).toHaveLength(2);
 	});
 
 	it('tells the command a line spells, a start of each word being enough, none when it spells none', async () => {

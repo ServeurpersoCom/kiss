@@ -47,10 +47,13 @@ static std::vector<engine_module> & registry() {
     return modules;
 }
 
-// the sources registered so far, by module: a module and its sources
-// register in no order, so each takes the other once both are there
-static std::map<std::string, std::vector<engine_group> (*)(const engine_reader &)> & sources() {
-    static std::map<std::string, std::vector<engine_group> (*)(const engine_reader &)> items;
+// the sources registered so far, by module, what asks the items and what
+// remembers them: a module and its sources register in no order, so each takes
+// the other once both are there
+using source_t = std::vector<engine_group> (*)(const engine_reader &);
+
+static std::map<std::string, std::pair<source_t, source_t>> & sources() {
+    static std::map<std::string, std::pair<source_t, source_t>> items;
     return items;
 }
 
@@ -58,7 +61,8 @@ bool engine_register(engine_module (*make)()) {
     engine_module m  = make();
     const auto    it = sources().find(m.name);
     if (it != sources().end()) {
-        m.items = it->second;
+        m.items = it->second.first;
+        m.known = it->second.second;
     }
     std::vector<engine_module> & list = registry();
     list.push_back(m);
@@ -67,11 +71,12 @@ bool engine_register(engine_module (*make)()) {
     return true;
 }
 
-bool engine_source(const char * module, std::vector<engine_group> (*items)(const engine_reader &)) {
-    sources()[module] = items;
+bool engine_source(const char * module, source_t items, source_t known) {
+    sources()[module] = { items, known };
     for (engine_module & m : registry()) {
         if (m.name == module) {
             m.items = items;
+            m.known = known;
         }
     }
     return true;

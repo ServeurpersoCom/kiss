@@ -79,6 +79,11 @@ static std::vector<engine_group> models_items(const engine_reader & config) {
         const std::string url = config.get("endpoints url", name).value_or("");
         g_asked.push_back(url);
         const auto it = g_models.find(url);
+        for (const endpoint & e : it == g_models.end() ? std::vector<endpoint>{} : models_endpoints(config)) {
+            if (e.server.name == name) {
+                models_keep(e, it->second);
+            }
+        }
         out.push_back(models_group(name, it == g_models.end() ? words_t{} : it->second,
                                    it == g_models.end() ? url + " is down" : ""));
     }
@@ -91,8 +96,8 @@ static std::vector<engine_group> tools_items(const engine_reader &) {
     };
 }
 
-ENGINE_SOURCE("models", models_items);
-ENGINE_SOURCE("tools", tools_items);
+ENGINE_SOURCE("models", models_items, models_known);
+ENGINE_SOURCE("tools", tools_items, tools_items);
 
 // a batch as a host runs it: the sources it waits for answered, then run again
 engine_result engine_run(const std::string &           text,
@@ -217,7 +222,7 @@ int main() {
         law(!r.ok && holds(r.text, "nothing applied") && value("display tool-calls") == "inference",
             "a batch whose last line fails applies none: " + r.text);
         user("set endpoints url a http://a/v1");
-        const std::string broken = user("show models\nshow running-config | bogus");
+        const std::string broken = user("refresh\nshow running-config | bogus");
         law(holds(broken, "line 2: unknown filter") && g_asked.empty(),
             "every line compiles before the first one runs, no source asked: " + broken);
         const engine_result lone = engine_run("bogus", ENGINE_ADMIN);
@@ -315,10 +320,17 @@ int main() {
         g_models = {
             { "http://b/v1", { "m", "org/n" } }
         };
-        reads(user("show models"), "! endpoints a http://a/v1 is down\n! endpoints b\n! b/m\n! b/org/n",
-              "a listing goes by group, a source that fails telling why beside the others");
+        reads(user("show models"), "! endpoints a not listed yet -> refresh\n! endpoints b not listed yet -> refresh",
+              "a listing reads what KiSS remembers, a server that listed nothing telling so");
+        reads(user("refresh"), "! endpoints a http://a/v1 is down\n! endpoints b 2 models",
+              "refresh asks them all, one that fails telling why beside the others");
+        reads(user("show models"), "! endpoints a not listed yet -> refresh\n! endpoints b\n! b/m\n! b/org/n",
+              "a listing goes by group, the items the servers listed last");
         user("set models seed b/m 1");
-        g_models.clear();
+        g_models = {
+            { "http://b/v1", {} }
+        };
+        user("refresh");
         const std::string gone = user("show models");
         law(holds(gone, "! unavailable\nset models seed b/m 1") && engine_run(gone, ENGINE_ADMIN).ok,
             "a setting no source serves goes last, and a listing pastes back: " + gone);

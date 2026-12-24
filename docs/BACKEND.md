@@ -359,11 +359,11 @@ The line is edited as in a shell, and completes as IOS does, from the words the 
 - `exit` and `quit`, Ctrl-C, and Ctrl-D on an empty line stop the server. They are words of the
   console, not of the CLI, so no MCP client can stop it.
 
-A `show` waits for the sources of `models` and `tools`; completion never does: it offers what they
-served last and asks them again in the background, so a source slow or down never holds a Tab, and
-its answer completes the words typed next. The engine keeps their answer ten seconds for the same
-configuration, the time a line takes to type. A page attached completes and shows from this server
-as a page alone does from itself.
+`refresh` waits for the sources of `models` and `tools`, and `show` reads what they served last.
+Completion never waits: it offers what they served last and asks them again in the background, so a
+source slow or down never holds a Tab, and its answer completes the words typed next. The engine
+keeps their answer ten seconds for the same configuration, the time a line takes to type. A page
+attached completes and shows from this server as a page alone does from itself.
 
 ## Tools
 

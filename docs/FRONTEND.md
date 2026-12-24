@@ -73,7 +73,7 @@ A copy from `running-config` warns of what would not work: no model answering th
 empty with more than one endpoint or naming a model its endpoint does not serve, an endpoint or an
 MCP server that fails, once each by its name, a tool left out.
 
-`show version` names the system, the page, then every KiSS server the page reaches, by the line each
+`show version` names the system, the page, then every KiSS server the page reached, by the line each
 gives of itself in its `serverInfo`, as a router lists its components; another MCP server gives
 none:
 

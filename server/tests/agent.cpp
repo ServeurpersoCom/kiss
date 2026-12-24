@@ -1158,6 +1158,10 @@ int main() {
     const auto has = [](const words_t & all, const std::string & w) {
         return std::find(all.begin(), all.end(), w) != all.end();
     };
+    const std::string asked_all = engine_run("refresh", ENGINE_ADMIN).text;
+    law(asked_all.find("! endpoints e 1 model\n") != std::string::npos &&
+            asked_all.find("! mcp down http://") != std::string::npos,
+        "refresh tells what each server has, one that fails telling why: " + asked_all);
     law(engine_run("show models", ENGINE_ADMIN).text ==
             "! endpoints e\nset models compaction-trigger-tokens e/m 100\nset models compaction-preserve-steps e/m 2",
         "show models lists the models every endpoint serves, by endpoint");
@@ -1166,8 +1170,8 @@ int main() {
     law(kiss != std::string::npos && tools.find("set tools use config always", kiss) < tools.find("! pages", kiss) &&
             tools.find("! pages\nset tools use client_config ask") != std::string::npos &&
             tools.find("! mcp twin\nset tools use twin/config ask") != std::string::npos &&
-            tools.find("! mcp down http://") != std::string::npos,
-        "show tools lists the tools of this server, of the pages and of each MCP server, one that fails telling why");
+            tools.find("! mcp down not listed yet -> refresh") != std::string::npos,
+        "show tools lists the tools of this server, of the pages and of each MCP server");
     law(engine_run("show models e/", ENGINE_ADMIN).text ==
             "set models compaction-trigger-tokens e/m 100\nset models compaction-preserve-steps e/m 2",
         "show names a model an endpoint serves by a prefix");
