@@ -1,0 +1,5 @@
+# every machine keeps the line endings of the repository, whatever its git is
+# set to, so a build that writes a file again leaves it as committed
+* text=auto eol=lf
+*.cmd text eol=crlf
+vendor/** -text
