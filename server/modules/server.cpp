@@ -53,10 +53,6 @@ static std::string validate(const engine_reader & config) {
                    std::to_string(TOOL_NAME_MAX);
         }
     }
-    const auto proxy = config.get("server log-proxy");
-    if (proxy && !listener_ip(*proxy)) {
-        return "server log-proxy takes one IPv4 or IPv6 address";
-    }
     const auto host = config.get("server listen-address");
     const auto port = config.get("server listen-port");
     if (!host || !port) {
@@ -110,9 +106,6 @@ static engine_module make_server() {
 
     engine_key key("key", ENGINE_SECRET);
 
-    engine_key proxy("log-proxy", ENGINE_STRING);
-    proxy.admin = true;
-
     engine_key level("log-level", ENGINE_ENUM);
     level.values = { std::begin(LOG_LEVELS), std::end(LOG_LEVELS) };
     level.reset  = LOG_LEVELS[LOG_DEBUG];
@@ -123,27 +116,24 @@ static engine_module make_server() {
     buffer.integer = true;
     buffer.reset   = "65536";
 
-    address.help   = "the address it listens on: 127.0.0.1 for this machine only, 0.0.0.0 for the whole network";
-    address.takes  = "address";
-    port.help      = "the port it listens on";
-    hostname.help  = "its name, which the model sees in the description of its tools";
-    hostname.takes = "word";
-    key.help       = "the key clients must send, required to listen on the network";
-    cwd.help       = "the folder its tools start in";
-    cwd.takes      = "path";
-    level.help     = "how detailed the log is";
-    buffer.help    = "how much of the log show logging keeps";
-    buffer.takes   = "bytes";
-    proxy.help =
-        "the address of the reverse proxy in front of it, so the log shows the real address of clients (X-Real-IP)";
-    proxy.takes       = "ip";
+    address.help      = "the address it listens on: 127.0.0.1 for this machine only, 0.0.0.0 for the whole network";
+    address.takes     = "address";
+    port.help         = "the port it listens on";
+    hostname.help     = "its name, which the model sees in the description of its tools";
+    hostname.takes    = "word";
+    key.help          = "the key clients must send, required to listen on the network";
+    cwd.help          = "the folder its tools start in";
+    cwd.takes         = "path";
+    level.help        = "how detailed the log is";
+    buffer.help       = "how much of the log show logging keeps";
+    buffer.takes      = "bytes";
     hostname.measured = true;
     cwd.measured      = true;
 
     engine_module m;
     m.name     = "server";
     m.help     = "the settings of this server";
-    m.keys     = { address, port, hostname, key, cwd, level, buffer, proxy };
+    m.keys     = { address, port, hostname, key, cwd, level, buffer };
     m.more     = "To stop the server, type exit or quit on its console.";
     m.example  = R"(set server hostname lab
 ! open it to the network: set a key first, KiSS asks the user for it

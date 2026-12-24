@@ -137,9 +137,27 @@ bool listener_run() {
     return true;
 }
 
-bool listener_ip(const std::string & address) {
+static bool private_v4(uint32_t ip) {
+    return ip >> 24 == 127 || ip >> 24 == 10 || ip >> 20 == 0xAC1 || ip >> 16 == 0xC0A8 || ip >> 16 == 0xA9FE;
+}
+
+std::optional<bool> listener_private(const std::string & address) {
     in_addr  v4;
     in6_addr v6;
-    return address.find('\0') == std::string::npos &&
-           (inet_pton(AF_INET, address.c_str(), &v4) == 1 || inet_pton(AF_INET6, address.c_str(), &v6) == 1);
+    if (address.find('\0') != std::string::npos) {
+        return std::nullopt;
+    }
+    if (inet_pton(AF_INET, address.c_str(), &v4) == 1) {
+        return private_v4(ntohl(v4.s_addr));
+    }
+    if (inet_pton(AF_INET6, address.c_str(), &v6) != 1) {
+        return std::nullopt;
+    }
+    // an IPv4 peer of a socket that takes both
+    if (IN6_IS_ADDR_V4MAPPED(&v6)) {
+        memcpy(&v4, &v6.s6_addr[12], sizeof(v4));
+        return private_v4(ntohl(v4.s_addr));
+    }
+    return memcmp(&v6, &in6addr_loopback, sizeof(v6)) == 0 || (v6.s6_addr[0] & 0xFE) == 0xFC ||
+           (v6.s6_addr[0] == 0xFE && (v6.s6_addr[1] & 0xC0) == 0x80);
 }

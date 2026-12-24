@@ -5,6 +5,7 @@
 // on every route behind the key
 
 #include "engine/engine.h"
+#include "engine/text.h"
 #include "httplib.h"
 #include "lib/job.h"
 #include "lib/json.h"
@@ -24,6 +25,7 @@
 #include <random>
 #include <string>
 #include <thread>
+#include <vector>
 
 #if defined(_WIN32)
 #    include <winsock2.h>
@@ -281,22 +283,32 @@ int main() {
         }
         law(count == 8, "each concurrent writer retains its context: " + expected);
     }
-    const httplib::Headers forwarded{
-        { "X-Real-IP", "2001:db8::42" }
+    // who the log says a request is from, with these headers, each an
+    // X-Forwarded-For
+    const auto from = [&](const std::vector<std::string> & chain) {
+        httplib::Headers headers;
+        for (const std::string & one : chain) {
+            headers.emplace("X-Forwarded-For", one);
+        }
+        client.Get("/", headers);
+        const std::string log  = buffered();
+        const size_t      last = log.rfind(" req=", log.rfind(" GET / "));
+        const size_t      at   = log.rfind(" debug ", last) + 7;
+        return log.substr(at, last - at);
     };
-    status("/mcp", forwarded);
-    law(buffered().find("2001:db8::42") == std::string::npos &&
-            !engine_run("set server log-proxy arbitrary", ENGINE_ADMIN).ok &&
-            !engine_run("set server log-proxy 127.0.0.1", ENGINE_MCP).ok,
-        "an untrusted header cannot name a client and only the administrator can trust an IP");
-    law(engine_run("set server log-proxy 127.0.0.1", ENGINE_ADMIN).ok && status("/mcp", forwarded) == 200 &&
-            buffered().find("2001:db8::42 via=127.0.0.1 req=") != std::string::npos,
-        "a trusted peer names a single IPv6 address and remains visible");
-    status("/mcp", {
-                       { "X-Real-IP", "192.0.2.2, 192.0.2.3" }
-    });
-    law(buffered().find("192.0.2.2") == std::string::npos, "a list of peers is no client address");
-    engine_run("no server log-proxy", ENGINE_ADMIN);
+    law(from({}) == "127.0.0.1" && from({ "80.12.83.251, 192.168.0.2" }) == "80.12.83.251 via=127.0.0.1" &&
+            from({ "2a01:cb00:1a5::8fc4, 192.168.0.2" }) == "2a01:cb00:1a5::8fc4 via=127.0.0.1",
+        "behind reverse proxies of a private network, a request is from the public address they give: " +
+            from({ "80.12.83.251, 192.168.0.2" }));
+    law(from({ "1.2.3.4, 80.12.83.251, 192.168.0.2" }) == "80.12.83.251 via=127.0.0.1" &&
+            from({ "1.2.3.4", "80.12.83.251, 192.168.0.2" }) == "80.12.83.251 via=127.0.0.1",
+        "what a client writes itself before them changes nothing");
+    law(from({ "192.168.0.50, 172.31.0.1, 10.1.2.3, fd00::1, fe80::1, ::ffff:10.0.0.1" }) ==
+                "192.168.0.50 via=127.0.0.1" &&
+            from({ "172.32.0.1, ::1" }) == "172.32.0.1 via=127.0.0.1",
+        "a client of the network is the first address, each private range told from a public one");
+    law(from({ "80.12.83.251, unknown" }) == "127.0.0.1" && from({ "80.12.83.251, 10.0.0.1:80" }) == "127.0.0.1",
+        "what is no address leaves the peer alone");
 
     engine_run("set server log-level " + std::string(LOG_LEVELS[LOG_ERROR]), ENGINE_ADMIN);
     log_info("Core", "hidden-info");

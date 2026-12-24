@@ -96,19 +96,39 @@ static bool authorized(const httplib::Request & req, const bound_t & on, std::st
     return false;
 }
 
-// Only the explicitly named peer may supply a single X-Real-IP. This
-// affects diagnostics alone and never changes admission or the request.
-static log_origin origin(const httplib::Request & req) {
-    static std::atomic<uint64_t> next{ 0 };
-    log_origin                   from{ req.remote_addr, ++next };
-    if (!req.remote_addr.empty() && req.get_header_value_count("X-Real-IP") == 1 &&
-        engine_get("server log-proxy") == req.remote_addr) {
-        const std::string client = req.get_header_value("X-Real-IP");
-        if (listener_ip(client)) {
-            from.source = client + " via=" + req.remote_addr;
+// the client behind the reverse proxies of a private network, empty when the
+// peer is the client. Each proxy adds the address it answers at the end of
+// X-Forwarded-For, so it reads from there: the first public address is the
+// client, whatever the client wrote before it; with none, a client of the
+// network, the first one written. What is no address ends it.
+static std::string forwarded(const httplib::Request & req) {
+    if (!listener_private(req.remote_addr).value_or(false)) {
+        return "";
+    }
+    static const char * const FORWARDED = "X-Forwarded-For";
+    words_t                   chain;
+    for (size_t i = 0; i < req.get_header_value_count(FORWARDED); i++) {
+        for (const std::string & address : split(req.get_header_value(FORWARDED, "", i), ',')) {
+            chain.push_back(trim(address));
         }
     }
-    return from;
+    for (auto address = chain.rbegin(); address != chain.rend(); ++address) {
+        const auto inside = listener_private(*address);
+        if (!inside) {
+            return "";
+        }
+        if (!*inside) {
+            return *address;
+        }
+    }
+    return chain.empty() ? "" : chain.front();
+}
+
+// who a request is from, for the log alone: it never changes what is admitted
+static log_origin origin(const httplib::Request & req) {
+    static std::atomic<uint64_t> next{ 0 };
+    const std::string            client = forwarded(req);
+    return { client.empty() ? req.remote_addr : client + " via=" + req.remote_addr, ++next };
 }
 
 // who a request is from and when it came, for every line it logs

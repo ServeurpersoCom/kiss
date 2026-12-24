@@ -322,10 +322,12 @@ log-buffer 0` clears the buffer and stops retention, stderr going on. Each line 
 characters replaced and what follows the time bounded to 1024 bytes. The buffer may contain
 addresses and conversation identifiers and is available to callers allowed to run `show logging`.
 
-The source is the socket peer. Behind a reverse proxy, `set server log-proxy 127.0.0.1` takes it
-from `X-Real-IP`, the peer retained as `via`: enable it only if the proxy overwrites that header on
-every request and only that proxy can connect from the trusted address. Missing, repeated or invalid
-values leave the peer alone. The setting affects logging only.
+The source is the socket peer. Behind reverse proxies there is nothing to set: when the peer is of a
+private network, KiSS reads `X-Forwarded-For`, which Apache writes by itself, from its end, where
+each proxy adds the address it answers. The first public address is the client, `80.12.83.251
+via=10.89.1.2`, whatever that client wrote before it; when every address is private, the client is
+of the network and the first one is its own. What is no address leaves the peer alone. A proxy with
+a public address, a CDN, reads as the client. This tells the log alone, never what is admitted.
 
 ### The console
 

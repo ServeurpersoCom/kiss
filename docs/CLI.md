@@ -431,7 +431,6 @@ key: the key clients must send, required to listen on the network. KiSS asks the
 working-directory <path>: the folder its tools start in. Only in the startup-config or on the console
 log-level error|info|debug: how detailed the log is [debug]
 log-buffer <bytes>: how much of the log show logging keeps [65536]
-log-proxy <ip>: the address of the reverse proxy in front of it, so the log shows the real address of clients (X-Real-IP). Only in the startup-config or on the console
 
 To stop the server, type exit or quit on its console.
 
