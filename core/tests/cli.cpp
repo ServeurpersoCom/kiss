@@ -719,6 +719,111 @@ int main() {
             "a word that names a configuration names no conversation");
     }
 
+    // what leaves a conversation: "one" answered twice, the second answer
+    // followed by a message, then edited as "two"
+    {
+        fresh();
+        const auto entry = [](const char * id, const char * parent, conversation_role role, const char * text) {
+            conversation_entry e;
+            e.id     = id;
+            e.role   = role;
+            e.text   = text;
+            e.parent = *parent ? std::optional<std::string>(parent) : std::nullopt;
+            return e;
+        };
+        const auto load = [&] {
+            conversation c = titled("c", "one", 1);
+            c.entries      = { entry("u1", "", ROLE_USER, "one"),     entry("a1", "u1", ROLE_ASSISTANT, ""),
+                               entry("a2", "u1", ROLE_ASSISTANT, ""), entry("u2", "a2", ROLE_USER, "more"),
+                               entry("v1", "", ROLE_USER, "two"),     entry("b1", "v1", ROLE_ASSISTANT, "") };
+            c.leaf         = "b1";
+            library_remove({ "c" });
+            library_create(c);
+        };
+        const auto held = [] {
+            std::string out;
+            library_read("c", [&](const conversation & c) {
+                for (const conversation_entry & e : c.entries) {
+                    out += e.id + " ";
+                }
+                out += "-> " + c.leaf.value_or("none") + ", " + c.title;
+            });
+            return out;
+        };
+        const auto without = [&](const std::string & id) {
+            library_change("c", [&](conversation & c) {
+                conversation_prune(c, id);
+                return std::string();
+            });
+            return held();
+        };
+        const auto prune = [](const std::string & yes) {
+            engine_typed answers;
+            if (!yes.empty()) {
+                answers[yes] = ENGINE_YES;
+            }
+            return engine_run("prune", ENGINE_ADMIN, answers, "c");
+        };
+        load();
+        const engine_result asked = prune("");
+        law(asked.asks.size() == 1 && held() == "u1 a1 a2 u2 v1 b1 -> b1, one",
+            "a prune asks whoever sends it, nothing gone until they say yes");
+        library_change("c", [&](conversation & c) {
+            c.entries.push_back(entry("late", "u2", ROLE_ASSISTANT, ""));
+            return std::string();
+        });
+        law(prune(asked.asks.at(0).key).asks.size() == 1, "a yes prunes no branch that grew since its question");
+        law(prune(prune("").asks.at(0).key).text == "- 5 messages" && held() == "v1 b1 -> b1, two",
+            "it leaves the thread alone, a title taken of a message gone taken of the one that stays: " + held());
+        law(user("prune", "c") == "% no other branch" && user("prune") == "% no conversation here",
+            "a thread alone, or no conversation, has nothing to prune");
+        load();
+        library_change(
+            "c",
+            [&](conversation & c) {
+                conversation_append(c, "v1", entry("", "", ROLE_ASSISTANT, ""), "b2", 0);
+                return std::string();
+            },
+            LIBRARY_REPLY);
+        library_change(
+            "c",
+            [](conversation & c) {
+                c.leaf = "b1";
+                return std::string();
+            },
+            LIBRARY_UPDATE);
+        prune(prune("").asks.at(0).key);
+        law(held() == "v1 b2 -> b2, two",
+            "the thread the model answers in stays, whichever another tab shows: " + held());
+        load();
+        library_change("c", [&](conversation & c) {
+            c.entries.push_back(entry("w1", "", ROLE_USER, "three"));
+            c.leaf = "u2";
+            return std::string();
+        });
+        law(without("w1") == "u1 a1 a2 u2 v1 b1 -> u2, one",
+            "a message beside the thread leaves it where it ends: " + held());
+        load();
+        law(without("v1") == "u1 a1 a2 u2 -> u2, one",
+            "one of the thread gone, the version before it shows: " + held());
+        law(without("a2") == "u1 a1 -> a1, one", "it goes with all that follows it: " + held());
+        load();
+        library_change("c", [&](conversation & c) {
+            c.entries.push_back(entry("w1", "", ROLE_USER, "three"));
+            c.leaf = "w1";
+            return std::string();
+        });
+        law(without("w1") == "u1 a1 a2 u2 v1 b1 -> b1, one",
+            "of several versions, the closest before it shows: " + held());
+        load();
+        library_change("c", [&](conversation & c) {
+            c.entries = { entry("l1", "", ROLE_CLI, ""), entry("u1", "l1", ROLE_USER, "one") };
+            c.leaf    = "u1";
+            return std::string();
+        });
+        law(without("u1") == "l1 -> l1, ", "a title goes with the only message that gave it: " + held());
+    }
+
     // the completion
     {
         fresh("set endpoints url hf http://hf/v1\nset chat system-prompt \"Be brief\"");

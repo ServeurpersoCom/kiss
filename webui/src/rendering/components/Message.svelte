@@ -3,10 +3,20 @@
 	import Round from './Round.svelte';
 	import Status from './Status.svelte';
 	import Icon from './Icon.svelte';
+	import Dialog from './Dialog.svelte';
 	import { CLI, COPIED_MS, KEY_ENTER, KEY_ESCAPE, SLASH, ago, stamp } from '../../lib/config.js';
 	import { clock } from '../clock.svelte.js';
-	import { source } from '../../lib/conversation.js';
-	import { answering, app, browse, dismiss, edit, pulseOf, retry } from '../../lib/state.svelte.js';
+	import { following, source } from '../../lib/conversation.js';
+	import {
+		answering,
+		app,
+		browse,
+		dismiss,
+		edit,
+		prune,
+		pulseOf,
+		retry
+	} from '../../lib/state.svelte.js';
 	import { summary } from '../../lib/pulse.js';
 	import { fit } from '../fit.js';
 
@@ -37,6 +47,10 @@
 	const asking = $derived(app.asks.some((q) => q.from === app.current?.id));
 
 	let copied = $state(false);
+	// whether the delete of this message waits for the user to confirm it, and
+	// how many messages it takes along
+	let pruning = $state(false);
+	const along = $derived(pruning && app.current ? following(app.current, message.id) : 0);
 	// the text being edited, none while the message shows as sent
 	let draft: string | null = $state(null);
 	let field: HTMLTextAreaElement | undefined = $state();
@@ -123,6 +137,12 @@
 	{/if}
 {/snippet}
 
+{#snippet cross()}
+	<button onclick={() => (pruning = true)} disabled={busy} aria-label="Delete">
+		<Icon name="close" />
+	</button>
+{/snippet}
+
 <div class="message {message.role}" class:last class:waiting class:editing={draft !== null}>
 	{#if message.role === 'user'}
 		{#if draft === null}
@@ -163,10 +183,10 @@
 		</div>
 	{/if}
 	{#if !live}
-		<!-- copy holds the outer edge: last under what the user writes, on the
-		     right, first under an answer; the versions and the time sit on the
-		     inner side; an edit takes the row for its own two, cancel on the
-		     outer edge -->
+		<!-- the cross stands last; copy sits by the outer edge, before it under
+		     what the user writes, on the right, first under an answer; the
+		     versions and the time sit on the inner side; an edit takes the row
+		     for its own two, cancel on the outer edge -->
 		<div class="actions">
 			{#if draft !== null}
 				<button onclick={save} disabled={!draft.trim() || (busy && !waiting)} aria-label="Save">
@@ -193,6 +213,7 @@
 					<Icon name="edit" />
 				</button>
 				{@render clip()}
+				{@render cross()}
 			{:else if message.role === 'assistant'}
 				{@render clip()}
 				{#if message.parent !== null}
@@ -203,6 +224,7 @@
 				{#if message.stats}
 					<span class="time">{summary(message.stats)}</span>
 				{/if}
+				{@render cross()}
 			{:else}
 				{@render when()}
 				{@render clip()}
@@ -210,6 +232,12 @@
 		</div>
 	{/if}
 </div>
+
+<Dialog
+	bind:open={pruning}
+	title={`Delete this message${along ? ` and the ${along} after it` : ''}?`}
+	onconfirm={() => prune(message.id)}
+/>
 
 <style>
 	.message {

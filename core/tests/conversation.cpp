@@ -849,9 +849,10 @@ int main() {
         std::map<std::string, std::string> live;
         bool                               held   = true;
         size_t                             checks = 0;
+        size_t                             pruned = 0;
         for (int step = 0; step < 6000; step++) {
             const std::string id = ids.empty() ? "" : ids[rng() % ids.size()];
-            switch (ids.empty() ? 0 : rng() % 12) {
+            switch (ids.empty() ? 0 : rng() % 14) {
                 case 0:
                     if (ids.size() < 6) {
                         conversation c;
@@ -959,6 +960,40 @@ int main() {
                         live.erase(id);
                     }
                     break;
+                case 13:
+                    // a version beside an entry, the thread going to it
+                    library_change(
+                        id,
+                        [&](conversation & c) {
+                            conversation_entry e;
+                            e.text = word();
+                            conversation_append(
+                                c, c.entries.empty() ? std::nullopt : c.entries[rng() % c.entries.size()].parent, e,
+                                "e" + std::to_string(step), NOW);
+                            return std::string();
+                        },
+                        LIBRARY_UPDATE);
+                    break;
+                case 12:
+                    // the thread alone, or an entry gone with what follows
+                    library_change(id, [&](conversation & c) {
+                        const std::string tip  = live.count(id) ? live[id] : c.leaf.value_or("");
+                        const size_t      had  = c.entries.size();
+                        const auto        path = conversation_path(c, tip);
+                        if (path.empty()) {
+                            return std::string("none");
+                        }
+                        const std::string at = c.entries[rng() % had].id;
+                        if (std::any_of(path.begin(), path.end(),
+                                        [&](const conversation_entry * e) { return e->id == at; })) {
+                            conversation_keep(c, tip);
+                        } else {
+                            conversation_prune(c, at);
+                        }
+                        pruned += c.entries.size() < had;
+                        return std::string();
+                    });
+                    break;
                 case 11:
                     if (live.count(id)) {
                         library_change(
@@ -991,10 +1026,13 @@ int main() {
                     held = held && !pages[k].lost && held_by(pages[k]) == held_by(now);
                 }
                 held = held && now.protocol == LIBRARY_PROTOCOL;
+                // the tree stands whatever left it: its file reads back
+                library_each(
+                    [&](const conversation & c) { held = held && refusal(conversation_file({ &c }, {})).empty(); });
                 checks++;
             }
         }
-        law(held && checks == 300,
+        law(held && checks == 300 && pruned > 50,
             "every follower, read at any pace through random changes of every kind, holds what a new one gets");
     }
 

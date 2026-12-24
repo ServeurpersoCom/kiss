@@ -396,29 +396,21 @@ static refusal retry(acting & a) {
     return answer(a, [&](conversation &) { return user; }, e.compaction);
 }
 
-// a change of the tree: a turn taken before it refuses it, one taken after
-// it starts from it, as a turn is taken before it writes its entry, under
-// the lock of the change
-static refusal moved(const acting & a, bool dropping) {
+// a change of the tree at an entry, the conversation leaving with its last
+// one: a turn taken before it refuses it, one taken after it starts from it, as
+// a turn is taken before it writes its entry, under the lock of the change
+static refusal moved(const acting & a, library_edit edit, const std::function<refusal(conversation &)> & move) {
     bool          empty = false;
-    const refusal r     = changed(a.id, dropping ? LIBRARY_CHANGE : LIBRARY_UPDATE, [&](conversation & c) {
-        const conversation_entry * e = entry_of(c, a.entry);
-        if (!e) {
+    const refusal r     = changed(a.id, edit, [&](conversation & c) {
+        if (!entry_of(c, a.entry)) {
             return refusal{ UNKNOWN, "unknown entry \"" + a.entry + "\"" };
-        }
-        if (dropping && e->role != ROLE_CLI) {
-            return refusal{ MALFORMED, "\"" + a.entry + "\" is not a command" };
         }
         if (turns_busy(a.id)) {
             return refusal{ CONFLICT, AGENT_BUSY };
         }
-        if (dropping) {
-            conversation_drop(c, a.entry);
-            empty = c.entries.empty();
-        } else {
-            c.leaf = conversation_latest(c, a.entry);
-        }
-        return refusal{};
+        const refusal kept = move(c);
+        empty              = c.entries.empty();
+        return kept;
     });
     if (!r.status && empty) {
         library_remove({ a.id });
@@ -427,16 +419,32 @@ static refusal moved(const acting & a, bool dropping) {
 }
 
 static refusal browse(acting & a) {
-    return moved(a, false);
+    return moved(a, LIBRARY_UPDATE, [&](conversation & c) {
+        c.leaf = conversation_latest(c, a.entry);
+        return refusal{};
+    });
 }
 
-// a message that waits for the turn leaves it; a command leaves its
-// conversation, which leaves with its last entry
+// a message that waits for the turn leaves it, a command its conversation
 static refusal drop(acting & a) {
     if (!a.target.empty()) {
         return turns_unwait(a.id, a.entry) ? refusal{} : refusal{ CONFLICT, "the message no longer waits" };
     }
-    return moved(a, true);
+    return moved(a, LIBRARY_CHANGE, [&](conversation & c) {
+        if (entry_of(c, a.entry)->role != ROLE_CLI) {
+            return refusal{ MALFORMED, "\"" + a.entry + "\" is not a command" };
+        }
+        conversation_drop(c, a.entry);
+        return refusal{};
+    });
+}
+
+// an entry leaves with all that follows it
+static refusal prune(acting & a) {
+    return moved(a, LIBRARY_CHANGE, [&](conversation & c) {
+        conversation_prune(c, a.entry);
+        return refusal{};
+    });
 }
 
 // an action a page sends: its name, what it does, and what its body names, a
@@ -459,6 +467,7 @@ static const action_t ACTIONS[] = {
     { "retry",   retry,    true,  true  },
     { "browse",  browse,   true,  true  },
     { "drop",    drop,     true,  true  },
+    { "prune",   prune,    true,  true  },
 };
 
 std::string actions_names() {

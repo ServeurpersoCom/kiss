@@ -40,6 +40,7 @@ type Action =
 	| 'pin'
 	| 'browse'
 	| 'drop'
+	| 'prune'
 	| 'erase';
 // the conversations API of the server: the stream, and the path of an action
 const EVENTS = 'conversations/events';

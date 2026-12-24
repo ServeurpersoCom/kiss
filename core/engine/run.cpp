@@ -457,6 +457,15 @@ static engine_result batch(layer &                target,
             archive_erase(name);
             out.push_back(comment("erased " + name));
         }
+        if (!ctx.thread.empty()) {
+            const std::string why = library_change(ctx.conversation, [&](::conversation & c) {
+                conversation_keep(c, ctx.thread);
+                return std::string();
+            });
+            if (!why.empty()) {
+                return failed(std::nullopt, alone, why);
+            }
+        }
         if (ctx.here != stood) {
             const std::string why = library_change(
                 ctx.conversation,

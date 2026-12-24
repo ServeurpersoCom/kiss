@@ -316,6 +316,34 @@ int main() {
         law(!held(lined), "a conversation erased elsewhere goes");
     }
 
+    // a message leaves with all that follows it, as the page has it
+    {
+        const std::string in    = run("send", "{\"text\":\"first\"}").created;
+        const auto        ended = [&] {
+            turns_stop(in, NOW);
+            turns_leave(in);
+        };
+        ended();
+        const std::string old   = held(in)->entries[0].id;
+        const auto        prune = [&](const std::string & entry) {
+            return run("prune", "{\"id\":" + quoted(in) + ",\"entry\":" + quoted(entry) + "}").status;
+        };
+        run("edit", "{\"id\":" + quoted(in) + ",\"entry\":" + quoted(old) + ",\"text\":\"second\"}");
+        const int busy = prune(old);
+        ended();
+        const int  none = prune("none");
+        const int  gone = prune(old);
+        const auto left = held(in);
+        law(busy == ACTION_CONFLICT && none == ACTION_UNKNOWN && gone == 0 && left->entries.size() == 2 &&
+                left->entries[0].text == "second" && left->title == "second",
+            "prune takes a version away with its answer, never while a turn runs");
+        const int  answer = prune(left->entries[1].id);
+        const auto asked  = held(in);
+        law(answer == 0 && asked->entries.size() == 1 && asked->leaf == asked->entries[0].id,
+            "with no other version the thread ends on what stood before it");
+        law(prune(asked->entries[0].id) == 0 && !held(in), "a conversation leaves with its first message");
+    }
+
     // the model of a conversation: chat model until one of its own stands over
     // it, and a new conversation starts as the one the user last wrote in
     {

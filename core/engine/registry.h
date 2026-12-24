@@ -69,6 +69,9 @@ struct context {
     std::vector<engine_copied> copies       = {};
     words_t                    erases       = {};
     words_t                    forget       = {};
+    // the last entry of the thread its conversation keeps, every other branch
+    // leaving then; empty while none leaves
+    std::string                thread       = {};
     // what the host answered so far, and what a step read that it has not
     // answered yet: the batch stops for the host to answer and runs again; no
     // wants, as at the start, and nothing is asked of the host

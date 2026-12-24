@@ -131,6 +131,12 @@ bool library_read(const std::string & id, const std::function<void(const convers
     return true;
 }
 
+std::string library_live(const std::string & id) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    const auto                  it = find_held(id);
+    return it == g_held.end() ? "" : it->live;
+}
+
 layer library_kept(const std::string & id) {
     layer out;
     library_read(id, [&](const conversation & c) {

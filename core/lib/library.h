@@ -31,6 +31,9 @@ void library_each(const std::function<void(const conversation &)> & read);
 // the id
 bool library_read(const std::string & id, const std::function<void(const conversation &)> & read);
 
+// the reply a turn writes now in a conversation, empty while none does
+std::string library_live(const std::string & id);
+
 // what a conversation keeps of its own, by the keys that set it, nothing for
 // one that does not stand; and a conversation keeping what such a layer holds
 layer library_kept(const std::string & id);

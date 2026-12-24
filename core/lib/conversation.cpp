@@ -788,6 +788,64 @@ void conversation_drop(conversation & c, const std::string & id) {
     }
 }
 
+// entries leave, the thread ending on leaf; a title one of them gave is taken
+// of the first message that stays, so nothing tells of them
+static void leave(conversation & c, const std::set<std::string> & gone, const std::optional<std::string> & leaf) {
+    bool named = false;
+    c.entries.erase(
+        std::remove_if(c.entries.begin(), c.entries.end(),
+                       [&](const conversation_entry & e) {
+                           if (!gone.count(e.id)) {
+                               return false;
+                           }
+                           named = named || (e.role == ROLE_USER && c.title == conversation_cut(e.text, TITLE_LENGTH));
+                           return true;
+                       }),
+        c.entries.end());
+    c.leaf = leaf;
+    if (named) {
+        c.title.clear();
+        for (const conversation_entry * e : conversation_path(c, c.leaf.value_or(""))) {
+            if (e->role == ROLE_USER) {
+                c.title = conversation_cut(e->text, TITLE_LENGTH);
+                break;
+            }
+        }
+    }
+}
+
+void conversation_prune(conversation & c, const std::string & id) {
+    const auto at =
+        std::find_if(c.entries.begin(), c.entries.end(), [&](const conversation_entry & e) { return e.id == id; });
+    if (at == c.entries.end()) {
+        return;
+    }
+    // the version that shows in its place: the one before it, else after
+    std::optional<std::string> next;
+    std::set<std::string>      gone{ id };
+    for (const conversation_entry & e : c.entries) {
+        if (e.parent == at->parent && e.id != id && (!next || &e < &*at)) {
+            next = e.id;
+        }
+        if (e.parent && gone.count(*e.parent)) {
+            gone.insert(e.id);
+        }
+    }
+    const std::optional<std::string> shown = next ? conversation_latest(c, *next) : at->parent;
+    leave(c, gone, c.leaf && !gone.count(*c.leaf) ? c.leaf : shown);
+}
+
+void conversation_keep(conversation & c, const std::string & id) {
+    std::set<std::string> gone;
+    for (const conversation_entry & e : c.entries) {
+        gone.insert(e.id);
+    }
+    for (const conversation_entry * e : conversation_path(c, id)) {
+        gone.erase(e->id);
+    }
+    leave(c, gone, id);
+}
+
 std::string conversation_shown(const std::string & id) {
     return id.substr(0, ID_SHOWN);
 }

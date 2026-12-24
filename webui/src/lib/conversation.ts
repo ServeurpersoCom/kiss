@@ -46,5 +46,12 @@ export function forks(c: Conversation): Map<string | null, Entry[]> {
 	return out;
 }
 
+// how many entries follow one, on every branch under it
+export function following(c: Conversation, id: string): number {
+	const under = new Set([id]);
+	for (const e of c.entries) if (e.parent !== null && under.has(e.parent)) under.add(e.id);
+	return under.size - 1;
+}
+
 // an image as a URL that holds it
 export const dataUrl = (image: Image): string => `data:${image.mime};base64,${image.data}`;

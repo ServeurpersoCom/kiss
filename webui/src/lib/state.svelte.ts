@@ -296,6 +296,12 @@ export async function browse(id: string): Promise<void> {
 	await act('browse', { id: app.current.id, entry: id }).catch(failed);
 }
 
+// a message leaves with all that follows it
+export async function prune(id: string): Promise<void> {
+	if (!app.current || answering()) return;
+	await act('prune', { id: app.current.id, entry: id }).catch(failed);
+}
+
 // asks the user of a conversation to let the model make a change
 const granting =
 	(id: string, spent?: (ms: number) => void) =>

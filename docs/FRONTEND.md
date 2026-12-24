@@ -245,10 +245,12 @@ the time of one that came due, its moment under the pointer; under an answer, co
 a command, copy and the time, no versions. A command reads like a block of code, a head naming the
 CLI, `CLI`, with its close button in the corner. Closing it clears the thread and leaves the history
 the model reads whole. What stops a turn shows under it in a card marked by the danger color, like a
-question to the user. Arrows under a message with versions go from one to the next. How long ago a
-message entered reads in days of the calendar past a day, so yesterday is the day the sidebar names
-so. A message copied gives its source: the text typed, the answer without its thinking or calls, the
-output of a command.
+question to the user. Arrows under a message with versions go from one to the next. A cross, always
+the last on the right, deletes a message with all that follows it once the user confirms: another
+version of it shows in its place, else the thread ends on what stood before, and a conversation goes
+with its first message. How long ago a message entered reads in days of the calendar past a day, so
+yesterday is the day the sidebar names so. A message copied gives its source: the text typed, the
+answer without its thinking or calls, the output of a command.
 
 A message that waits for the turn stands dim under the thread, its pencil editing it in place and
 its cross taking it back. A line of the CLI waits in the field until the turn ends. A summary folds

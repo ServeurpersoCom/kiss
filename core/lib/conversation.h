@@ -200,6 +200,15 @@ std::string conversation_latest(const conversation & c, const std::string & id);
 // parent in their order, the leaf moving to its parent when it is the leaf
 void conversation_drop(conversation & c, const std::string & id);
 
+// an entry leaves with all that follows it; the thread, when it ended there,
+// goes to the version before it, else the one after, as it was last written
+// in, else ends on what the entry followed; a title the conversation took of a
+// message that leaves comes of the first message of the thread, else the next
+void conversation_prune(conversation & c, const std::string & id);
+
+// every entry leaves but the path to one, on which the thread ends
+void conversation_keep(conversation & c, const std::string & id);
+
 // an id as a line shows it, its first letters
 std::string conversation_shown(const std::string & id);
 

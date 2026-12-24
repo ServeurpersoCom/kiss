@@ -28,6 +28,7 @@ commands
   erase <config>
   erase conversations|<id>          every one but the pinned ones, or one by its id
   compact                           in a conversation only: its history folds now
+  prune                             in a conversation only: every branch but its thread leaves
   <command> | begin|count|exclude|include <pattern>
 
   <config>                running-config, startup-config or a save by its name
@@ -154,6 +155,7 @@ command = "set" key [ value ]                a secret left out is asked
         | "write erase"                      alone
         | "erase" ( "conversations" | config | id ) alone, once confirmed
         | "compact"
+        | "prune"                            alone, once confirmed
 key     = module word [ item ]               an item names one of a collection
 config  = "running-config" | "startup-config" | save
 save    = name                               whole when a copy makes it, one of that name giving way
@@ -344,10 +346,10 @@ The question shows the lines and takes once or refuse: nothing turns it off, and
 its batch only. Everything else, the model of the chat, its prompt, the headers, the sampling, the
 model changes freely, the change shown in its output.
 
-An `erase` asks whoever sends it, the user too, as IOS takes its `[confirm]`. The yes names what the
-question was about: a conversation that came since has it asked anew, nothing erased. A word naming
-a configuration names no conversation, and `erase conversations` keeps the pinned ones, which go
-only when named.
+An `erase` or a `prune` asks whoever sends it, the user too, as IOS takes its `[confirm]`. The yes
+names what the question was about: a conversation that came since has it asked anew, nothing erased.
+A word naming a configuration names no conversation, and `erase conversations` keeps the pinned
+ones, which go only when named.
 
 ### Secrets
 
@@ -395,6 +397,18 @@ One file format holds one conversation or many, marked `kiss`, every branch, eve
 in it, read whole or refused with where it goes wrong: every conversation once, every entry id once,
 every parent before its child, a leaf that ends a branch. A server keeps a file of it for each
 conversation, a browser a record, and an export is one.
+
+### What leaves a conversation
+
+`prune` leaves the thread and nothing else: every version an edit or a retry left goes, with all
+that followed it. It asks whoever sends it, as an erase does, and anew when a branch grew since the
+question. A model may run it while it answers, the thread being the one it answers in. The action
+`prune` takes one message away with all that follows it: the thread, when it ended there, goes to
+the version before it, else the one after, else ends on what stood before it.
+
+A title the conversation took of a message that leaves is taken of the first one that stays, so
+nothing in its file tells of what left. What its calls did stays done, and a message it scheduled
+stays scheduled.
 
 ### What a conversation keeps of its own
 
@@ -505,6 +519,7 @@ follower, the one that sent it included, sees the outcome through its events.
 | `answer`  | `{id, question, verdict}`, `{id, question, response}` or `{id, question, output, ok}` | the question of that number settled, the first answer winning                                                              |
 | `pin`     | `{id, pinned}`                                                                        | the conversation pinned or not                                                                                             |
 | `drop`    | `{id, entry, turn?}`                                                                  | a line of the CLI leaves, its conversation going when it was the last one; a message that waits leaves the turn            |
+| `prune`   | `{id, entry}`                                                                         | a message or an answer leaves with all that follows it, its conversation going when nothing stays                          |
 | `erase`   | `{ids}`                                                                               | the conversations go, the turn of each stopped                                                                             |
 
 `send` and `command` without `id` open a conversation. `turn` names the turn the pulse shows, sent
