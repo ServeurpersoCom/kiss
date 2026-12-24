@@ -70,10 +70,12 @@ engine_group models_group(const std::string &              endpoint,
                           const std::vector<std::string> & ids,
                           const std::string &              error);
 
-// the models an endpoint listed last, by id, while its url, key and headers
-// stay, none for one that listed none yet; an answer that ends keeps them
-void                   models_keep(const endpoint & e, const words_t & ids);
-std::optional<words_t> models_kept(const endpoint & e);
+// what KiSS remembers of an endpoint while its url, key and headers stay: the
+// models it listed last, by id, and why it failed since, empty when it did not,
+// none when it was never asked; an answer that ends keeps them
+void                       models_keep(const endpoint & e, const words_t & ids, const std::string & why);
+words_t                    models_kept(const endpoint & e);
+std::optional<std::string> models_why(const endpoint & e);
 
 // the models of every endpoint as KiSS remembers them, asking none: what the
 // models module knows

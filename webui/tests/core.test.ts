@@ -98,7 +98,7 @@ describe('the engine of the server, hosted by the page', () => {
 		});
 		expect(now.values['model']).toBe('');
 		expect(engine.complete('set sy')).toEqual(['system-prompt']);
-		expect(engine.complete('set tools use ', { tools: ['echo'] })).toContain('echo');
+		expect(engine.complete('set tools use ')).toContain('config');
 		expect(engine.complete('sh')).toEqual(['show']);
 	});
 
@@ -124,20 +124,21 @@ describe('the engine of the server, hosted by the page', () => {
 
 	it('waits for the sources of the page, and runs again with what they answered', () => {
 		engine.boot('', '', 'test', nothing);
-		const waiting = engine.attempt('set tools use echo always', 'admin', nothing);
-		expect(waiting.wants.map((w) => w.module)).toEqual(['tools']);
-		const groups = [{ group: 'page', names: ['echo'], error: '' }];
+		engine.attempt('set mcp url s http://s/mcp', 'admin', nothing);
+		const waiting = engine.attempt('set tools use s/echo always', 'admin', nothing);
+		expect(waiting.wants).toMatchObject([{ module: 'tools', server: 's' }]);
+		const groups = [{ group: 'mcp s', names: ['s/echo'], error: '' }];
 		const tools = (asked: { wants: { id: number }[] }) => [{ id: asked.wants[0].id, groups }];
 		expect(
-			engine.attempt('set tools use echo always', 'admin', nothing, {}, tools(waiting)).text
-		).toBe('+ set tools use echo always');
+			engine.attempt('set tools use s/echo always', 'admin', nothing, {}, tools(waiting)).text
+		).toBe('+ set tools use s/echo always');
 		// the configuration changed: what the sources answered of the one before
 		// is asked again
-		const again = engine.attempt('set tools use nowhere always', 'admin', nothing);
+		const again = engine.attempt('set tools use s/nowhere always', 'admin', nothing);
 		expect(again.wants).toHaveLength(1);
 		expect(
-			engine.attempt('set tools use nowhere always', 'admin', nothing, {}, tools(again)).text
-		).toBe('% unknown tools "nowhere"');
+			engine.attempt('set tools use s/nowhere always', 'admin', nothing, {}, tools(again)).text
+		).toBe('% unknown tools "s/nowhere"');
 	});
 
 	it('tells the page what it would else read in the words of a batch', () => {

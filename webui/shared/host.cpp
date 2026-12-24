@@ -71,7 +71,7 @@ std::vector<folder_entry> folder_list() {
     return out;
 }
 
-std::vector<engine_group> host_sourced(const engine_reader &) {
+std::vector<engine_group> host_sourced(const engine_reader &, const std::string &) {
     return {};
 }
 

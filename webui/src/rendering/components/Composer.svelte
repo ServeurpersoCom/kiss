@@ -1,8 +1,7 @@
 <script lang="ts">
 	import { answering, app, askOf, send, stop } from '../../lib/state.svelte.js';
 	import { NEW_DRAFT, draftOf, keep } from '../../lib/drafts.js';
-	import { known, suggest } from '../../engine/host.js';
-	import type { Known } from '../../engine/engine.js';
+	import { suggest } from '../../engine/host.js';
 	import { engine } from '../../lib/shared.js';
 	import Icon from './Icon.svelte';
 	import { KEY_ENTER, KEY_ESCAPE, KEY_TAB, NEWLINE, SLASH, SPACE } from '../../lib/config.js';
@@ -34,12 +33,7 @@
 		if (!asked && !matchMedia(TOUCH).matches) field.focus();
 	});
 
-	// the items the modules know, listed again each time a line opens on the CLI
-	let items: Known = $state({});
 	const cli = $derived(text.startsWith(SLASH));
-	$effect(() => {
-		if (cli) known('user').then((k) => (items = k));
-	});
 
 	// what may follow a slash command, filtered as it is typed: the page tells
 	// it, or its server once attached, the answer to the latest line alone
@@ -52,7 +46,7 @@
 		if (line === null) return void (hints = []);
 		if (!attached()) {
 			const scope = { conversation: app.current ?? undefined };
-			return void (hints = suggest(line, 'user', items, scope));
+			return void (hints = suggest(line, 'user', scope));
 		}
 		const own = /\s/.test(line) ? [] : PAGE_COMMANDS.filter((w) => w.startsWith(line));
 		act('complete', { line, id: app.current?.id }).then(

@@ -106,7 +106,7 @@ set endpoints protocol gpt responses
 set endpoints key gpt
 ```
 
-Then `refresh`, `show models`, `set model claude/<model>`, and `copy run start` to keep it.
+Then `show models`, `set model claude/<model>`, and `copy run start` to keep it.
 
 ## A real CLI, the Cisco IOS way
 

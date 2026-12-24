@@ -155,6 +155,7 @@ describe('the engine of the server, hosting the page', () => {
 	it('lets the engine forget what a batch stopped while the network answered had asked', async () => {
 		const k = await page();
 		const { engine } = await import('../src/lib/shared.js');
+		expect((await k.run('set endpoints url hf http://hf/v1', 'user')).ok).toBe(true);
 		const stop = new AbortController();
 		vi.stubGlobal(
 			'fetch',
@@ -166,7 +167,6 @@ describe('the engine of the server, hosting the page', () => {
 					})
 			)
 		);
-		expect((await k.run('set endpoints url hf http://hf/v1', 'user')).ok).toBe(true);
 		const forgot = vi.spyOn(engine, 'forget');
 		await expect(k.run('refresh', 'user', { signal: stop.signal })).rejects.toThrow();
 		expect(forgot).toHaveBeenCalledTimes(1);
@@ -195,8 +195,7 @@ describe('the engine of the server, hosting the page', () => {
 			)
 		);
 		await k.run('set endpoints url hf http://hf/v1', 'user');
-		const known = await k.known('user');
-		expect(k.suggest('set model hf/q', 'user', known)).toEqual(['hf/qwen']);
+		await vi.waitFor(() => expect(k.suggest('set model hf/q', 'user')).toEqual(['hf/qwen']));
 		expect(k.suggest('show model |inc', 'user')).toEqual(['include']);
 		expect(k.settings.get('tools use', 'nowhere')).toBe('ask');
 	});

@@ -31,4 +31,4 @@ host_taken host_take();
 
 // the sources of a module the page answers itself, between two attempts of a
 // batch: none is ever asked from here
-std::vector<engine_group> host_sourced(const engine_reader &);
+std::vector<engine_group> host_sourced(const engine_reader &, const std::string &);

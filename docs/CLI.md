@@ -120,8 +120,8 @@ KiSS asks for confirmation first. What is deleted cannot be recovered.
 ### refresh
 
 ```
-KiSS asks each endpoint for its models and each MCP server for its tools, and remembers the answers. show models and show tools then read them.
-Use it after adding a server, or when a server has changed.
+KiSS already asks them when it starts, when you add one, and every refresh-retry minutes when one did not answer.
+Use refresh when a server has changed: it asks them all now.
 
 Example:
 refresh
@@ -333,8 +333,7 @@ Example:
 set endpoints url hugging-face https://router.huggingface.co/v1
 set endpoints key hugging-face
 ! KiSS now asks the user for the key
-! ask for the models, list them, then choose one
-refresh
+! list the models, then choose one
 show models
 set model hugging-face/Qwen/Qwen4-35B-A3B
 ! a server on this machine, without a key
@@ -380,8 +379,7 @@ Example:
 set mcp url exa https://mcp.exa.ai/mcp
 ! only if the server needs a key: KiSS then asks the user for it
 set mcp key exa
-! ask for the tools, list them, then let the model use one without asking
-refresh
+! list the tools, then let the model use one without asking
 show tools
 set tools use exa/web_search_exa always
 ```
@@ -392,7 +390,6 @@ set tools use exa/web_search_exa always
 model <endpoint/model>: the model that answers, except in conversations that have their own
 
 Example:
-refresh
 show models
 set model hugging-face/Qwen/Qwen4-35B-A3B
 ```
@@ -435,6 +432,17 @@ set endpoints proxy hugging-face backend
 Example:
 set proxies url hugging-face https://router.huggingface.co/v1
 set proxies key hugging-face
+```
+
+### refresh-retry
+
+```
+refresh-retry <minutes>: how long to wait before asking again a server that did not answer [5]
+
+KiSS asks each server for its models or its tools when it starts and when you add one. With 0, a server that did not answer is asked again only by refresh.
+
+Example:
+set refresh-retry 1
 ```
 
 ### server: the settings of this server

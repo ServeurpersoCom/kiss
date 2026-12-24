@@ -50,10 +50,11 @@ static std::vector<engine_module> & registry() {
 // the sources registered so far, by module, what asks the items and what
 // remembers them: a module and its sources register in no order, so each takes
 // the other once both are there
-using source_t = std::vector<engine_group> (*)(const engine_reader &);
+using items_t = std::vector<engine_group> (*)(const engine_reader &, const std::string &);
+using known_t = std::vector<engine_group> (*)(const engine_reader &);
 
-static std::map<std::string, std::pair<source_t, source_t>> & sources() {
-    static std::map<std::string, std::pair<source_t, source_t>> items;
+static std::map<std::string, std::pair<items_t, known_t>> & sources() {
+    static std::map<std::string, std::pair<items_t, known_t>> items;
     return items;
 }
 
@@ -71,7 +72,7 @@ bool engine_register(engine_module (*make)()) {
     return true;
 }
 
-bool engine_source(const char * module, source_t items, source_t known) {
+bool engine_source(const char * module, items_t items, known_t known) {
     sources()[module] = { items, known };
     for (engine_module & m : registry()) {
         if (m.name == module) {
@@ -116,9 +117,6 @@ void engine_declare(const engine_module & m) {
                 had.keys.push_back(k);
                 declared_keys().push_back({ m.name, k.name });
             }
-        }
-        if (m.items && !had.items) {
-            had.items = m.items;
         }
         if (m.verified && !had.verified) {
             had.verified = true;

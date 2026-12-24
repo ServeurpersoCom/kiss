@@ -6,6 +6,7 @@
 
 #include "lib/json.h"
 
+#include <algorithm>
 #include <cstring>
 #include <map>
 #include <mutex>
@@ -34,7 +35,7 @@ models_asked models_ask(const endpoint & e) {
     a.sent.method  = "GET";
     a.sent.url     = reply_url(e, e.speaks->models);
     a.sent.headers = reply_headers(e);
-    a.sent.timeout = e.server.timeout;
+    a.sent.timeout = std::min(e.server.timeout, LISTING_TIMEOUT);
     return a;
 }
 
@@ -48,35 +49,44 @@ void models_piece(models_asked & a, const char * piece, size_t n) {
     a.body.append(piece, n);
 }
 
-// the models each endpoint listed last, by its name, with the signature of the
-// remote it was then
+// what KiSS remembers of each endpoint, by its name: the signature of the remote
+// it was then, the models it listed last, and why it failed since, if it did
 struct listed_t {
     std::string signature;
     words_t     ids;
+    std::string why;
 };
 
 static std::mutex                      g_mutex;
 static std::map<std::string, listed_t> g_listed;
 
-void models_keep(const endpoint & e, const words_t & ids) {
-    std::lock_guard<std::mutex> lock(g_mutex);
-    g_listed[e.server.name] = { remote_signature(e.server), ids };
-}
-
-std::optional<words_t> models_kept(const endpoint & e) {
+static std::optional<listed_t> remembered(const endpoint & e) {
     std::lock_guard<std::mutex> lock(g_mutex);
     const auto                  it = g_listed.find(e.server.name);
-    return it != g_listed.end() && it->second.signature == remote_signature(e.server) ? std::optional(it->second.ids) :
+    return it != g_listed.end() && it->second.signature == remote_signature(e.server) ? std::optional(it->second) :
                                                                                         std::nullopt;
+}
+
+void models_keep(const endpoint & e, const words_t & ids, const std::string & why) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    g_listed[e.server.name] = { remote_signature(e.server), ids, why };
+}
+
+words_t models_kept(const endpoint & e) {
+    return remembered(e).value_or(listed_t{}).ids;
+}
+
+std::optional<std::string> models_why(const endpoint & e) {
+    const auto held = remembered(e);
+    return held ? std::optional(held->why) : std::nullopt;
 }
 
 std::vector<engine_group> models_known(const engine_reader & config) {
     std::vector<engine_group> out;
     for (const endpoint & e : models_endpoints(config)) {
-        const auto   ids = models_kept(e);
-        engine_group g   = models_group(e.server.name, ids.value_or(words_t{}), ids ? "" : ENGINE_UNASKED);
-        // the models set stand under their endpoint until it is asked
-        for (const std::string & item : ids ? words_t{} : config.names("models")) {
+        engine_group g = models_group(e.server.name, models_kept(e), models_why(e).value_or(ENGINE_UNASKED));
+        // the models set stand under their endpoint until it lists its own
+        for (const std::string & item : !g.error.empty() && g.names.empty() ? config.names("models") : words_t{}) {
             if (starts_with(item, e.server.name + MODEL_SEPARATOR)) {
                 g.names.push_back(item);
             }
@@ -86,7 +96,8 @@ std::vector<engine_group> models_known(const engine_reader & config) {
     return out;
 }
 
-api_named models_end(const models_asked & a, const std::string & unanswered) {
+// the models the endpoint answered; throws why it lists none
+static api_named read(const models_asked & a, const std::string & unanswered) {
     const endpoint & e = a.asked;
     if (a.status == 0) {
         throw api_error(e.server.url + " does not answer: " + unanswered, ENDPOINT_URL_FIX);
@@ -110,12 +121,22 @@ api_named models_end(const models_asked & a, const std::string & unanswered) {
             out.emplace_back(yyjson_get_str(id), json_write(m));
         }
     }
-    words_t ids;
-    for (const auto & listed : out) {
-        ids.push_back(listed.first);
-    }
-    models_keep(e, ids);
     return out;
+}
+
+api_named models_end(const models_asked & a, const std::string & unanswered) {
+    try {
+        const api_named out = read(a, unanswered);
+        words_t         ids;
+        for (const auto & listed : out) {
+            ids.push_back(listed.first);
+        }
+        models_keep(a.asked, ids, "");
+        return out;
+    } catch (const std::exception & e) {
+        models_keep(a.asked, models_kept(a.asked), e.what());
+        throw;
+    }
 }
 
 std::pair<endpoint, std::string> models_pick(const std::vector<endpoint> & all,

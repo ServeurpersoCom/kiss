@@ -213,12 +213,14 @@ bool engine_confirmed(context &           ctx,
     return false;
 }
 
-const std::vector<engine_group> * engine_sourced(context & ctx, const std::string & module) {
+const std::vector<engine_group> * engine_sourced(context &           ctx,
+                                                 const std::string & module,
+                                                 const std::string & server) {
     const engine_module * m = find_module(module);
     if (!ctx.wants || !m || !m->items) {
         return nullptr;
     }
-    const engine_asked asked = { module, engine_asks_draft(ctx.role) ? ctx.draft : *ctx.before };
+    const engine_asked asked = { module, server, engine_asks_draft(ctx.role) ? ctx.draft : *ctx.before };
     const auto         it    = ctx.answers->groups.find(asked);
     if (it != ctx.answers->groups.end()) {
         return &it->second;
@@ -798,7 +800,6 @@ void engine_with(const std::function<void(const engine_reader &)> & read) {
 }
 
 std::vector<std::string> engine_complete(const std::string &  text,
-                                         const engine_known & known,
                                          const engine_known & hosted,
                                          const std::string &  conversation) {
     std::lock_guard<std::mutex> lock(g_mutex);
@@ -819,6 +820,12 @@ std::vector<std::string> engine_complete(const std::string &  text,
         layer       seen = g_running;
         const layer here = library_kept(conversation);
         seen.insert(here.begin(), here.end());
+        engine_known known;
+        for (const engine_module & m : schema_modules()) {
+            for (const engine_group & g : m.known ? m.known(reader(seen)) : std::vector<engine_group>{}) {
+                known[m.name].insert(known[m.name].end(), g.names.begin(), g.names.end());
+            }
+        }
         return complete(tokenize(line), partial, reader(seen), known, hosted, conversation);
     } catch (...) {
         // a line still being typed may not read yet: nothing follows it

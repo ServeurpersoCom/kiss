@@ -35,7 +35,8 @@ static const char * const FORMER_STARTUP = "server.conf";
 // tried again
 static const std::chrono::milliseconds STORE_TICK{ 100 };
 
-// how often the schedule is looked at, a message being due to the minute
+// how often the schedule is looked at, a message being due to the minute, and
+// the servers to ask again
 static const std::chrono::seconds SCHEDULE_TICK{ 1 };
 
 static void print_usage(const char * prog) {
@@ -115,6 +116,7 @@ int main(int argc, char ** argv) {
     quit_thread([] {
         while (!quit_ending()) {
             agent_due();
+            engine_tend();
             std::this_thread::sleep_for(SCHEDULE_TICK);
         }
     });

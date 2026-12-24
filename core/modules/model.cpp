@@ -20,8 +20,7 @@ static engine_module make_model() {
     engine_module m;
     m.name     = DEFAULT_MODEL;
     m.help     = "the model that answers";
-    m.example  = R"(refresh
-show models
+    m.example  = R"(show models
 set model hugging-face/Qwen/Qwen4-35B-A3B)";
     m.keys     = { model };
     m.validate = validate;

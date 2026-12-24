@@ -1,6 +1,8 @@
 import type { ConfigReader } from '../engine/engine.js';
+import { display } from '../rendering/display.svelte.js';
+import { NEWLINE } from './config.js';
 import { ask } from './local.js';
-import { host, type Doors, type Server } from './shared.js';
+import { host, type Doors, type Due, type Server } from './shared.js';
 
 // the servers the configuration names as the modules of the page ask them
 // outside any turn: the endpoints for their models, the MCP servers for their
@@ -11,18 +13,17 @@ import { host, type Doors, type Server } from './shared.js';
 // what lists the routes a KiSS server publishes, each a resource
 const ROUTES = 'resources/list';
 
-// the endpoints of a configuration, by name
-const endpoints = (config: ConfigReader): string[] => config.names('endpoints');
-
-// the models every endpoint serves, as the source of the models module
+// the models an endpoint serves, or every one when none is named, as the
+// source of the models module
 // names them: the group of the endpoint, each model the item set model
 // takes, an endpoint that fails telling why
 export function models(
 	config: ConfigReader,
+	only = '',
 	signal?: AbortSignal
 ): Promise<{ group: string; names: string[]; error?: string }[]> {
 	return Promise.all(
-		endpoints(config).map(async (endpoint) => {
+		(only ? [only] : config.names('endpoints')).map(async (endpoint) => {
 			const listed = await ask({ models: endpoint, of: config.asked }, signal);
 			return {
 				group: listed.group ?? '',
@@ -33,26 +34,49 @@ export function models(
 	);
 }
 
-// what the save of a configuration warns of its model, as the core
-// tells it: one a turn would not find, or one its endpoint does not serve; a
-// page without an endpoint has no chat to check, and an endpoint that fails
-// is the warning of endpoints
-export async function chat(config: ConfigReader): Promise<string | null> {
-	if (!endpoints(config).length) return null;
-	const picked = await ask({ chat: true, of: config.asked });
-	return picked.error ? null : picked.warns || null;
+// the servers asked in the background now, each as it is named
+const asking = new Map<string, Promise<unknown>>();
+
+// the servers of the running configuration never asked what they serve, and
+// with failed those that failed, asked now, their answers remembered by the
+// core, the thread reading the item of each tool by the name it is called by;
+// done once none is asked any more
+export async function refresh(failed = false): Promise<void> {
+	for (const { module, server, signature } of host.due(failed)) {
+		const key = [module, server, signature].join(NEWLINE);
+		if (asking.has(key)) continue;
+		const asked = ask(module === 'models' ? { models: server } : { tools: server });
+		asking.set(
+			key,
+			asked.finally(() => asking.delete(key))
+		);
+	}
+	await Promise.all(asking.values());
+	display.items = offered().items;
 }
 
-// every MCP server of a configuration as it answers now, by name: its tools,
-// what it says of itself, or why it fails, with the tools it listed last
+// why the servers of a module fail, those that failed asked again first
+export async function failing(module: Due['module']): Promise<string[]> {
+	await refresh(true);
+	return host
+		.due(true)
+		.filter((d) => d.module === module && d.why)
+		.map((d) => `${module === 'models' ? 'endpoints' : 'mcp'} ${d.server}: ${d.why}`);
+}
+
+// an MCP server of a configuration, or every one when none is named, as it
+// answers now: its tools, listed again or as its session holds them, or why it
+// fails, with the tools it listed last
 export function served(
 	config: ConfigReader,
+	only = '',
+	again = false,
 	signal?: AbortSignal
 ): Promise<(Server & { server: string })[]> {
 	return Promise.all(
-		config.names('mcp').map(async (server) => ({
+		(only ? [only] : config.names('mcp')).map(async (server) => ({
 			server,
-			...(await ask({ tools: server, of: config.asked }, signal))
+			...(await ask({ tools: server, again, of: config.asked }, signal))
 		}))
 	);
 }
@@ -77,11 +101,10 @@ export async function doors(
 // the tools a model of the page sees, as the servers of a configuration last
 // listed them: the item of every tool by the name the model calls it by, and
 // each tool left out, as the core tells it, a problem the user reads
-export function offered(config: ConfigReader): {
+export function offered({ own, tools } = host.served()): {
 	items: Record<string, string>;
 	problems: string[];
 } {
-	const { own, tools } = host.served(config.asked);
 	return {
 		items: Object.fromEntries([
 			...own.map((name) => [name, name]),

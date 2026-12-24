@@ -1,105 +1,70 @@
 // ask.cpp: the batch as the server runs it: the sources of its modules asked
-// outside the lock of the engine, in threads, their answers kept a few
-// seconds
+// outside the lock of the engine, and the servers it names asked in the
+// background for what they serve
 
 #include "engine/engine.h"
 #include "engine/run.h"
 #include "engine/schema.h"
 #include "lib/clock.h"
 #include "lib/library.h"
+#include "lib/listing.h"
+#include "lib/log.h"
 #include "lib/quit.h"
 
+#include <atomic>
 #include <chrono>
 #include <mutex>
+#include <ratio>
 #include <set>
-
-// the items the sources of a module serve, asked for the running
-// configuration as it is, outside the lock, as they ask over the network, and
-// kept a few seconds for that configuration, as completion asks them on every
-// word typed
-static const int SOURCED_KEPT_S = 10;
-
-struct sourced_t {
-    layer                                 at;
-    std::chrono::steady_clock::time_point when;
-    std::vector<engine_group>             groups;
-    bool                                  asking = false;
-};
-
-static std::mutex                       g_sourced_mutex;
-static std::map<std::string, sourced_t> g_sourced;
-
-static bool fresh(const sourced_t & k, const layer & now) {
-    return !k.groups.empty() && k.at == now &&
-           std::chrono::steady_clock::now() - k.when < std::chrono::seconds(SOURCED_KEPT_S);
-}
 
 // the groups the sources of a module serve for a configuration; a source that
 // throws fails its module, so an item stays refused
-static std::vector<engine_group> groups_of(
-    const std::string &                                                     name,
-    const std::function<std::vector<engine_group>(const engine_reader &)> & items,
-    const layer &                                                           now) {
+static std::vector<engine_group> sourced(const std::string & module, const std::string & server, const layer & at) {
+    log_debug("Engine", "Querying source %s %s", module.c_str(), server.c_str());
     try {
-        return items(reader(now));
+        return find_module(module)->items(reader(at), server);
     } catch (const std::exception & e) {
         return {
-            { name, {}, e.what() }
+            { module, {}, e.what() }
         };
     }
 }
 
-// the groups the sources serve for a configuration, asked now when the cache
-// holds none fresh for it
-static std::vector<engine_group> sourced(const engine_module & m, const layer & now) {
-    {
-        std::lock_guard<std::mutex> lock(g_sourced_mutex);
-        const auto                  it = g_sourced.find(m.name);
-        if (it != g_sourced.end() && fresh(it->second, now)) {
-            log_debug("Engine", "Reusing source %s", m.name.c_str());
-            return it->second.groups;
+// the servers asked in the background now, each as it is named
+static std::mutex            g_asking_mutex;
+static std::set<std::string> g_asking;
+
+// the servers never asked, and with failed those that failed, asked in threads
+// of their own, their answers remembered
+static void refresh(bool failed) {
+    const layer now = engine_running();
+    for (const listing & l : listing_due(reader(now), failed)) {
+        const std::string           key = l.module + "\n" + l.server + "\n" + l.signature;
+        std::lock_guard<std::mutex> lock(g_asking_mutex);
+        if (g_asking.insert(key).second) {
+            quit_thread([l, now, key] {
+                sourced(l.module, l.server, now);
+                std::lock_guard<std::mutex> held(g_asking_mutex);
+                g_asking.erase(key);
+            });
         }
     }
-    log_debug("Engine", "Querying source %s", m.name.c_str());
-    const std::vector<engine_group> groups = groups_of(m.name, m.items, now);
-    std::lock_guard<std::mutex>     lock(g_sourced_mutex);
-    sourced_t &                     k = g_sourced[m.name];
-    k.at                              = now;
-    k.when                            = std::chrono::steady_clock::now();
-    k.groups                          = groups;
-    return groups;
 }
 
-// the groups the cache holds now, whatever their age, a stale cache asked
-// again in a thread of its own, as completion never waits on the network: the
-// words typed next complete with the answer
-static std::vector<engine_group> sourced_now(const engine_module & m) {
-    const layer                 now = engine_running();
-    std::lock_guard<std::mutex> lock(g_sourced_mutex);
-    sourced_t &                 k = g_sourced[m.name];
-    if (!fresh(k, now) && !k.asking) {
-        k.asking = true;
-        quit_thread([name = m.name, items = m.items, now, context = log_current()] {
-            const log_scope                 scope(context);
-            const std::vector<engine_group> groups = groups_of(name, items, now);
-            std::lock_guard<std::mutex>     held(g_sourced_mutex);
-            g_sourced[name] = { now, std::chrono::steady_clock::now(), groups, false };
-        });
-    }
-    return k.groups;
-}
+// whether the configuration moved since the servers it names were looked at, as
+// it did at the start
+static std::atomic<bool> g_moved{ true };
 
-// the items every module with sources knows now, by module
-static engine_known known_items() {
-    engine_known out;
-    for (const engine_module & m : schema_modules()) {
-        if (m.items) {
-            for (const engine_group & g : sourced_now(m)) {
-                out[m.name].insert(out[m.name].end(), g.names.begin(), g.names.end());
-            }
-        }
+void engine_tend() {
+    static auto last = std::chrono::steady_clock::now();
+    if (g_moved.exchange(false)) {
+        refresh(false);
     }
-    return out;
+    const std::chrono::duration<double, std::ratio<60>> pause(std::stod(*engine_get(REFRESH_RETRY)));
+    if (pause.count() > 0 && std::chrono::steady_clock::now() - last >= pause) {
+        refresh(true);
+        last = std::chrono::steady_clock::now();
+    }
 }
 
 // who lets go the conversations a batch erases, none while no host named
@@ -130,6 +95,7 @@ engine_result engine_run(const std::string &           text,
         engine_wants  wants;
         engine_result r = engine_attempt(text, role, typed, conversation, alive, answers, wants, clock_now());
         if (wants.empty()) {
+            g_moved = true;
             // out of the lock of the engine, as the host stops turns that read
             // the configuration
             if (!r.forgot.empty()) {
@@ -147,11 +113,11 @@ engine_result engine_run(const std::string &           text,
             return r;
         }
         for (const engine_asked & asked : wants.sources) {
-            answers.groups[asked] = sourced(*find_module(asked.first), asked.second);
+            answers.groups[asked] = sourced(asked.module, asked.server, asked.at);
         }
     }
 }
 
 std::vector<std::string> engine_suggest(const std::string & text, const std::string & conversation) {
-    return engine_complete(text, known_items(), {}, conversation);
+    return engine_complete(text, {}, conversation);
 }

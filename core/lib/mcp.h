@@ -15,6 +15,7 @@
 #include "lib/tools.h"
 
 #include <cstdint>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -66,6 +67,10 @@ std::string mcp_left_out(const std::string & server, const std::string & name);
 // from a server never listed
 std::vector<mcp_tool> mcp_kept(const remote & r);
 
+// why a server failed to open or to list since, kept the same way, empty when it
+// did not, none when it was never asked
+std::optional<std::string> mcp_why(const remote & r);
+
 // what a server said of itself as its session opened, its serverInfo as JSON,
 // kept the same way, empty for one never reached
 std::string mcp_said(const remote & r);
@@ -116,6 +121,8 @@ struct mcp_session {
     std::string           id;
     std::string           says;
     std::vector<mcp_tool> tools;
+    // why the server failed to open or to list since, if it did
+    std::string           why = {};
 };
 
 // one exchange with a server: the request it sends, a POST of a JSON-RPC
@@ -187,6 +194,9 @@ struct mcp_asked {
 // a server asked for its tools: done at once while its session stands, else
 // the session opens first, the era of the server found, its tools listed
 mcp_asked mcp_ask(const remote & r);
+
+// a server asked for its tools again, whatever session stands
+mcp_asked mcp_list(const remote & r);
 
 // a server asked for a call of a tool, its arguments a JSON object: the call
 // goes at once while its session stands, else the session opens first

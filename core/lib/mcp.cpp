@@ -93,7 +93,7 @@ static void post(mcp_asked & m, mcp_state awaited, const std::string & body, con
     x.sent.headers.emplace("Accept", std::string(JSON_TYPE) + ", " + EVENTS_TYPE);
     x.sent.headers.insert(era.begin(), era.end());
     x.sent.body    = body;
-    x.sent.timeout = m.server.timeout;
+    x.sent.timeout = awaited == MCP_CALLING ? m.server.timeout : std::min(m.server.timeout, LISTING_TIMEOUT);
     m.state        = awaited;
 }
 
@@ -273,12 +273,21 @@ static void start(mcp_asked & m) {
     request(m, MCP_DISCOVERING, "server/discover", JSON_OBJECT);
 }
 
-// the session of a server stops standing, its tools kept
-static void drop(const mcp_asked & m) {
+// the session of a server stops standing, its tools kept, with why it did not
+// open or list, a call or a request that fails telling nothing of that
+static void drop(const mcp_asked & m, const std::string & why) {
     std::lock_guard<std::mutex> lock(g_mutex);
-    const auto                  it = g_sessions.find(m.server.name);
-    if (it != g_sessions.end() && g_last[m.server.name] == m.asked) {
-        it->second.open = false;
+    if (g_last[m.server.name] != m.asked) {
+        return;
+    }
+    mcp_session & held = g_sessions[m.server.name];
+    if (held.signature != m.session.signature) {
+        held           = {};
+        held.signature = m.session.signature;
+    }
+    held.open = false;
+    if (m.state != MCP_CALLING && m.state != MCP_READING) {
+        held.why = why;
     }
 }
 
@@ -327,26 +336,34 @@ void mcp_forget(const words_t & named) {
     }
 }
 
-std::vector<mcp_tool> mcp_kept(const remote & r) {
+// the session KiSS remembers of a server while its url, key and headers stay
+static std::optional<mcp_session> remembered(const remote & r) {
     std::lock_guard<std::mutex> lock(g_mutex);
     const auto                  it = g_sessions.find(r.name);
-    return it != g_sessions.end() && it->second.signature == remote_signature(r) ? it->second.tools :
-                                                                                   std::vector<mcp_tool>{};
+    return it != g_sessions.end() && it->second.signature == remote_signature(r) ? std::optional(it->second) :
+                                                                                   std::nullopt;
+}
+
+std::vector<mcp_tool> mcp_kept(const remote & r) {
+    return remembered(r).value_or(mcp_session{}).tools;
 }
 
 std::string mcp_said(const remote & r) {
-    std::lock_guard<std::mutex> lock(g_mutex);
-    const auto                  it = g_sessions.find(r.name);
-    return it != g_sessions.end() && it->second.signature == remote_signature(r) ? it->second.says : "";
+    return remembered(r).value_or(mcp_session{}).says;
+}
+
+std::optional<std::string> mcp_why(const remote & r) {
+    const auto held = remembered(r);
+    return held ? std::optional(held->why) : std::nullopt;
 }
 
 std::vector<engine_group> mcp_known(const engine_reader & config) {
     std::vector<engine_group> out;
     for (const std::string & name : config.names("mcp")) {
-        const std::vector<mcp_tool> tools = mcp_kept(remote_of(config, "mcp", name, BEARER));
-        engine_group                g     = mcp_group(name, tools, tools.empty() ? ENGINE_UNASKED : "");
-        // the tools set stand under their server until it is asked
-        for (const std::string & item : tools.empty() ? config.names("tools") : words_t{}) {
+        const remote r = remote_of(config, "mcp", name, BEARER);
+        engine_group g = mcp_group(name, mcp_kept(r), mcp_why(r).value_or(ENGINE_UNASKED));
+        // the tools set stand under their server until it lists its own
+        for (const std::string & item : !g.error.empty() && g.names.empty() ? config.names("tools") : words_t{}) {
             if (starts_with(item, mcp_item(name, ""))) {
                 g.names.push_back(item);
             }
@@ -534,6 +551,17 @@ mcp_asked mcp_ask(const remote & r) {
     return m;
 }
 
+mcp_asked mcp_list(const remote & r) {
+    {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        const auto                  it = g_sessions.find(r.name);
+        if (it != g_sessions.end()) {
+            it->second.open = false;
+        }
+    }
+    return mcp_ask(r);
+}
+
 mcp_asked mcp_ask(const remote & r, const std::string & name, const std::string & args) {
     mcp_asked m;
     m.server = r;
@@ -599,8 +627,8 @@ bool mcp_piece(mcp_asked & m, const char * piece, size_t n, const tool_partial &
 void mcp_end(mcp_asked & m, const std::string & unanswered) {
     try {
         follow(m, unanswered);
-    } catch (...) {
-        drop(m);
+    } catch (const std::exception & e) {
+        drop(m, e.what());
         m.state = MCP_DONE;
         throw;
     }

@@ -9,12 +9,21 @@
 #include <functional>
 #include <optional>
 #include <set>
+#include <tuple>
 #include <utility>
 
-// the sources of a module asked: the module, and the configuration they are
-// asked of, as an item a line names is one they serve for that configuration
-// and no other
-using engine_asked = std::pair<std::string, layer>;
+// the sources of a module asked: the module, the one server asked, all when
+// empty, and the configuration they are asked of, as an item a line names is
+// one they serve for that configuration and no other
+struct engine_asked {
+    std::string module;
+    std::string server;
+    layer       at;
+
+    bool operator<(const engine_asked & o) const {
+        return std::tie(module, server, at) < std::tie(o.module, o.server, o.at);
+    }
+};
 
 // what a command the host runs itself said of its words: held or refused,
 // with its text
@@ -109,12 +118,14 @@ bool engine_confirmed(context &           ctx,
                       bool                whoever,
                       const char *        did);
 
-// the groups the sources of a module serve, none for a module without sources
-// or one not asked yet, which the batch then waits for: asked of the draft as
+// the groups the sources of a module serve, those of one server or of all when
+// none is named, none for a module without sources or one not asked yet, which the batch then waits for: asked of the draft as
 // it stands for the administrator, who chose every url in it, and of the
 // configuration that runs for an MCP client, whose changes reach nothing
 // before they apply
-const std::vector<engine_group> * engine_sourced(context & ctx, const std::string & module);
+const std::vector<engine_group> * engine_sourced(context &           ctx,
+                                                 const std::string & module,
+                                                 const std::string & server = "");
 
 // what the host said of a command it runs itself, by its words: printed, or
 // failed on when the host refused it; nothing while the host has not answered,

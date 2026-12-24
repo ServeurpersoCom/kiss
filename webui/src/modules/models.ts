@@ -7,7 +7,6 @@ import { models } from '../lib/servers.js';
 // the last steps a summary keeps, none when unset
 export default {
 	name: 'models',
-	// the models of every endpoint at once, by endpoint, as the core names
-	// them
-	items: (ctx) => models(ctx.running, ctx.signal)
+	// the models of the endpoints, by endpoint, as the core names them
+	sources: (ctx, server) => models(ctx.running, server, ctx.signal)
 } satisfies Module;

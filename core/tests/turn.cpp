@@ -897,8 +897,8 @@ int main() {
         turn_stopped(t, START + 8 * TICK);
         turn next;
         open(next, START);
-        law(next.state == TURN_LISTING && turn_sent(next, START).url == "http://old:0/mcp",
-            "a server that failed is asked again by the next turn");
+        law(next.state == TURN_STREAMING && next.reply.sent.body.find("\"name\":\"echo\"") != std::string::npos,
+            "nor does it hold the next one, which serves the tools it listed last");
         turn_stopped(next, START);
     }
 
@@ -911,10 +911,10 @@ int main() {
         const auto sends = [](turn & t, const std::string & what) {
             return turn_sent(t, START).body.find(what) != std::string::npos;
         };
-        engine_run("set mcp url young http://young:0/mcp", ENGINE_ADMIN);
+        engine_run("set mcp url old http://older:0/mcp\nset mcp url young http://young:0/mcp", ENGINE_ADMIN);
         turn t;
         open(t, START);
-        const bool first = t.state == TURN_LISTING && turn_sent(t, START).url == "http://old:0/mcp";
+        const bool first = t.state == TURN_LISTING && turn_sent(t, START).url == "http://older:0/mcp";
         turn_ended(t, t.awaited, START, "Connection refused");
         law(first && t.state == TURN_LISTING && turn_sent(t, START).url == "http://young:0/mcp",
             "the MCP servers of a round are asked one after the other");

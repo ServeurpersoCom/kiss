@@ -73,15 +73,16 @@ std::string prompts_page_json() {
 static std::map<std::string, words_t> g_models;
 static words_t                        g_asked;
 
-static std::vector<engine_group> models_items(const engine_reader & config) {
+static std::vector<engine_group> models_items(const engine_reader & config, const std::string & server) {
     std::vector<engine_group> out;
-    for (const std::string & name : config.names("endpoints")) {
+    for (const std::string & name : server.empty() ? config.names("endpoints") : words_t{ server }) {
         const std::string url = config.get("endpoints url", name).value_or("");
         g_asked.push_back(url);
         const auto it = g_models.find(url);
-        for (const endpoint & e : it == g_models.end() ? std::vector<endpoint>{} : models_endpoints(config)) {
+        for (const endpoint & e : models_endpoints(config)) {
             if (e.server.name == name) {
-                models_keep(e, it->second);
+                models_keep(e, it == g_models.end() ? words_t{} : it->second,
+                            it == g_models.end() ? url + " is down" : "");
             }
         }
         out.push_back(models_group(name, it == g_models.end() ? words_t{} : it->second,
@@ -90,14 +91,18 @@ static std::vector<engine_group> models_items(const engine_reader & config) {
     return out;
 }
 
-static std::vector<engine_group> tools_items(const engine_reader &) {
+static std::vector<engine_group> tools_items(const engine_reader &, const std::string &) {
+    return {};
+}
+
+static std::vector<engine_group> own_tools(const engine_reader &) {
     return {
         { "KiSS", { "config" }, "" }
     };
 }
 
 ENGINE_SOURCE("models", models_items, models_known);
-ENGINE_SOURCE("tools", tools_items, tools_items);
+ENGINE_SOURCE("tools", tools_items, own_tools);
 
 // a batch as a host runs it: the sources it waits for answered, then run again
 engine_result engine_run(const std::string &           text,
@@ -114,7 +119,7 @@ engine_result engine_run(const std::string &           text,
             return r;
         }
         for (const engine_asked & asked : wants.sources) {
-            answers.groups[asked] = find_module(asked.first)->items(reader(asked.second));
+            answers.groups[asked] = find_module(asked.module)->items(reader(asked.at), asked.server);
         }
     }
 }
@@ -198,8 +203,8 @@ static void reads(const std::string & got, const std::string & want, const std::
     law(got == want, what + ": " + got);
 }
 
-static words_t completes(const std::string & line, const engine_known & known = {}, const std::string & in = "") {
-    return engine_complete(line, known, {}, in);
+static words_t completes(const std::string & line, const std::string & in = "") {
+    return engine_complete(line, {}, in);
 }
 
 static conversation titled(const std::string & id, const std::string & title, double updated, bool pinned = false) {
@@ -320,12 +325,12 @@ int main() {
         g_models = {
             { "http://b/v1", { "m", "org/n" } }
         };
-        reads(user("show models"), "! endpoints a not listed yet -> refresh\n! endpoints b not listed yet -> refresh",
+        reads(user("show models"), "! endpoints a not listed yet\n! endpoints b not listed yet",
               "a listing reads what KiSS remembers, a server that listed nothing telling so");
         reads(user("refresh"), "! endpoints a http://a/v1 is down\n! endpoints b 2 models",
               "refresh asks them all, one that fails telling why beside the others");
-        reads(user("show models"), "! endpoints a not listed yet -> refresh\n! endpoints b\n! b/m\n! b/org/n",
-              "a listing goes by group, the items the servers listed last");
+        reads(user("show models"), "! endpoints a http://a/v1 is down\n! endpoints b\n! b/m\n! b/org/n",
+              "a listing goes by group, a server that failed telling why");
         user("set models seed b/m 1");
         g_models = {
             { "http://b/v1", {} }
@@ -689,7 +694,7 @@ int main() {
         user("copy running-config a", "c");
         law(!holds(g_kept["a"], "Kept") && user("set conversation title x") == "% no conversation here",
             "no save keeps a title, and a line out of any conversation finds none");
-        law(completes("set conversation title ", {}, "c") == words_t{ "Kept", "<string>" } &&
+        law(completes("set conversation title ", "c") == words_t{ "Kept", "<string>" } &&
                 completes("set conversation title ") == words_t{ "<string>" },
             "a title completes with the one its conversation holds, to change it from there");
     }
@@ -903,9 +908,10 @@ int main() {
     // a module that is one key, with no word after it
     {
         fresh("set endpoints url hf http://hf/v1");
-        const engine_known known = {
-            { "models", { "hf/a", "hf/b" } }
+        g_models = {
+            { "http://hf/v1", { "a", "b" } }
         };
+        user("refresh");
         reads(user("set model hf/a\nshow model"), "set model hf/a\n- set model \"\"\n+ set model hf/a",
               "it is set and shown by its name alone, beside models");
         reads(user("set automation 2 two words\nset automation 10 ten"),
@@ -914,7 +920,7 @@ int main() {
                 user("show automation 2 x") == "% nothing goes after show automation: x" &&
                 user("show model x") == "% nothing goes after show model: x",
             "nothing goes after it but the item of one that takes some");
-        law(completes("set model hf/", known) == words_t{ "hf/a", "hf/b" } &&
+        law(completes("set model hf/") == words_t{ "hf/a", "hf/b" } &&
                 completes("no automation ") == words_t{ "10", "2" } && completes("no model ").empty(),
             "it completes with its values, or its items");
         user("write model");
@@ -943,12 +949,13 @@ int main() {
     // the completion
     {
         fresh("set endpoints url hf http://hf/v1\nset system-prompt \"Be brief\"");
-        const engine_known known = {
-            { "models", { "hf/qwen/a", "hf/qwen/b", "hf/deepseek/v4" } }
+        g_models = {
+            { "http://hf/v1", { "qwen/a", "qwen/b", "deepseek/v4" } }
         };
-        law(completes("set model hf/q", known) == words_t{ "hf/qwen/a", "hf/qwen/b" } &&
-                completes("set models seed hf/d", known) == words_t{ "hf/deepseek/v4" } &&
-                completes("show models hf/d", known) == words_t{ "hf/deepseek/v4" },
+        user("refresh");
+        law(completes("set model hf/q") == words_t{ "hf/qwen/a", "hf/qwen/b" } &&
+                completes("set models seed hf/d") == words_t{ "hf/deepseek/v4" } &&
+                completes("show models hf/d") == words_t{ "hf/deepseek/v4" },
             "a word completes with the items the sources serve, model with the models");
         user("set endpoints key hf sk-hf");
         law(completes("set system-prompt ") == words_t{ "\"Be brief\"", "<string>" } &&

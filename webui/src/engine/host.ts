@@ -1,15 +1,5 @@
 import type { Outcome } from '../lib/types.js';
-import type {
-	ConfigReader,
-	Context,
-	Group,
-	Known,
-	Module,
-	Role,
-	Schema,
-	Scope,
-	Value
-} from './engine.js';
+import type { ConfigReader, Context, Group, Module, Role, Schema, Scope, Value } from './engine.js';
 import { REFUSE } from './engine.js';
 import { ERROR_PREFIX, REMOVED, RUNNING_CONFIG, STARTUP_CONFIG, beyond, comment } from './text.js';
 import { FACTORY_FILE, NEWLINE, SITE_CONFIG_URL, SPACE, storeName } from '../lib/config.js';
@@ -51,10 +41,10 @@ const schema: Schema = {
 let secret = new Set<string>();
 
 // what the page declares of its own: the keys of the modules only it has, and
-// for every module whether the page serves its items and verifies it
+// for every module the items it holds and whether the page verifies it
 const declared: Declaration[] = modules.map((m) => ({
 	name: m.name,
-	sourced: Boolean(m.items),
+	items: m.items,
 	verified: Boolean(m.verify),
 	help: m.help,
 	more: m.more,
@@ -200,8 +190,8 @@ function context(role: Role, scope: Scope): Context {
 }
 
 // the items a module of the page serves now, a source that fails saying why
-async function items(module: Module, ctx: Context): Promise<Served[]> {
-	const groups = await module.items!(ctx).catch((e: Error): Group[] => [
+async function items(module: Module, ctx: Context, server: string): Promise<Served[]> {
+	const groups = await module.sources!(ctx, server).catch((e: Error): Group[] => [
 		{ group: module.name, names: [], error: e.message }
 	]);
 	return groups.map((g) => ({ group: g.group, names: g.names, error: g.error ?? '' }));
@@ -342,7 +332,8 @@ export async function run(text: string, role: Role, scope: Scope = {}): Promise<
 							{
 								...ctx,
 								running: reading(() => asked, asked.id)
-							}
+							},
+							asked.server
 						)
 					}))
 				);
@@ -392,29 +383,13 @@ export async function run(text: string, role: Role, scope: Scope = {}): Promise<
 	}
 }
 
-// the words that may complete the line, for tab completion, from the items the
-// modules are known to serve and what each command of the page offers
-export function suggest(text: string, role: Role, known: Known = {}, scope: Scope = {}): string[] {
+// the words that may complete the line, for tab completion, with what each
+// command of the page offers
+export function suggest(text: string, role: Role, scope: Scope = {}): string[] {
 	const ctx = context(role, scope);
 	return engine.complete(
 		text,
-		Object.fromEntries(Object.entries(known).map(([module, names]) => [module, [...names]])),
 		Object.fromEntries(commands.map((c) => [c.path.join(SPACE), c.complete?.(ctx) ?? []])),
 		scope.conversation?.id
 	);
-}
-
-// the items every module knows beyond those set, as their sources list them
-// now, a source that fails listing none
-export async function known(role: Role): Promise<Known> {
-	const ctx = context(role, {});
-	const out: Record<string, string[]> = {};
-	await Promise.all(
-		modules.map(async (m) => {
-			if (!m.items) return;
-			const groups = await m.items(ctx).catch(() => []);
-			out[m.name] = groups.flatMap((g) => g.names);
-		})
-	);
-	return out;
 }

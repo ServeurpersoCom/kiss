@@ -159,9 +159,7 @@ struct turn {
     size_t                      rounds  = 0;
     // the tokens the last request held once answered, none once unknown
     std::optional<double>       context;
-    // the MCP servers that failed in the turn, as they were named, and the
-    // names it prefixed or left out, as logged, each once a turn
-    std::set<std::string>       down;
+    // the names it prefixed or left out, as logged, each once a turn
     std::set<std::string>       renamed;
     // the MCP server asked now, for its tools or for a call
     mcp_asked                   mcp;

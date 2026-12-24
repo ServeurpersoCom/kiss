@@ -12,33 +12,49 @@ static words_t next_set(const completing & c) {
     return schema_next(c.config, c.args, true, false, c.known);
 }
 
-// an item a line names: one the draft already holds, or one the sources of its
-// module serve; a module without sources, or whose
-// sources the batch does not ask, as at the start, takes any name
+// between a server and its item in the name of the item: hf/Qwen
+static const char SERVER_SEPARATOR = '/';
+
+// an item a line names: one the draft already holds, one KiSS remembers, or
+// one the server it names serves now, that server alone asked; a module
+// without items, or any at the start, takes any name
 static void admit(context & ctx, const std::string & module, const std::string & item) {
-    if (item.empty()) {
+    const auto & remembers = find_module(module)->known;
+    if (item.empty() || !remembers || !ctx.wants) {
         return;
     }
-    const words_t set = reader(ctx.draft).names(module);
-    if (std::find(set.begin(), set.end(), item) != set.end()) {
+    const auto holds = [&](const words_t & names) {
+        return std::find(names.begin(), names.end(), item) != names.end();
+    };
+    if (holds(reader(ctx.draft).names(module))) {
         return;
     }
-    const auto * sources = engine_sourced(ctx, module);
-    if (!sources) {
-        return;
-    }
-    words_t known, failed;
-    for (const engine_group & g : *sources) {
+    const std::string server = item.substr(0, item.find(SERVER_SEPARATOR));
+    words_t           known;
+    bool              served = false;
+    for (const engine_group & g : remembers(reader(engine_asks_draft(ctx.role) ? ctx.draft : *ctx.before))) {
         known.insert(known.end(), g.names.begin(), g.names.end());
-        if (!g.error.empty()) {
-            failed.push_back(g.group + ": " + g.error);
+        served = served || g.group.substr(g.group.find(' ') + 1) == server;
+    }
+    if (holds(known)) {
+        return;
+    }
+    std::string failed;
+    if (served) {
+        const auto * groups = engine_sourced(ctx, module, server);
+        if (!groups) {
+            return;
+        }
+        known.clear();
+        for (const engine_group & g : *groups) {
+            known.insert(known.end(), g.names.begin(), g.names.end());
+            failed += g.error.empty() ? "" : ", " + g.group + ": " + g.error;
+        }
+        if (holds(known)) {
+            return;
         }
     }
-    if (std::find(known.begin(), known.end(), item) != known.end()) {
-        return;
-    }
-    fail("unknown " + module + " \"" + item + "\"" +
-         (failed.empty() ? did_you_mean(item, known) : ", " + join(failed, ", ")));
+    fail("unknown " + module + " \"" + item + "\"" + (failed.empty() ? did_you_mean(item, known) : failed));
 }
 
 // set server listen-port 9000, an item admitted first. A model may write the

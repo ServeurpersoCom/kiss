@@ -1170,7 +1170,7 @@ int main() {
     law(kiss != std::string::npos && tools.find("set tools use config always", kiss) < tools.find("! pages", kiss) &&
             tools.find("! pages\nset tools use client_config ask") != std::string::npos &&
             tools.find("! mcp twin\nset tools use twin/config ask") != std::string::npos &&
-            tools.find("! mcp down not listed yet -> refresh") != std::string::npos,
+            tools.find("! mcp down http://") != std::string::npos,
         "show tools lists the tools of this server, of the pages and of each MCP server");
     law(engine_run("show models e/", ENGINE_ADMIN).text ==
             "set models compaction-trigger-tokens e/m 100\nset models compaction-preserve-steps e/m 2",
@@ -1181,9 +1181,10 @@ int main() {
         "tools use completes with the tools served");
     law(has(engine_suggest("set files shell "), "bash"), "files shell completes with the shells");
 
-    // completion never waits on a source: it answers with what the sources
-    // served last, and the answer of a slow one completes the words typed next
+    // completion never waits on a server: it answers with what each listed
+    // last, one just set being asked in the background
     engine_run("set endpoints url slow " + at + "/slow/v1", ENGINE_ADMIN);
+    engine_tend();
     const auto started = std::chrono::steady_clock::now();
     engine_suggest("set model ");
     law(std::chrono::steady_clock::now() - started < std::chrono::milliseconds(500),
@@ -1199,11 +1200,11 @@ int main() {
     }
     law(late, "completion offers what a slow source serves once it answers");
 
-    // the process ends at once while a source hangs: the refresh in flight,
-    // once the one before it answered, stopped and its thread joined
+    // the process ends at once while a server hangs, the request in flight
+    // stopped and its thread joined
     engine_run("set endpoints url hung " + at + "/hung/v1", ENGINE_ADMIN);
+    engine_tend();
     for (int i = 0; i < 500 && !g_hanging; i++) {
-        engine_suggest("set model ");
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     const auto ending = std::chrono::steady_clock::now();

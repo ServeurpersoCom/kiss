@@ -95,7 +95,7 @@ function lining(
 // the name its round served it under, and a page a turn kept from attaching
 // attaches once that turn left
 function moved(): void {
-	display.items = offered(settings).items;
+	display.items = offered().items;
 	attaching();
 }
 

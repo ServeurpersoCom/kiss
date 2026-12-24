@@ -101,9 +101,8 @@ struct engine_group {
     std::string              error;
 };
 
-// why a group remembers nothing: its server has listed nothing yet, never asked
-// or failing, with the line that asks it
-constexpr const char * ENGINE_UNASKED = "not listed yet -> refresh";
+// why a group remembers nothing: its server is being asked for the first time
+constexpr const char * ENGINE_UNASKED = "not listed yet";
 
 // the items every module with sources knows beyond those set, by module
 using engine_known = std::map<std::string, std::vector<std::string>>;
@@ -111,38 +110,41 @@ using engine_known = std::map<std::string, std::vector<std::string>>;
 // a module owns the keys spelled after its name: "server" owns
 // "server listen-port"
 struct engine_module {
-    std::string                                                                         name;
+    std::string                                                                          name;
     // what help tells of it, in a few words, then what its keys leave to say,
     // and lines that use it
-    std::string                                                                         help;
-    std::string                                                                         more;
-    std::string                                                                         example;
-    std::vector<engine_key>                                                             keys;
+    std::string                                                                          help;
+    std::string                                                                          more;
+    std::string                                                                          example;
+    std::vector<engine_key>                                                              keys;
     // the rule across keys, checked on every change: why the configuration
     // breaks it, empty when it holds
-    std::function<std::string(const engine_reader &)>                                   validate;
+    std::function<std::string(const engine_reader &)>                                    validate;
     // readies the host for the running configuration a batch is about to
     // apply, the last step that may refuse it: why it cannot, empty when it
     // can, and then the host already works on it
-    std::function<std::string(const engine_reader &)>                                   prepare;
+    std::function<std::string(const engine_reader &)>                                    prepare;
     // mirrors the running configuration into the host after a change
-    std::function<void(const engine_reader &)>                                          apply;
+    std::function<void(const engine_reader &)>                                           apply;
     // what an item does, as notes show <module> writes after its lines
-    std::function<std::vector<std::string>(const engine_reader &, const std::string &)> notes;
+    std::function<std::vector<std::string>(const engine_reader &, const std::string &)>  notes;
     // the items its sources serve now, by source, as a file of sources/
-    // registers them, read from the configuration given: they ask over the network, so the engine asks them outside its
-    // lock, a batch that reads them stopping to run again with their answer
-    std::function<std::vector<engine_group>(const engine_reader &)>                     items;
-    // the same items as the host remembers them, asking nobody: what show reads
-    std::function<std::vector<engine_group>(const engine_reader &)>                     known;
+    // registers them, read from the configuration given, those of one server or
+    // of all when none is named: they ask over the network, so the engine asks
+    // them outside its lock, a batch that reads them stopping to run again with
+    // their answer
+    std::function<std::vector<engine_group>(const engine_reader &, const std::string &)> items;
+    // the same items as the host remembers them, asking nobody: what show and
+    // completion read
+    std::function<std::vector<engine_group>(const engine_reader &)>                      known;
     // whoever hosts the engine checks the module against the network before a
     // batch that changes its keys applies, a page the routes of a proxy: the
     // batch waits for what the host found of the configuration it writes
-    bool                                                                                verified = false;
+    bool                                                                                 verified = false;
     // its values stand in the conversation a batch runs in, not in the
     // configuration: no save keeps them, and its rule reads those a batch
     // changes over the configuration
-    bool                                                                                here     = false;
+    bool                                                                                 here     = false;
 };
 
 // a file in modules/ registers its module by existing
@@ -161,7 +163,7 @@ void engine_undeclare();
 // from the module: they ask over the network, which a module never does, so
 // the file of a module reads the same wherever the engine runs
 bool engine_source(const char * module,
-                   std::vector<engine_group> (*items)(const engine_reader &),
+                   std::vector<engine_group> (*items)(const engine_reader &, const std::string &),
                    std::vector<engine_group> (*known)(const engine_reader &));
 
 #define ENGINE_SOURCE(module, items, known) \
@@ -260,6 +262,11 @@ void engine_erasing(std::function<void(const std::vector<std::string> &)> erase)
 // enters
 using engine_told = std::pair<bool, std::string>;
 void engine_sending(std::function<engine_told(const engine_message &)> send);
+
+// a moment of the host, taken every second or so: a server is asked what it
+// serves in the background once the configuration names it, and again every
+// refresh-retry minutes while it fails
+void engine_tend();
 
 // the words that may complete a line being typed, as Tab and ? of the console
 // complete it: the commands, their keys and items, a filter after a pipe, each

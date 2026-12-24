@@ -73,6 +73,10 @@ struct remote_request {
     double      timeout = 0;
 };
 
+// the seconds a server has to list what it serves, whatever a reply or a call
+// of it may take, so one that never answers holds nobody
+constexpr double LISTING_TIMEOUT = 10;
+
 // the item of a module, its key placed as its auth-header says, else as
 // fallback says; on a host that gives the module a proxy key, an item that
 // sets it names the route of its name on the KiSS server the proxy names, at

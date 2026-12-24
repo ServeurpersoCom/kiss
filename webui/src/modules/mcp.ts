@@ -1,6 +1,5 @@
 import type { Module } from '../engine/engine.js';
-import { offered, routed, served } from '../lib/servers.js';
-import { display } from '../rendering/display.svelte.js';
+import { failing, offered, refresh, routed } from '../lib/servers.js';
 import { follow } from '../lib/sync.js';
 
 export default {
@@ -21,24 +20,16 @@ export default {
 	verify(config, _before, source) {
 		return routed('mcp', config, source);
 	},
-	// every server is asked its tools as soon as the configuration names it, so
-	// the first round that needs them finds them listed, the thread reading the
-	// item of each tool by the name it was called by; the page follows its
+	// a server is asked its tools as soon as the configuration names it, so the
+	// first round that needs them finds them listed; the page follows its
 	// backend wherever it goes
-	apply(config) {
-		void served(config).then(
-			() => (display.items = offered(config).items),
-			(e: Error) => console.error(e.message)
-		);
+	apply() {
+		refresh().catch((e: Error) => console.error(e.message));
 		follow();
 	},
 	// every server answers with its tools, each under a name the model takes
-	async check(config) {
-		const failed = (await served(config)).filter((s) => s.error);
-		const problems = [
-			...failed.map((s) => `mcp ${s.server}: ${s.error}`),
-			...offered(config).problems
-		];
-		return problems.length ? problems.join(', ') : null;
+	async check() {
+		const failed = await failing('tools');
+		return [...failed, ...offered().problems].join(', ') || null;
 	}
 } satisfies Module;

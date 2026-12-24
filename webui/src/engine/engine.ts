@@ -86,15 +86,14 @@ export interface Module {
 	check?(config: ConfigReader): Promise<string | null>;
 	// mirrors the running configuration into the page after each change
 	apply?(config: ConfigReader): void;
-	// the items of a collection the module knows beyond those set, read from
-	// the running configuration as anything that reaches the network is, by
-	// group: who knows them, none for the one source of the module, and why it
-	// knows none when it failed
-	items?(ctx: Context): Promise<Group[]>;
+	// the items of a collection the module holds beyond those set, always the
+	// same
+	items?: readonly string[];
+	// or those its servers serve now, one server or all when none is named,
+	// asked of the network, by group: who serves them, and why it serves none
+	// when it failed
+	sources?(ctx: Context, server: string): Promise<Group[]>;
 }
-
-// the items each module knows beyond those set, by module, as last listed
-export type Known = Readonly<Record<string, readonly string[]>>;
 
 export interface Group {
 	group: string;

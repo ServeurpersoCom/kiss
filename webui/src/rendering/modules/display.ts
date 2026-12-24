@@ -54,7 +54,5 @@ export default {
 		display.argument = String(config.get('display preview-argument') ?? '');
 	},
 	// the blocks of text a turn renders
-	async items() {
-		return [{ group: '', names: [...BLOCKS] }];
-	}
+	items: BLOCKS
 } satisfies Module;

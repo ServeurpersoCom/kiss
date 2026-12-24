@@ -42,6 +42,8 @@ interface Core extends WebAssembly.Exports {
 	doors: Call;
 	quote: Call;
 	routed: Call;
+	due: Call;
+	warns: Call;
 	rerouted: Call;
 	head(doing: number, now: number, at: number, size: number): number;
 	piece(doing: number, now: number, at: number, size: number): number;
@@ -231,7 +233,7 @@ interface Read {
 }
 
 // what the page declares of its own: a module the engine has not, or more keys
-// for one it has, and whether the page serves its items
+// for one it has, and the items it holds
 export interface Declaration {
 	name: string;
 	keys: Declared[];
@@ -239,7 +241,8 @@ export interface Declaration {
 	help?: string;
 	more?: string;
 	example?: string;
-	sourced?: boolean;
+	// the items it holds, the same whatever the configuration
+	items?: readonly string[];
 	// the page checks it against the network before a batch that changes it
 	// applies
 	verified?: boolean;
@@ -261,6 +264,8 @@ export interface Verify extends Snapshot {
 	// the number the page answers it by
 	id: number;
 	module: string;
+	// the one server whose items it wants, all when empty
+	server: string;
 	// a module to verify asks the servers this configuration names, else those
 	// the running one names
 	drafted?: boolean;
@@ -353,13 +358,11 @@ export const engine = {
 		const text = call(core.engine_lines, config);
 		return text ? text.split('\n') : [];
 	},
-	// the words that may complete a line being typed, from the items the page
-	// knows its modules serve, by module, and what it offers after each command
-	// of its own, by its path
-	complete(text: string, known: Offers = {}, hosted: Offers = {}, conversation = ''): string[] {
-		return JSON.parse(
-			call(core.engine_complete, JSON.stringify({ text, known, hosted, conversation }))
-		).words;
+	// the words that may complete a line being typed, and what the page offers
+	// after each command of its own, by its path
+	complete(text: string, hosted: Offers = {}, conversation = ''): string[] {
+		return JSON.parse(call(core.engine_complete, JSON.stringify({ text, hosted, conversation })))
+			.words;
 	},
 	// what a batch asked the page and will never be answered, by the numbers
 	// it was asked under, let go by the engine
@@ -447,14 +450,24 @@ export interface Doors {
 }
 
 // what the page asks a server outside any turn: the models of an endpoint,
-// the endpoint set model names, the tools of an MCP server, or a request of
-// one read as it is; of the configuration a batch asked the page of when of
+// the tools of an MCP server, listed again or as its session holds them, or a
+// request of one read as it is; of the configuration a batch asked the page of when of
 // numbers it, else of the one that runs
 export type Asked = (
-	{ models: string } | { chat: true } | { tools: string } | { read: string; method: string }
+	{ models: string } | { tools: string; again?: boolean } | { read: string; method: string }
 ) & {
 	of?: number;
 };
+
+// a server that has not listed what it serves: the module its items are of, its
+// name, what a request to it goes with, and why it failed, empty when it was
+// never asked
+export interface Due {
+	module: 'models' | 'tools';
+	server: string;
+	signature: string;
+	why: string;
+}
 
 // a conversation as a line names it
 export interface Named {
@@ -543,6 +556,15 @@ export const host = {
 	},
 	ask(asked: Asked): Server {
 		return JSON.parse(call(core.ask, JSON.stringify(asked)));
+	},
+	// the servers of the running configuration never asked what they serve,
+	// and with failed those that failed too, with why
+	due(failed: boolean): Due[] {
+		return JSON.parse(call(core.due, JSON.stringify({ failed })));
+	},
+	// what a save warns of the model set, empty when nothing
+	warns(): string {
+		return call(core.warns);
 	},
 	// the items of a module a batch sends through a proxy they did not go
 	// through before, each to find its route on the server its proxy names
@@ -634,7 +656,7 @@ export const host = {
 	// the tools a model of the page sees under a configuration, from what
 	// each of its MCP servers listed last: those of the page, then those of
 	// the servers; and the line each KiSS server gave of itself
-	served(of?: number): { own: string[]; group: string; says: string[]; tools: Offered[] } {
+	served(of?: number): { own: string[]; says: string[]; tools: Offered[] } {
 		return JSON.parse(call(core.served, of === undefined ? '' : String(of)));
 	},
 	// an MCP server as a request reaches it now: its url, through the route

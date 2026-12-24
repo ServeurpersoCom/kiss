@@ -13,19 +13,12 @@
 
 #include <thread>
 
-// the tools of this server, then the one the pages serve, then those of every
-// MCP server at once, by server, each asked in a thread of its own, one that
-// fails holding why and the tools it listed last, as the agent serves them,
-// each tool of an MCP server by its item, <server>/<name>
-static std::vector<engine_group> tools_items(const engine_reader & config) {
-    std::vector<engine_group> out = {
-        { TOOLS_GROUP, {},                    "" },
-        { "pages",     { AGENT_CLIENT_TOOL }, "" }
-    };
-    for (const tool & t : tools_list(config)) {
-        out[0].names.push_back(t.suffix);
-    }
-    const words_t             names = config.names("mcp");
+// the tools of one MCP server, or of every one at once when none is named, by
+// server, each asked in a thread of its own, one that fails holding why and the
+// tools it listed last, as the agent serves them, each tool by its item,
+// <server>/<name>
+static std::vector<engine_group> tools_items(const engine_reader & config, const std::string & server) {
+    const words_t             names = server.empty() ? config.names("mcp") : words_t{ server };
     std::vector<remote>       servers;
     std::vector<engine_group> mcp(names.size());
     for (const std::string & n : names) {
@@ -47,11 +40,11 @@ static std::vector<engine_group> tools_items(const engine_reader & config) {
     for (std::thread & t : asking) {
         t.join();
     }
-    out.insert(out.end(), mcp.begin(), mcp.end());
-    return out;
+    return mcp;
 }
 
-// what this server remembers of them, the tool of the pages among them
+// the tools of this server, the one the pages serve, then those of the MCP
+// servers as this server remembers them
 static std::vector<engine_group> remembered(const engine_reader & config) {
     std::vector<engine_group> out = tools_known(config);
     out.insert(out.begin() + 1, engine_group{ "pages", { AGENT_CLIENT_TOOL }, "" });

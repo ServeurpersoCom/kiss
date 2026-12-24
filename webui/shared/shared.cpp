@@ -21,10 +21,12 @@
 #include "lib/doors.h"
 #include "lib/json.h"
 #include "lib/library.h"
+#include "lib/listing.h"
 #include "lib/prompts-page.h"
 #include "lib/protocol.h"
 #include "lib/turns.h"
 
+#include <algorithm>
 #include <map>
 #include <set>
 
@@ -92,8 +94,18 @@ static const std::map<std::string, engine_kind> KINDS = {
     { CSS,      ENGINE_STRING }
 };
 
+static words_t words_of(yyjson_val * list) {
+    words_t      out;
+    size_t       i, n;
+    yyjson_val * word;
+    yyjson_arr_foreach(list, i, n, word) {
+        out.push_back(json_text(word));
+    }
+    return out;
+}
+
 // what the page declares of its own, as engine_declare takes it: its modules,
-// each with its keys, and whether the page serves its items
+// each with its keys, and the items it holds
 static void declared(yyjson_val * modules) {
     size_t       i, n, j, m, k, l;
     yyjson_val * module;
@@ -101,9 +113,14 @@ static void declared(yyjson_val * modules) {
     yyjson_val * value;
     yyjson_arr_foreach(modules, i, n, module) {
         engine_module declared;
-        declared.name = json_text(yyjson_obj_get(module, "name"));
-        if (yyjson_is_true(yyjson_obj_get(module, "sourced"))) {
-            declared.items = host_sourced;
+        declared.name       = json_text(yyjson_obj_get(module, "name"));
+        const words_t names = words_of(yyjson_obj_get(module, "items"));
+        if (!names.empty()) {
+            declared.known = [names](const engine_reader &) {
+                return std::vector<engine_group>{
+                    { "", names, "" }
+                };
+            };
         }
         declared.help     = json_text(yyjson_obj_get(module, "help"));
         declared.more     = json_text(yyjson_obj_get(module, "more"));
@@ -174,16 +191,6 @@ static void given(yyjson_val * v) {
     host_give(kept);
 }
 
-static words_t words_of(yyjson_val * list) {
-    words_t      out;
-    size_t       i, n;
-    yyjson_val * word;
-    yyjson_arr_foreach(list, i, n, word) {
-        out.push_back(json_text(word));
-    }
-    return out;
-}
-
 static void words_put(yyjson_mut_doc * d, yyjson_mut_val * o, const char * key, const words_t & words) {
     yyjson_mut_val * list = yyjson_mut_obj_add_arr(d, o, key);
     for (const std::string & w : words) {
@@ -223,8 +230,9 @@ static void snapshot(yyjson_mut_doc * d, yyjson_mut_val * o, const engine_reader
 static void asking(yyjson_mut_doc * d, yyjson_mut_val * list, const engine_asked & asked) {
     yyjson_mut_val * one = yyjson_mut_arr_add_obj(d, list);
     yyjson_mut_obj_add_int(d, one, "id", ++g_asking);
-    json_put(d, one, "module", asked.first);
-    snapshot(d, one, reader(asked.second));
+    json_put(d, one, "module", asked.module);
+    json_put(d, one, "server", asked.server);
+    snapshot(d, one, reader(asked.at));
     g_asked[g_asking] = asked;
 }
 
@@ -330,8 +338,8 @@ __attribute__((export_name("engine_attempt"))) int engine_attempt_call(const cha
         yyjson_arr_foreach(yyjson_obj_get(v, "verified"), i, n, value) {
             const auto asked = g_asked.find((int) yyjson_get_int(yyjson_obj_get(value, "id")));
             if (asked != g_asked.end()) {
-                g_answers.verified[asked->second.first] = { asked->second.second,
-                                                            json_text(yyjson_obj_get(value, "text")) };
+                g_answers.verified[asked->second.module] = { asked->second.at,
+                                                             json_text(yyjson_obj_get(value, "text")) };
                 g_asked.erase(asked);
             }
         }
@@ -382,7 +390,7 @@ __attribute__((export_name("engine_attempt"))) int engine_attempt_call(const cha
         }
         yyjson_mut_val * tried = yyjson_mut_obj_add_arr(d, o, "verifies");
         for (const auto & asked : wants.verifies) {
-            asking(d, tried, asked);
+            asking(d, tried, { asked.first, "", asked.second });
             yyjson_mut_obj_add_bool(d, yyjson_mut_arr_get_last(tried), "drafted", engine_asks_draft(role));
         }
         std::set<std::string> modules;
@@ -477,20 +485,15 @@ __attribute__((export_name("engine_lines"))) int engine_lines(const char * text,
     });
 }
 
-// the words that may complete a line being typed, from the items the page
-// knows its modules serve, by module
+// the words that may complete a line being typed
 __attribute__((export_name("engine_complete"))) int engine_complete_call(const char * text, size_t size) {
     return answering(text, size, [](const std::string & input) {
         const json_doc doc = json_read(input);
         yyjson_val *   v   = yyjson_doc_get_root(doc.get());
-        engine_known   known;
         engine_known   hosted;
         size_t         i, n;
         yyjson_val *   key;
         yyjson_val *   value;
-        yyjson_obj_foreach(yyjson_obj_get(v, "known"), i, n, key, value) {
-            known[json_text(key)] = words_of(value);
-        }
         yyjson_obj_foreach(yyjson_obj_get(v, "hosted"), i, n, key, value) {
             hosted[json_text(key)] = words_of(value);
         }
@@ -498,7 +501,7 @@ __attribute__((export_name("engine_complete"))) int engine_complete_call(const c
         yyjson_mut_val * o   = yyjson_mut_obj(out.get());
         yyjson_mut_doc_set_root(out.get(), o);
         words_put(out.get(), o, "words",
-                  engine_complete(json_text(yyjson_obj_get(v, "text")), known, hosted,
+                  engine_complete(json_text(yyjson_obj_get(v, "text")), hosted,
                                   json_text(yyjson_obj_get(v, "conversation"))));
         return json_write(out.get());
     });
@@ -569,16 +572,12 @@ static std::vector<tool> page_tools(const engine_reader &) {
 SERVER_TOOLS(page_tools);
 
 // a server the page asks outside any turn, as the sources of its modules ask
-// it: an endpoint for its models, the one set model names among them, or an
-// MCP server for its tools or for a request read as it is
+// it: an endpoint for its models, or an MCP server for its tools or for a
+// request read as it is
 struct asked_t {
     bool         lists = false;
     models_asked models;
     mcp_asked    mcp;
-    // the endpoint is asked as the one set model names, for the model it
-    // names
-    bool         chat = false;
-    std::string  model;
 };
 
 static std::map<int, asked_t> g_servers;
@@ -946,13 +945,12 @@ template <typename F> static void configured(yyjson_val * of, F && read) {
     if (asked == g_asked.end()) {
         throw std::runtime_error("the batch that asked is gone");
     }
-    read(reader(asked->second.second));
+    read(reader(asked->second.at));
 }
 
 // a server the page asks outside any turn: {"models": endpoint}, the models
-// it lists; {"chat": true}, the endpoint set model names, as a turn picks
-// it, failing as a turn would when it names none; {"tools": server}, the
-// tools an MCP server serves; {"read": server, "method"}, a request of one
+// it lists; {"tools": server}, the tools an MCP server serves, listed again
+// with "again"; {"read": server, "method"}, a request of one
 // read as it is; of the configuration a batch asked the page of when "of"
 // numbers it, else of the one that runs; answers the server as it stands
 __attribute__((export_name("ask"))) int ask(const char * text, size_t size) {
@@ -964,14 +962,6 @@ __attribute__((export_name("ask"))) int ask(const char * text, size_t size) {
         asked_t        a;
         configured(yyjson_obj_get(v, "of"), [&](const engine_reader & config) {
             const std::vector<endpoint> all = models_endpoints(config);
-            if (yyjson_is_true(yyjson_obj_get(v, "chat"))) {
-                const auto picked = models_pick(all, config.get(DEFAULT_MODEL).value_or(""));
-                a.lists           = true;
-                a.chat            = true;
-                a.models          = models_ask(picked.first);
-                a.model           = picked.second;
-                return;
-            }
             if (lists) {
                 for (const endpoint & e : all) {
                     if (e.server.name == json_text(lists)) {
@@ -985,10 +975,67 @@ __attribute__((export_name("ask"))) int ask(const char * text, size_t size) {
                 return;
             }
             const remote server = remote_of(config, "mcp", json_text(read ? read : yyjson_obj_get(v, "tools")), BEARER);
-            a.mcp               = read ? mcp_read(server, json_text(yyjson_obj_get(v, "method"))) : mcp_ask(server);
+            a.mcp               = read ? mcp_read(server, json_text(yyjson_obj_get(v, "method"))) :
+                                  yyjson_is_true(yyjson_obj_get(v, "again")) ? mcp_list(server) :
+                                                                               mcp_ask(server);
         });
         g_servers[++g_served] = a;
         return served_json(g_served, nullptr);
+    });
+}
+
+// the servers of the running configuration that have not listed what they
+// serve, as lib/listing tells them, those that failed too with {"failed": true}
+__attribute__((export_name("due"))) int due(const char * text, size_t size) {
+    return answering(text, size, [](const std::string & input) {
+        const json_doc       doc = json_read(input);
+        std::vector<listing> all;
+        engine_with([&](const engine_reader & config) {
+            all = listing_due(config, yyjson_is_true(yyjson_obj_get(yyjson_doc_get_root(doc.get()), "failed")));
+        });
+        const json_mut   out  = json_new();
+        yyjson_mut_doc * d    = out.get();
+        yyjson_mut_val * list = yyjson_mut_arr(d);
+        yyjson_mut_doc_set_root(d, list);
+        for (const listing & l : all) {
+            yyjson_mut_val * one = yyjson_mut_arr_add_obj(d, list);
+            json_put(d, one, "module", l.module);
+            json_put(d, one, "server", l.server);
+            json_put(d, one, "signature", l.signature);
+            json_put(d, one, "why", l.why);
+        }
+        return json_write(d);
+    });
+}
+
+// what a save warns of the model set, from what its endpoint listed: none a turn
+// would find, or one its endpoint does not serve; empty when it goes, when no
+// endpoint is named, and when that one listed nothing, which is its own warning
+__attribute__((export_name("warns"))) int warns(const char *, size_t) {
+    return answering(nullptr, 0, [](const std::string &) {
+        std::string why;
+        engine_with([&](const engine_reader & config) {
+            const std::vector<endpoint> all = models_endpoints(config);
+            if (all.empty()) {
+                return;
+            }
+            try {
+                const auto [e, model] = models_pick(all, config.get(DEFAULT_MODEL).value_or(""));
+                if (models_why(e).value_or(ENGINE_UNASKED).empty()) {
+                    api_named listed;
+                    for (const std::string & id : models_kept(e)) {
+                        listed.emplace_back(id, "");
+                    }
+                    const std::string served = model.empty() ? models_only(listed) : model;
+                    const bool        serves =
+                        std::any_of(listed.begin(), listed.end(), [&](const auto & l) { return l.first == served; });
+                    why = serves ? "" : e.server.name + " does not serve " + served + FIX + "show models";
+                }
+            } catch (const std::exception & e) {
+                why = explained(e);
+            }
+        });
+        return why;
     });
 }
 
@@ -1154,23 +1201,6 @@ __attribute__((export_name("ended"))) int ended(int doing, double now, const cha
             yyjson_mut_doc_set_root(out.get(), o);
             words_put(out.get(), o, "models", ids);
             source_put(out.get(), o, models_group(a->second.models.asked.server.name, ids, ""));
-            if (a->second.chat) {
-                // the model a turn would ask, the one the endpoint lists
-                // when set model names none, or why a turn would have none
-                // and what a save warns of it: none a turn would find, or one
-                // its endpoint does not serve
-                const std::string endpoint = a->second.models.asked.server.name;
-                std::string       warns;
-                try {
-                    const std::string model = a->second.model.empty() ? models_only(list) : a->second.model;
-                    if (std::find(ids.begin(), ids.end(), model) == ids.end()) {
-                        warns = endpoint + " does not serve " + model + FIX + "show models";
-                    }
-                } catch (const std::exception & e) {
-                    warns = explained(e);
-                }
-                json_put(out.get(), o, "warns", warns);
-            }
             g_servers.erase(a);
             return json_write(out.get());
         } catch (const std::exception & e) {
@@ -1373,7 +1403,6 @@ __attribute__((export_name("served"))) int served(const char * text, size_t size
                 own.push_back(t.suffix);
             }
             words_put(d, o, "own", own);
-            json_put(d, o, "group", TOOLS_GROUP);
             words_t says;
             for (const std::string & server : config.names("mcp")) {
                 const json_doc said = json_read(mcp_said(remote_of(config, "mcp", server, BEARER)));

@@ -41,8 +41,9 @@ webui/                     the page, as FRONTEND.md describes it
 core/                      the core, as CORE.md describes it
 server/main.cpp            the start: options, prompts, defaults, startup-config, console, listener
 server/prompts.json        what a model reads of the server: its tools
-server/engine/             how the server hosts the engine: ask, its sources asked in threads,
-                           outside the lock; folder, its configurations as a directory
+server/engine/             how the server hosts the engine: ask, the servers asked what they serve,
+                           outside the lock, in the background too; folder, its configurations as a
+                           directory
 server/commands/           one file per command of the server alone: show logging, show version
 server/modules/            one file per module of the server alone: server, files, shells,
                            proxies
@@ -359,11 +360,9 @@ The line is edited as in a shell, and completes as IOS does, from the words the 
 - `exit` and `quit`, Ctrl-C, and Ctrl-D on an empty line stop the server. They are words of the
   console, not of the CLI, so no MCP client can stop it.
 
-`refresh` waits for the sources of `models` and `tools`, and `show` reads what they served last.
-Completion never waits: it offers what they served last and asks them again in the background, so a
-source slow or down never holds a Tab, and its answer completes the words typed next. The engine
-keeps their answer ten seconds for the same configuration, the time a line takes to type. A page
-attached completes and shows from this server as a page alone does from itself.
+Completion never waits: it reads what each server listed last, as `show` does. The server looks
+every second at the servers its configuration names, and asks those CORE.md tells in threads of
+their own. A page attached completes and shows from this server as a page alone does from itself.
 
 ## Tools
 

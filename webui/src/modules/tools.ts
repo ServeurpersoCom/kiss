@@ -1,7 +1,6 @@
 import type { Module } from '../engine/engine.js';
 import { display } from '../rendering/display.svelte.js';
 import { served } from '../lib/servers.js';
-import { host } from '../lib/shared.js';
 
 // every setting of a tool, the tool named as the item: one of KiSS by its
 // name, one of an MCP server by the server and its name, exa/search, whatever
@@ -28,18 +27,13 @@ export default {
 				.filter(([, argument]) => argument)
 		);
 	},
-	// the tools of KiSS, then those of every MCP server, each by its item,
-	// as the core names them
-	async items(ctx) {
-		const mcp = await served(ctx.running, ctx.signal);
-		const own = host.served(ctx.running.asked);
-		return [
-			{ group: own.group, names: own.own },
-			...mcp.map((s) => ({
-				group: s.group ?? '',
-				names: s.items ?? [],
-				...(s.error ? { error: s.error } : {})
-			}))
-		];
+	// the tools of the MCP servers, each by its item, as the core names them
+	async sources(ctx, server) {
+		const mcp = await served(ctx.running, server, true, ctx.signal);
+		return mcp.map((s) => ({
+			group: s.group ?? '',
+			names: s.items ?? [],
+			...(s.error ? { error: s.error } : {})
+		}));
 	}
 } satisfies Module;

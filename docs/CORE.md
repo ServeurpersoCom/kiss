@@ -53,6 +53,8 @@ core/lib/models.cpp|h      the models of the endpoints: the list of one, the end
                            model a conversation answers with
 core/lib/mcp.cpp|h         an MCP server as it is asked for its tools or for a call, and the
                            session of each
+core/lib/listing.cpp|h     the servers that have not listed what they serve, which a host asks in
+                           the background
 core/lib/remote.cpp|h      a server an item names: its url, key and headers, their rules, and a
                            request as a host sends it
 core/lib/doors.cpp|h       how the MCP servers stand to their keys, and what a page that unlocks
@@ -126,10 +128,10 @@ runs in marked `*`, the words that may follow a line that stops short, and `coun
 IOS, `! number of lines which match regexp = 12`. A batch always answers, `! no change` when it
 writes nothing and changes nothing.
 
-A listing from many sources goes by group, `! <group>` over its lines, with why it holds none when
-its server listed none: `show models` by endpoint, `! endpoints hf`, `show tools` by who serves it,
-`! KiSS`, `! pages`, `! mcp exa`. An item that has a setting shows by its lines, another by its
-name, and `show models hf/` names one by a prefix. A setting no server listed goes last, under
+A listing from many sources goes by group, `! <group>` over its lines, with why its server failed
+when it did: `show models` by endpoint, `! endpoints hf`, `show tools` by who serves it, `! KiSS`,
+`! pages`, `! mcp exa`. An item that has a setting shows by its lines, another by its name, and
+`show models hf/` names one by a prefix. A setting no server listed goes last, under
 `! unavailable`, and stays until a `no` drops it. A module without sources reads at the margin.
 
 Every line `show running-config` writes pastes back after `no`, its value the one in force, any
@@ -228,19 +230,26 @@ turn neither starts, nor asks, nor stores anything.
 ### Items and their sources
 
 Two modules know items beyond those set: `models`, the models every endpoint lists, and `tools`, the
-tools of the host and those of every MCP server. A `set` names an item its module holds or its
-sources serve; a source that fails refuses the line with its error, and a name near one served tells
-it, `unknown tools "nowhere"`. `model` names an endpoint of the configuration, the model left
-to the endpoint. The start asks no source, so the startup-config sets any name.
+tools of the host and those of every MCP server. KiSS remembers what each server listed last, or why
+it failed, and what only reads, `show` and completion, reads that memory. A server is asked:
 
-The sources answer over the network, so a batch that reads them stops for them. Those of the user
-are asked for the draft, so one batch gives an endpoint its url and lists its models; those of a
-model for the configuration as it applies, so nothing it writes reaches the network before the
-firewall lets it. Every endpoint lists at once, one that fails beside the others, and answers within
-its timeout, its body included, so none holds a batch. `show` asks nobody: it reads what KiSS
-remembers, the models and the tools each server listed last,
-`! endpoints hf not listed yet -> refresh` for one that listed none. `refresh` asks them all again
-and tells how many each has, or why it fails.
+- in the background, once the configuration names it, at the start as after a change of its url, its
+  key or its headers, then every `refresh-retry` minutes while it fails;
+- when a `set` names an item of it that KiSS does not remember, that server alone;
+- by `refresh`, every server at once;
+- by a round of a turn, an MCP server with no session that did not fail.
+
+Each request for a list is given 10 seconds, or the `timeout` of its item when shorter, whatever a
+reply or a call may take, so a server that never answers holds nobody.
+
+A `set` names an item its module holds, one KiSS remembers or one its server serves; a server that
+fails refuses the line with its error, and a name near one served tells it,
+`unknown tools "nowhere"`. `model` names an endpoint of the configuration, the model left to the
+endpoint. The start asks no server, so the startup-config sets any name.
+
+A batch that asks a server stops for it. Those of the user are asked for the draft, so one batch
+gives an endpoint its url and sets one of its models; those of a model for the configuration as it
+applies, so nothing it writes reaches the network before the firewall lets it.
 
 ### The start
 
@@ -650,11 +659,10 @@ any other the `initialize` handshake of 2025-06-18 and its session.
 
 Its tools are listed once a session, kept while its url, key and headers stay, and forgotten once
 the configuration no longer names it. A round asks the servers that have no session one after the
-other, each given its `mcp timeout`. A request that fails closes the session; the server goes on
-serving the tools it listed last, each call answering its error, and is asked again by the next turn
-or once its url, key or headers change, so a server that never answers costs one wait a turn. The
-tools and the system prompt so stay the same from round to round and the endpoint reuses its
-prefill. A server never listed serves nothing.
+other. A request that fails closes the session; the server goes on serving the tools it listed last,
+each call opening it again or answering its error. One that fails to list holds no round after that:
+the host asks it again in the background. The tools and the system prompt so stay the same from
+round to round and the endpoint reuses its prefill. A server never listed serves nothing.
 
 A call declares `partialResults` and names a `partialResultToken` in its `_meta`. A server of the
 2026-07-28 era that streams partial results

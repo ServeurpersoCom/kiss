@@ -175,7 +175,7 @@ std::vector<std::string> api_models(const endpoint & e, api_stop & stop) {
 }
 
 std::vector<mcp_tool> mcp_tools(const remote & r, api_stop & stop) {
-    mcp_asked m = mcp_ask(r);
+    mcp_asked m = mcp_list(r);
     while (m.state != MCP_DONE) {
         const std::string unanswered = api_send(
             m.exchange.sent, stop,

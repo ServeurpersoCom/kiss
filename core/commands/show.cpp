@@ -163,11 +163,7 @@ static step_t compile_show(const words_t & args) {
         }
         const reader config(seen);
         const auto & remembers = find_module(module)->known;
-        // without a memory the items are fixed ones, that the host itself holds
-        const auto * fixed     = remembers ? nullptr : engine_sourced(ctx, module);
-        const auto   sources   = remembers ? std::optional(remembers(config)) :
-                                 fixed     ? std::optional(*fixed) :
-                                             std::nullopt;
+        const auto   sources   = remembers ? std::optional(remembers(config)) : std::nullopt;
         words_t      known     = config.names(module);
         for (const engine_group & g : sources.value_or(std::vector<engine_group>{})) {
             known.insert(known.end(), g.names.begin(), g.names.end());

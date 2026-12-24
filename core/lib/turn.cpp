@@ -647,25 +647,20 @@ static void picked(turn & t, double now, const std::string & unanswered) {
     compose(t, now);
 }
 
-// a server as it is named: its name, and what a request to it goes with
-static std::string signature(const remote & r) {
-    return r.name + "\n" + remote_signature(r);
-}
-
 // the tools a server of the round listed join those of the round
 static void take(turn & t, const std::vector<mcp_tool> & tools) {
     t.set.served.insert(t.set.served.end(), tools.begin(), tools.end());
     t.set.listed++;
 }
 
-// the MCP servers of the round list their tools, one after the other: a
-// server whose session stands gives them at once, one that failed in the turn
-// the tools it listed last; once every server listed, its tools are named and
-// the model picked
+// the MCP servers of the round list their tools, one after the other: a server
+// whose session stands gives them at once, one that failed the tools it listed
+// last, its host asking it again in the background; once every server listed,
+// its tools are named and the model picked
 static void serve(turn & t, double now) {
     while (t.set.listed < t.set.servers.size()) {
         const remote & server = t.set.servers[t.set.listed];
-        if (t.down.count(signature(server))) {
+        if (!mcp_why(server).value_or("").empty()) {
             take(t, mcp_kept(server));
             continue;
         }
@@ -685,14 +680,12 @@ static void serve(turn & t, double now) {
 // an exchange with the server asked for its tools ended: the next one is
 // awaited, or the server listed them and the next server goes; a server that
 // fails serves the tools it listed last, each call answering its error, and
-// is not asked again in the turn, the turn holding it as it was named, so a
-// new url, key or header tries it again; a failure logs once a turn
+// holds no other round: a new url, key or header alone has a turn ask it again
 static void listed(turn & t, double now, const std::string & unanswered) {
     const remote & server = t.set.servers[t.set.listed];
     try {
         mcp_end(t.mcp, unanswered);
     } catch (const std::exception & e) {
-        t.down.insert(signature(server));
         const std::vector<mcp_tool> last = mcp_kept(server);
         log_error("MCP", "Listing %s failed cached=%zu why=%s", server.name.c_str(), last.size(), api_why(e).c_str());
         take(t, last);

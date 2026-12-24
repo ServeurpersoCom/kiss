@@ -96,8 +96,8 @@ describe('a batch', () => {
 	it('asks the network outside the queue: another batch runs meanwhile, and the answer is asked again of the configuration it left', async () => {
 		const k = await page();
 		const h = held();
-		vi.stubGlobal('fetch', h.fetch);
 		await k.run('set endpoints url a http://a/v1', 'user');
+		vi.stubGlobal('fetch', h.fetch);
 		const slow = k.run('refresh', 'llm');
 		await vi.waitFor(() => expect(h.fetch).toHaveBeenCalledTimes(1));
 		expect((await k.run('set system-prompt blue', 'user')).ok).toBe(true);
@@ -118,9 +118,9 @@ describe('a model list', () => {
 			await gate;
 			return models(url.startsWith('http://b/') ? ['m', 'org/n'] : []);
 		});
-		vi.stubGlobal('fetch', fetch);
 		await k.run('set endpoints url b http://b/v1\nset endpoints url a http://a/v1', 'user');
 		await k.run('set endpoints url c http://c/v1', 'user');
+		vi.stubGlobal('fetch', fetch);
 		const r = k.run('refresh', 'user');
 		await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
 		release();
@@ -542,6 +542,7 @@ describe('a copy', () => {
 			vi.fn(async () => models(['m', 'n']))
 		);
 		await k.run('no endpoints b', 'user');
+		await k.run('refresh', 'user');
 		expect((await k.run('copy running-config a', 'user')).text).toBe(
 			'! copied running-config to a\n! model is not set -> /set model <endpoint/model>'
 		);
@@ -558,6 +559,7 @@ describe('a copy', () => {
 			'fetch',
 			vi.fn(async () => Response.json({ error: { message: 'version required' } }, { status: 400 }))
 		);
+		await k.run('refresh', 'user');
 		// an endpoint that fails warns once, by endpoints, never again by chat
 		const warnings = (await k.run('copy running-config a', 'user')).text.split(NEWLINE).slice(1);
 		expect(warnings).toHaveLength(1);

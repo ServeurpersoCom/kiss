@@ -1,5 +1,5 @@
 import type { Module } from '../engine/engine.js';
-import { models, routed } from '../lib/servers.js';
+import { failing, refresh, routed } from '../lib/servers.js';
 
 export default {
 	name: 'endpoints',
@@ -19,9 +19,12 @@ export default {
 	verify(config, _before, source) {
 		return routed('endpoints', config, source);
 	},
+	// an endpoint is asked its models as soon as the configuration names it
+	apply() {
+		refresh().catch((e: Error) => console.error(e.message));
+	},
 	// every endpoint lists its models
-	async check(config) {
-		const failed = (await models(config)).filter((e) => e.error);
-		return failed.length ? failed.map((e) => `${e.group}: ${e.error}`).join(', ') : null;
+	async check() {
+		return (await failing('models')).join(', ') || null;
 	}
 } satisfies Module;

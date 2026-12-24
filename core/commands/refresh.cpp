@@ -12,16 +12,11 @@ static step_t compile_refresh(const words_t & args) {
     return [](context & ctx) {
         words_t out;
         for (const engine_module & m : schema_modules()) {
-            // only what a server lists is remembered
-            const auto * groups = m.known ? engine_sourced(ctx, m.name) : nullptr;
+            const auto * groups = engine_sourced(ctx, m.name);
             if (!groups) {
                 continue;
             }
             for (const engine_group & g : *groups) {
-                // a group of one word is of this host, which asks nobody for it
-                if (g.group.find(' ') == std::string::npos) {
-                    continue;
-                }
                 const size_t      n    = g.names.size();
                 const std::string what = n == 1 ? m.name.substr(0, m.name.size() - 1) : m.name;
                 out.push_back(comment(g.group + " " + (g.error.empty() ? std::to_string(n) + " " + what : g.error)));
@@ -35,8 +30,8 @@ static command make_refresh() {
     command c = { { "refresh" }, false, compile_refresh, nullptr };
     c.help    = "ask the servers again for their models and their tools";
     c.more =
-        R"(KiSS asks each endpoint for its models and each MCP server for its tools, and remembers the answers. show models and show tools then read them.
-Use it after adding a server, or when a server has changed.)";
+        R"(KiSS already asks them when it starts, when you add one, and every refresh-retry minutes when one did not answer.
+Use refresh when a server has changed: it asks them all now.)";
     c.example = R"(refresh
 show models
 show tools)";
