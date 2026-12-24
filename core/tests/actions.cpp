@@ -359,7 +359,7 @@ int main() {
         const auto opened_by = [&](const std::string & told) {
             std::string out;
             library_each([&](const conversation & c) {
-                out = told.find("+ conversation " + conversation_shown(c.id)) == 0 ? c.id : out;
+                out = told.find("! message sent to the new conversation " + conversation_shown(c.id)) == 0 ? c.id : out;
             });
             over(out);
             return out;
@@ -374,8 +374,9 @@ int main() {
         const std::string back = model("send " + here + " found it", there);
         over(here);
         const auto answered = held(here);
-        law(back.find("! sent to " + conversation_shown(here)) == 0 && answered->entries[2].text == "found it" &&
-                answered->entries[2].from == there && answered->entries[2].hops == 2,
+        law(back.find("! message sent to conversation " + conversation_shown(here)) == 0 &&
+                answered->entries[2].text == "found it" && answered->entries[2].from == there &&
+                answered->entries[2].hops == 2,
             "an answer goes back the same way, one message further: " + back);
         engine_run("set max-hops 2", ENGINE_ADMIN);
         const std::string kept = model("send " + there + " again", here);
@@ -385,7 +386,7 @@ int main() {
         engine_run("send " + there + " mine", ENGINE_ADMIN, {}, here);
         over(there);
         law(held(there)->entries[4].from.empty() && held(there)->entries[4].hops == 0 &&
-                model("send " + here + " on", there).find("! sent to") == 0,
+                model("send " + here + " on", there).find("! message sent to") == 0,
             "a message the user sends is theirs, and the count starts again from it");
         over(here);
         engine_run("no max-hops", ENGINE_ADMIN);

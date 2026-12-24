@@ -319,8 +319,9 @@ engine_told actions_sent(const engine_message & m, double now, uint64_t seed) {
     }
     std::string title;
     library_read(id, [&](const conversation & c) { title = conversation_titled(c.title); });
-    return { true, (m.to.empty() ? COME_PREFIX + std::string("conversation ") : comment("sent to ")) +
-                       conversation_shown(id) + title };
+    const std::string shown = conversation_shown(id) + (title.empty() ? "" : ", titled" + title);
+    return { true, comment((m.to.empty() ? "message sent to the new conversation " : "message sent to conversation ") +
+                           shown) };
 }
 
 library_took actions_taken(std::vector<conversation> found, const words_t & gone, double now) {

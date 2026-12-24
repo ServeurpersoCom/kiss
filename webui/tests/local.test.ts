@@ -280,7 +280,7 @@ describe('a detached page', () => {
 		const there = k.app.conversations.find((c) => c.id !== id)!;
 		await k.over(there.id);
 		expect(k.last(id).rounds[0].calls[0].result).toBe(
-			`+ conversation ${there.id.slice(0, 8)} look`
+			`! message sent to the new conversation ${there.id.slice(0, 8)}, titled look`
 		);
 		expect(there.entries[0]).toMatchObject({ role: 'user', text: 'look', from: id });
 		const asked = sent
