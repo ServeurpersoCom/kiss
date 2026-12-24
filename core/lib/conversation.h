@@ -6,6 +6,7 @@
 #include "engine/text.h"
 #include "yyjson.h"
 
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -95,22 +96,31 @@ struct conversation_entry {
 
 // a tree of entries; the path up from the leaf is the thread
 struct conversation {
-    std::string                     id;
-    std::string                     title;
+    std::string                        id;
+    std::string                        title;
     // the moment its last answer entered, in milliseconds
-    double                          updated = 0;
-    bool                            pinned  = false;
-    std::vector<conversation_entry> entries;
+    double                             updated = 0;
+    bool                               pinned  = false;
+    std::vector<conversation_entry>    entries;
     // the entry the thread ends on, none while the conversation is empty
-    std::optional<std::string>      leaf;
+    std::optional<std::string>         leaf;
     // the model it answers with, endpoint/model, empty for the one chat model
     // names
-    std::string                     model = {};
+    std::string                        model     = {};
+    // the messages it scheduled, by the moment each enters at
+    std::map<std::string, std::string> scheduled = {};
 };
 
 // the keys that set what a conversation keeps of its own
 constexpr const char * CONVERSATION_MODEL = "conversation model";
 constexpr const char * CONVERSATION_TITLE = "conversation title";
+constexpr const char * CONVERSATION_AT    = "conversation at";
+
+// a scheduled message as it enters, opening on the moment it was set for, so
+// neither the user nor the model takes it for one the user just wrote; and
+// whether a message is one
+std::string conversation_due(const std::string & moment, const std::string & text);
+bool        conversation_came_due(const std::string & text);
 
 // a file of conversations read whole, or refused with where it goes wrong:
 // every conversation once, each a tree, then the lines it gained since, one a
@@ -121,6 +131,7 @@ std::vector<conversation> conversation_parse(const std::string & text);
 std::string conversation_json(const conversation & c, const words_t & secrets);
 
 // a part of a conversation as JSON, the same way
+std::string conversation_scheduled_json(const conversation & c, const words_t & secrets);
 std::string conversation_entry_json(const conversation_entry & e, const words_t & secrets);
 std::string conversation_round_json(const conversation_round & r, const words_t & secrets);
 std::string conversation_call_json(const conversation_call & c, const words_t & secrets);

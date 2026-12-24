@@ -67,6 +67,8 @@ struct engine_key {
     // the key of the configuration its value stands over, conversation model
     // over chat model
     std::string                                     over;
+    // its item is a moment, which a line writes as engine/moment reads it
+    bool                                            moment = false;
     // what its value holds beyond its kind, as whoever declares the key
     // checks it: why it refuses one, empty when it takes it
     std::function<std::string(const std::string &)> check;

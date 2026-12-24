@@ -46,6 +46,16 @@ std::string actions_names();
 // queue. Now is the moment what it writes enters, seed what its ids come of
 action_done actions_run(const std::string & name, const std::string & body, double now, uint64_t seed);
 
+// the first message scheduled for now or before enters its conversation, after
+// the thread, the model answering it, and leaves the schedule in the same
+// change, so it enters once; a conversation whose turn goes takes it once that
+// turn ends. One a call, a host making one every second while it runs
+void actions_due(double now, uint64_t seed);
+
+// as a host starts, the messages whose moment went by while none ran leave the
+// schedule and enter nowhere, each leaving the line that set it, marked missed
+void actions_missed(double now, uint64_t seed);
+
 // the conversations a batch erased go, the turn of each stopped first; one
 // another hand erased since is gone as the batch said, and holds none of the
 // others back, where the erase action of the user refuses them all

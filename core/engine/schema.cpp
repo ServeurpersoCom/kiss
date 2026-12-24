@@ -340,7 +340,7 @@ key_words schema_read(const words_t & words) {
     if (words.size() < 3) {
         throw incomplete();
     }
-    if (!item_name(words[2])) {
+    if (!def->moment && !item_name(words[2])) {
         fail("\"" + words[2] + "\" is not a " + module + " name");
     }
     return { key, def, module, words[2], words_t(words.begin() + 3, words.end()) };
@@ -387,7 +387,7 @@ words_t schema_next(const engine_reader & config,
         if (def->named && words.size() == 2) {
             words_t names = all(module);
             if (value) {
-                names.push_back(hint("name"));
+                names.push_back(hint(def->moment ? "HH:MM or +30m" : "name"));
             }
             return names;
         }

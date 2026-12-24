@@ -81,9 +81,12 @@ struct context {
     // marks it
     std::string                conversation = {};
     bool                       compact      = false;
-    // what that conversation keeps of its own, its model and its title, as it
-    // takes them once the batch holds
+    // what that conversation keeps of its own, its model, its title and its
+    // schedule, as it takes them once the batch holds
     layer                      here         = {};
+    // now, in milliseconds since the epoch, none on a host that runs no
+    // schedule
+    double                     now          = 0;
 };
 
 // the layer a line moves the keys of a module in: the draft, or what the

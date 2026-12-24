@@ -1,5 +1,6 @@
 // set.cpp: set <module> <key> [name] <value>, a set line
 
+#include "engine/moment.h"
 #include "engine/near.h"
 #include "engine/registry.h"
 #include "engine/run.h"
@@ -67,6 +68,17 @@ static step_t compile_set(const words_t & args) {
         };
     }
     const std::string value = schema_parse(kw.key, join(kw.rest, " "));
+    if (kw.def->moment) {
+        const std::string key = kw.key;
+        return [key, value, module, item](context & ctx) {
+            layer & kept = engine_layer(ctx, module);
+            if (ctx.now <= 0) {
+                fail("a page may close, only a KiSS server keeps a schedule");
+            }
+            kept[stored(key, moment_read(item, ctx.now))] = value;
+            return std::string();
+        };
+    }
     return [s, value, kind, module, item](context & ctx) {
         admit(ctx, module, item);
         if (kind == ENGINE_SECRET && ctx.role == ENGINE_MCP) {

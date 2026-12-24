@@ -24,14 +24,16 @@ const std::string & engine_version();
 // it: a step that reads what the answers do not hold, the items of a module
 // or what a command of the host says, names it in wants, the batch then
 // applying nothing, to run again once the host answered; whoever hosts the
-// engine answers, the engine never asks
+// engine answers, the engine never asks; now, the moment a schedule counts
+// from, comes of a host that runs one
 engine_result engine_attempt(const std::string &           text,
                              engine_role                   role,
                              const engine_typed &          typed,
                              const std::string &           conversation,
                              const std::function<bool()> & alive,
                              engine_answers &              answers,
-                             engine_wants &                wants);
+                             engine_wants &                wants,
+                             double                        now = 0);
 
 // the running configuration as it is now
 layer engine_running();

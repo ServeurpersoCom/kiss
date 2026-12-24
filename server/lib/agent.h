@@ -17,6 +17,11 @@ void agent_attach();
 // attached
 void agent_detach();
 
+// a message scheduled for now enters, asked every second while the server runs;
+// and as it starts, those whose moment went by while it did not
+void agent_due();
+void agent_missed();
+
 // every turn stops, as the process ends
 void agent_quit();
 

@@ -222,6 +222,20 @@ void agent_detach() {
     }
 }
 
+void agent_due() {
+    core([&](double now) {
+        actions_due(now, random_seed());
+        return true;
+    });
+}
+
+void agent_missed() {
+    core([&](double now) {
+        actions_missed(now, random_seed());
+        return true;
+    });
+}
+
 void agent_quit() {
     core([&](double now) {
         for (const std::shared_ptr<turn> & t : turns_all()) {

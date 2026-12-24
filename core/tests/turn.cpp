@@ -87,11 +87,11 @@ int main() {
 
     // a conversation holding one message of the user, and a turn answering it
     std::string id, reply;
-    const auto  open = [&](turn & t, double now) {
+    const auto  open = [&](turn & t, double now, const std::string & text = "go") {
         conversation c;
         c.id = random_uuid();
         conversation_entry user;
-        user.text = "go";
+        user.text = text;
         conversation_append(c, std::nullopt, user, random_uuid(), now);
         library_create(c);
         id                      = c.id;
@@ -554,6 +554,36 @@ int main() {
                 refused.result == "The user refused the call",
             "a call the user refuses never reaches its tool, and the next round goes");
         turn_stopped(t, START + 3 * TICK);
+    }
+
+    {
+        // nobody answers in a reply to a scheduled message
+        const std::string due   = conversation_due("2026-12-23T23:30", "go");
+        const std::string alone = "Nobody is here to agree, this message was scheduled";
+        turn              t;
+        open(t, START, due);
+        stream(t, START + TICK, CALL + DONE);
+        law(t.state == TURN_STREAMING && t.question.kind.empty() && answer().rounds[0].calls[0].result == alone &&
+                answer().rounds[0].calls[0].ok == false && !answer().rounds[0].calls[0].sent,
+            "a call that needs the user is refused at once in a reply to a scheduled message, the next round going");
+        turn_stopped(t, START + 2 * TICK);
+        engine_run("set tools use config always", ENGINE_ADMIN);
+        turn asks;
+        open(asks, START, due);
+        stream(asks, START + TICK, CALL + DONE);
+        turn_kept(asks, asks.awaited, START + TICK);
+        tool_outcome wants(true, "Allow this?");
+        wants.asks.push_back({ "mcp url x", "http://x", ENGINE_ASK_CHANGE, {}, "" });
+        turn_ran(asks, asks.awaited, START + 2 * TICK, wants);
+        law(asks.state == TURN_STREAMING && asks.question.kind.empty() && answer().rounds[0].calls[0].result == alone,
+            "so is a tool that asks the user in its turn");
+        turn_waits(asks, random_uuid(), "I am here");
+        engine_run("set tools use config ask", ENGINE_ADMIN);
+        stream(asks, START + 3 * TICK, TEXT + DONE);
+        reply = asks.entry;
+        stream(asks, START + 4 * TICK, CALL + DONE);
+        law(asks.state == TURN_GRANTING, "the user who writes meanwhile is asked again");
+        turn_stopped(asks, START + 5 * TICK);
     }
 
     {

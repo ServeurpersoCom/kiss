@@ -39,7 +39,8 @@ void  library_keeps(conversation & c, const layer & kept);
 // a new conversation, its file owed, every follower woken
 void library_create(const conversation & c);
 
-// An update may append entries and change the leaf, title, model, time and pin.
+// An update may append entries and change the leaf, title, model, schedule, time
+// and pin.
 // A reply also starts following the last entry. A finish settles that entry
 // in place and cannot refuse. Other edits may change the tree itself.
 enum library_edit { LIBRARY_CHANGE, LIBRARY_UPDATE, LIBRARY_REPLY, LIBRARY_FINISH };
@@ -190,7 +191,7 @@ constexpr int LIBRARY_PROTOCOL = 2;
 // what a follower is to apply, as events, one JSON object per line: every
 // conversation at its first call and on a change of secrets, with the protocol
 // and now, the time on the clock of the host, the same as a pulse reads;
-// after it, new entries, any changes to the leaf, title, model, time and pin,
+// after it, new entries, any changes to the leaf, title, model, schedule, time and pin,
 // the reply whole once it ends,
 // a conversation otherwise changed, whole, one gone, as null,
 // the turn that answers in it, its pulse or null, what it asks the user, the

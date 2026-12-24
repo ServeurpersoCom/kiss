@@ -42,6 +42,7 @@ modules
   conversation                      kept by the conversation a line runs in, by no configuration
     model <model>                   none, chat model
     title <title>                   its first message, 60 characters at most
+    at <moment> <message>           none, on a KiSS server alone, a message that enters then, once
   display
     thinking closed|open|inference  inference
     tool-calls closed|open|inference
@@ -315,7 +316,7 @@ opens on a URL, written as it is; what a server answers goes as it came.
 | Module         | Keys                                                                                                                                                                                       |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `chat`         | `model`, `system-prompt`                                                                                                                                                                   |
-| `conversation` | `model`, `title`, of the conversation a line runs in, in no configuration                                                                                                                  |
+| `conversation` | `model`, `title`, `at <moment>`, of the conversation a line runs in, in no configuration                                                                                                   |
 | `display`      | `thinking`, `tool-calls`, `rendering <thinking or reply>`, `preview-argument`                                                                                                              |
 | `endpoints`    | `url <name>` guarded, `protocol <name>`, `key <name>` secret, `auth-header <name>`, `headers <name>`, `timeout <name>`, `max-retries <name>`, `retry-pause <name>`, `proxy <name>` guarded |
 | `mcp`          | `url <name>` guarded, `key <name>` secret, `auth-header <name>`, `headers <name>`, `timeout <name>`, `proxy <name>` guarded                                                                |

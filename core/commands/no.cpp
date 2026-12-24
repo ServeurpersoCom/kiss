@@ -1,5 +1,6 @@
 // no.cpp: no <module> <key> [name], no <module> <name>
 
+#include "engine/moment.h"
 #include "engine/near.h"
 #include "engine/registry.h"
 #include "engine/run.h"
@@ -34,9 +35,10 @@ static step_t compile_no(const words_t & args) {
         if (collection(module) && schema_key_after(module, args[1], false).empty()) {
             const std::string word = args[1];
             return [module, word](context & ctx) {
-                const std::string          item = choose(word, reader(ctx.draft).names(module), module);
+                layer &                    draft = engine_layer(ctx, module);
+                const std::string          item  = choose(word, reader(draft).names(module), module);
                 std::set<std::string>      keys;
-                std::vector<const layer *> layers = { &ctx.draft };
+                std::vector<const layer *> layers = { &draft };
                 for (const layer & l : layers_below()) {
                     layers.push_back(&l);
                 }
@@ -49,7 +51,7 @@ static step_t compile_no(const words_t & args) {
                     }
                 }
                 for (const std::string & s : keys) {
-                    take_back(ctx.draft, s);
+                    take_back(draft, s);
                 }
                 return std::string();
             };
@@ -57,8 +59,11 @@ static step_t compile_no(const words_t & args) {
     }
     const key_words kw = schema_read(args);
     return [kw](context & ctx) {
-        const std::string item = kw.item.empty() ? "" : choose(kw.item, reader(ctx.draft).names(kw.module), kw.module);
-        take_back(engine_layer(ctx, kw.module), stored(kw.key, item));
+        layer &       draft = engine_layer(ctx, kw.module);
+        const words_t names = reader(draft).names(kw.module);
+        take_back(draft, stored(kw.key, kw.item.empty() ? "" :
+                                        kw.def->moment  ? moment_among(kw.item, names) :
+                                                          choose(kw.item, names, kw.module)));
         return std::string();
     };
 }

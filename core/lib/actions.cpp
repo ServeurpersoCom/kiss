@@ -4,6 +4,8 @@
 
 #include "lib/actions.h"
 
+#include "engine/moment.h"
+#include "engine/schema.h"
 #include "engine/text.h"
 #include "lib/json.h"
 #include "lib/library.h"
@@ -122,14 +124,22 @@ static bool a_response(yyjson_val * response) {
     return (a == MCP_ACCEPT && yyjson_is_obj(yyjson_obj_get(response, "content"))) || a == MCP_CANCEL;
 }
 
+// what a line that scheduled a message says once its moment went by
+static const char * const MISSED = "% missed, KiSS was not running";
+
+// whether the user wrote an entry: a message, but one that came due, or a
+// line, but the trace of one missed
+static bool written(const conversation_entry & e) {
+    return e.role == ROLE_USER ? !conversation_came_due(e.text) : e.role == ROLE_CLI && e.output != MISSED;
+}
+
 // the model of the conversation the user last wrote in, a message or a line,
 // empty when it has none of its own
 static std::string last_model() {
     std::string model;
     double      last = -1;
     library_each([&](const conversation & c) {
-        const auto wrote = std::find_if(c.entries.rbegin(), c.entries.rend(),
-                                        [](const conversation_entry & e) { return e.role != ROLE_ASSISTANT; });
+        const auto wrote = std::find_if(c.entries.rbegin(), c.entries.rend(), written);
         if (wrote != c.entries.rend() && wrote->time > last) {
             last  = wrote->time;
             model = c.model;
@@ -171,6 +181,63 @@ static refusal send(acting & a) {
 
 static refusal command(acting & a) {
     return enter(a, "input", "the body holds no input", false);
+}
+
+void actions_due(double now, uint64_t seed) {
+    const std::string here = moment_of(now);
+    std::string       id, at, text;
+    library_each([&](const conversation & c) {
+        if (id.empty() && !c.scheduled.empty() && c.scheduled.begin()->first <= here && !turns_busy(c.id)) {
+            id   = c.id;
+            at   = c.scheduled.begin()->first;
+            text = c.scheduled.begin()->second;
+        }
+    });
+    if (id.empty()) {
+        return;
+    }
+    const log_scope scope({ log_current().origin, id });
+    log_info("Core", "Scheduled message of %s enters", at.c_str());
+    const std::string entry = conversation_next(seed);
+    const std::string why   = turns_answer(
+        id,
+        [&](conversation & c) {
+            c.scheduled.erase(at);
+            return c.entries[conversation_say(c, c.leaf, conversation_due(at, text), entry, now)].id;
+        },
+        false, now, seed);
+    if (!why.empty()) {
+        log_error("Core", "Scheduled message of %s does not enter why=%s", at.c_str(), why.c_str());
+    }
+}
+
+void actions_missed(double now, uint64_t seed) {
+    const std::string here = moment_of(now);
+    words_t           late;
+    library_each([&](const conversation & c) {
+        if (!c.scheduled.empty() && c.scheduled.begin()->first <= here) {
+            late.push_back(c.id);
+        }
+    });
+    for (const std::string & id : late) {
+        const log_scope scope({ log_current().origin, id });
+        library_change(
+            id,
+            [&](conversation & c) {
+                while (!c.scheduled.empty() && c.scheduled.begin()->first <= here) {
+                    const auto         missed = c.scheduled.begin();
+                    conversation_entry e;
+                    e.role   = ROLE_CLI;
+                    e.input  = set_line(std::string(CONVERSATION_AT) + " " + missed->first, missed->second);
+                    e.output = MISSED;
+                    log_info("Core", "Scheduled message of %s missed", missed->first.c_str());
+                    conversation_append(c, c.leaf, std::move(e), conversation_next(seed), now);
+                    c.scheduled.erase(missed);
+                }
+                return std::string();
+            },
+            LIBRARY_UPDATE);
+    }
 }
 
 void actions_erased(const words_t & ids, double now) {

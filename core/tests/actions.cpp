@@ -15,6 +15,9 @@
 #include "lib/actions.h"
 
 #include "engine/engine.h"
+#include "engine/moment.h"
+#include "engine/run.h"
+#include "lib/clock.h"
 #include "lib/conversation.h"
 #include "lib/json.h"
 #include "lib/library.h"
@@ -23,6 +26,7 @@
 #include "tests/factory.h"
 #include "tests/laws.h"
 
+#include <cmath>
 #include <filesystem>
 #include <optional>
 #include <random>
@@ -381,6 +385,137 @@ int main() {
         engine_run("no endpoints f", ENGINE_ADMIN);
         law(line(b, "set conversation title Other").find("+ set conversation title Other") != std::string::npos,
             "a conversation whose endpoint is gone still takes a line");
+    }
+
+    // the moments a line writes, and the messages a conversation schedules
+    {
+        const double      now    = clock_now();
+        const double      minute = 60000;
+        const std::string here   = moment_of(now);
+        const auto        reads  = [&](const std::string & word) {
+            try {
+                return moment_read(word, now);
+            } catch (const std::runtime_error & e) {
+                return std::string("% ") + e.what();
+            }
+        };
+        const auto rounded = [&](double minutes) {
+            return moment_of(std::round((now + minutes * minute) / minute) * minute);
+        };
+        const std::string later = moment_of(now + 120 * minute);
+        const std::string again = reads(here.substr(11));
+        law(reads("+1m") == rounded(1) && reads("+2h") == rounded(120) && reads("+1h30m") == rounded(90) &&
+                reads("+1d") == rounded(1440) && reads("+1m") > here,
+            "a delay counts from now, to the nearest minute: " + reads("+1h30m"));
+        const double sharp = std::floor(now / minute) * minute;
+        law(moment_read("+30m", sharp + 5000) == moment_of(sharp + 30 * minute) &&
+                moment_read("+1m", sharp + 29000) > moment_of(sharp + 29000) &&
+                moment_read("+1m", sharp + 59000) > moment_of(sharp + 59000),
+            "a message that schedules the next one as it enters drifts by nothing, and none is due at once");
+        law(reads(later.substr(11)) == later && again > here && again.substr(10) == here.substr(10) &&
+                reads(later) == later,
+            "a time is its next one, the one of this minute tomorrow, a date as it is: " + again);
+        std::string taken;
+        for (const char * word : { "+0m", "+m", "+5", "+5s", "+", "24:00", "12:60", "1230", "soon", "2099-02-30T10:00",
+                                   "2099-13-01T10:00", "2099-01-01T9:00", "2099-01-01 10:00", "+400d" }) {
+            taken += reads(word)[0] == '%' ? "" : std::string(word) + " ";
+        }
+        law(taken.empty() && reads("2020-01-01T10:00").find("is past, it is " + here) != std::string::npos,
+            "a word of no form and a date gone are no moment: " + taken);
+
+        double     at  = now;
+        const auto end = [&](const std::string & in) {
+            turns_stop(in, at);
+            turns_leave(in);
+        };
+        const auto open = [&] {
+            const std::string to = actions_run("send", "{\"text\":\"hello\"}", ++at, seed++).created;
+            end(to);
+            return to;
+        };
+        const auto line = [&](const std::string & in, const std::string & input) {
+            actions_run("command", "{\"id\":" + quoted(in) + ",\"input\":\"" + input + "\"}", ++at, seed++);
+            settled(in, at);
+            return held(in)->entries.back().output;
+        };
+        const std::string a = open();
+        events();
+        const std::string set  = line(a, "set conversation at +30m Look at the encode");
+        const std::string due  = held(a)->scheduled.empty() ? "" : held(a)->scheduled.begin()->first;
+        const std::string told = events();
+        law(set == "+ set conversation at " + due + " \"Look at the encode\"" && due >= rounded(30) &&
+                told.find("{\"set\":[" + quoted(a) + ",\"scheduled\"],\"value\":[{\"at\":\"" + due +
+                          "\",\"text\":\"Look at the encode\"}]}\n") != std::string::npos &&
+                line(a, "show conversation at") == "set conversation at " + due + " \"Look at the encode\"" &&
+                line(a, "show conversations").find(" next " + due) != std::string::npos,
+            "a schedule is told by the moment its message enters at: " + set);
+        const conversation kept = *held(a);
+        law(conversation_parse(conversation_file({ &kept }, {}))[0].scheduled == kept.scheduled,
+            "a file holds the schedule of its conversation");
+        const size_t before = held(a)->entries.size();
+        actions_due(now + 20 * minute, seed++);
+        const bool early = held(a)->entries.size() == before;
+        actions_due(now + 32 * minute, seed++);
+        const auto entered = held(a);
+        const auto message = entered->entries.end() - 2;
+        law(early && entered->entries.size() == before + 2 && entered->scheduled.empty() &&
+                message->role == ROLE_USER && message->text == "[scheduled " + due + "] Look at the encode" &&
+                entered->entries.back().role == ROLE_ASSISTANT,
+            "a message enters once its moment comes, the model answering it, and leaves the schedule");
+        end(a);
+        actions_due(now + 40 * minute, seed++);
+        law(held(a)->entries.size() == before + 2, "a message enters once");
+
+        // two conversations, one whose turn goes: it takes its message after
+        const std::string o = open();
+        const std::string b = open();
+        line(b, "set conversation at +1m one\\nset conversation at +2m two");
+        const size_t two = held(b)->scheduled.size();
+        actions_due(now + 10 * minute, seed++);
+        const bool goes = turns_busy(b);
+        actions_due(now + 10 * minute, seed++);
+        const size_t waits = held(b)->scheduled.size();
+        line(o, "set conversation at +1m other");
+        actions_due(now + 10 * minute, seed++);
+        law(held(o)->scheduled.empty() && held(b)->scheduled.size() == 1,
+            "a conversation whose turn goes holds back no message of another");
+        end(o);
+        end(b);
+        actions_due(now + 10 * minute, seed++);
+        law(two == 2 && goes && waits == 1 && turns_busy(b) && held(b)->scheduled.empty(),
+            "a message due while a turn goes in its conversation enters once that turn ends");
+        end(b);
+
+        const std::string c = open();
+        line(c, "set conversation at 09:00 morning\\nset conversation at +3d late");
+        const std::string gone = line(c, "no conversation at 9:00");
+        law(gone.find("- set conversation at ") == 0 && gone.find("T09:00 morning") != std::string::npos &&
+                held(c)->scheduled.size() == 1 && line(c, "no conversation at 10:59").find("% unknown moment") == 0,
+            "a time takes back the message set at it: " + gone);
+
+        // the server was off while the moment went by
+        const std::string d = open();
+        engine_run("set endpoints url f http://f/v1", ENGINE_ADMIN);
+        line(d, "set conversation model f/big");
+        const std::string e = open();
+        line(c, "no conversation model");
+        line(d, "set conversation at +5m gone");
+        line(c, "show conversation");
+        at += 60 * minute;
+        actions_missed(at, seed++);
+        const auto missed = held(d);
+        law(missed->scheduled.empty() && held(c)->scheduled.size() == 1 && !turns_busy(d) &&
+                missed->entries.back().role == ROLE_CLI && !missed->entries.back().ok &&
+                missed->entries.back().input.find("set conversation at ") == 0 &&
+                missed->entries.back().output == "% missed, KiSS was not running",
+            "a message whose moment went by while no host ran enters nowhere and leaves its line");
+        law(held(open())->model.empty(), "neither a message that came due nor one missed is the user writing");
+        engine_answers      answers;
+        engine_wants        wants;
+        const engine_result page = engine_attempt("set conversation at +5m x", ENGINE_ADMIN, {}, c, {}, answers, wants);
+        law(page.text == "% a page may close, only a KiSS server keeps a schedule" && held(e)->scheduled.empty(),
+            "a host that runs no schedule takes none: " + page.text);
+        engine_run("no endpoints f", ENGINE_ADMIN);
     }
 
     law(run("stop", "{\"id\":" + quoted(id) + "}").status == ACTION_MALFORMED &&

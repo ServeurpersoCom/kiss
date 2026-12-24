@@ -1,5 +1,6 @@
 // conversation.cpp: the conversation module: what the conversation a batch
-// runs in keeps of its own, its model over chat model and its title; no
+// runs in keeps of its own, its model over chat model, its title, and the
+// messages it scheduled, each by the moment it enters at, once; no
 // configuration holds it
 
 #include "lib/conversation.h"
@@ -25,6 +26,10 @@ static std::string titled(const std::string & title) {
     return "";
 }
 
+static std::string scheduled(const std::string & message) {
+    return trim(message).empty() ? "a message holds a word at least" : "";
+}
+
 static std::string validate(const engine_reader & config) {
     return models_named(config, CONVERSATION_MODEL);
 }
@@ -38,9 +43,14 @@ static engine_module make_conversation() {
     engine_key title("title", ENGINE_STRING);
     title.check = titled;
 
+    engine_key at("at", ENGINE_STRING);
+    at.named  = true;
+    at.moment = true;
+    at.check  = scheduled;
+
     engine_module m;
     m.name     = "conversation";
-    m.keys     = { model, title };
+    m.keys     = { model, title, at };
     m.validate = validate;
     m.here     = true;
     return m;

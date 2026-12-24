@@ -123,6 +123,8 @@ export interface Conversation {
 	pinned?: true;
 	// the model it answers with, endpoint/model, none for the one of chat model
 	model?: string;
+	// the messages it scheduled, by the moment each enters at
+	scheduled?: { at: string; text: string }[];
 	entries: Entry[];
 	// the entry the thread ends on, none while the conversation is empty
 	leaf: string | null;

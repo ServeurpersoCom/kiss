@@ -27,6 +27,7 @@ struct held {
     uint64_t                  leaf      = 0;
     uint64_t                  title     = 0;
     uint64_t                  model     = 0;
+    uint64_t                  scheduled = 0;
     uint64_t                  updated   = 0;
     uint64_t                  pinned    = 0;
     std::string               live;
@@ -139,6 +140,9 @@ layer library_kept(const std::string & id) {
         if (!c.title.empty()) {
             out[CONVERSATION_TITLE] = c.title;
         }
+        for (const auto & m : c.scheduled) {
+            out[std::string(CONVERSATION_AT) + " " + m.first] = m.second;
+        }
     });
     return out;
 }
@@ -150,6 +154,13 @@ void library_keeps(conversation & c, const layer & kept) {
     };
     c.model = held(CONVERSATION_MODEL);
     c.title = held(CONVERSATION_TITLE);
+    c.scheduled.clear();
+    const std::string at = std::string(CONVERSATION_AT) + " ";
+    for (const auto & kv : kept) {
+        if (starts_with(kv.first, at) && kv.second) {
+            c.scheduled[kv.first.substr(at.size())] = *kv.second;
+        }
+    }
 }
 
 void library_create(const conversation & c) {
@@ -179,21 +190,23 @@ std::string library_change(const std::string &                                id
     if (edit == LIBRARY_CHANGE) {
         saved = c;
     } else if (update) {
-        saved.title   = c.title;
-        saved.model   = c.model;
-        saved.leaf    = c.leaf;
-        saved.updated = c.updated;
-        saved.pinned  = c.pinned;
+        saved.title     = c.title;
+        saved.model     = c.model;
+        saved.scheduled = c.scheduled;
+        saved.leaf      = c.leaf;
+        saved.updated   = c.updated;
+        saved.pinned    = c.pinned;
     }
     const std::string refused = change(edit == LIBRARY_CHANGE ? saved : c);
     if (!refused.empty()) {
         if (update) {
             c.entries.resize(count);
-            c.title   = std::move(saved.title);
-            c.model   = std::move(saved.model);
-            c.leaf    = std::move(saved.leaf);
-            c.updated = saved.updated;
-            c.pinned  = saved.pinned;
+            c.title     = std::move(saved.title);
+            c.model     = std::move(saved.model);
+            c.scheduled = std::move(saved.scheduled);
+            c.leaf      = std::move(saved.leaf);
+            c.updated   = saved.updated;
+            c.pinned    = saved.pinned;
         }
         return refused;
     }
@@ -208,6 +221,7 @@ std::string library_change(const std::string &                                id
         mark(it->leaf, saved.leaf != c.leaf);
         mark(it->title, saved.title != c.title);
         mark(it->model, saved.model != c.model);
+        mark(it->scheduled, saved.scheduled != c.scheduled);
         mark(it->updated, saved.updated != c.updated);
         mark(it->pinned, saved.pinned != c.pinned);
         if (!changed) {
@@ -725,6 +739,10 @@ std::string library_follow(library_follower & f, int wait_ms, double now) {
         if (h.model > seen) {
             out += set_event(json_quote(h.c.id) + ",\"model\"",
                              h.c.model.empty() ? "null" : json_quote(seal_text(h.c.model, secrets)));
+        }
+        if (h.scheduled > seen) {
+            out += set_event(json_quote(h.c.id) + ",\"scheduled\"",
+                             h.c.scheduled.empty() ? "null" : conversation_scheduled_json(h.c, secrets));
         }
         if (h.updated > seen) {
             out += set_event(json_quote(h.c.id) + ",\"updated\"", std::to_string((int64_t) h.c.updated));

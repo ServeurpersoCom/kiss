@@ -318,7 +318,8 @@ static engine_result batch(layer &                target,
                            const engine_typed &   typed,
                            const std::string &    conversation,
                            const engine_answers * answers,
-                           engine_wants *         wants) {
+                           engine_wants *         wants,
+                           double                 now = 0) {
     words_t lines = split_lines(text);
     if (lines.empty()) {
         lines.push_back("");
@@ -340,6 +341,7 @@ static engine_result batch(layer &                target,
     ctx.wants         = wants;
     ctx.conversation  = conversation;
     ctx.here          = library_kept(conversation);
+    ctx.now           = now;
     const layer stood = ctx.here;
     words_t     out;
     // a step that read what the host has not answered yet says nothing that
@@ -504,7 +506,7 @@ static engine_result batch(layer &                target,
     out.insert(out.end(), change.begin(), change.end());
     // a key that moves under one the conversation keeps changes nothing here
     for (const auto & kv : ctx.here) {
-        if (kv.second && moved.count(find_key(kv.first)->over)) {
+        if (kv.second && moved.count(find_key(unstore(kv.first).first)->over)) {
             out.push_back(
                 comment("this conversation keeps " + kv.first + " " + quote(*kv.second) + " -> " + no_line(kv.first)));
         }
@@ -737,12 +739,13 @@ engine_result engine_attempt(const std::string &           text,
                              const std::string &           conversation,
                              const std::function<bool()> & alive,
                              engine_answers &              answers,
-                             engine_wants &                wants) {
+                             engine_wants &                wants,
+                             double                        now) {
     std::lock_guard<std::mutex> lock(g_mutex);
     if (alive && !alive()) {
         return failed(std::nullopt, false, SENDER_LEFT);
     }
-    return batch(g_running, text, role, true, typed, conversation, &answers, &wants);
+    return batch(g_running, text, role, true, typed, conversation, &answers, &wants, now);
 }
 
 layer engine_running() {

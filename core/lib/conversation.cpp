@@ -205,6 +205,10 @@ static const check_t & file() {
             }
             (*variant)(v, at);
         };
+        const check_t message      = object({
+            { "at",   string },
+            { "text", string }
+        });
         const check_t conversation = object(
             {
                 { "id",      string       },
@@ -213,7 +217,7 @@ static const check_t & file() {
                 { "leaf",    parent       },
                 { "entries", array(entry) }
         },
-            { { "pinned", yes }, { "model", string } });
+            { { "pinned", yes }, { "model", string }, { "scheduled", array(message) } });
         return object({
             { MARK,            constant(CONVERSATIONS) },
             { "conversations", array(conversation)     }
@@ -399,6 +403,9 @@ std::vector<conversation> conversation_parse(const std::string & text) {
         got.model   = field_text(c, "model");
         size_t       j, m;
         yyjson_val * e;
+        yyjson_arr_foreach(yyjson_obj_get(c, "scheduled"), j, m, e) {
+            got.scheduled[field_text(e, "at")] = field_text(e, "text");
+        }
         yyjson_arr_foreach(yyjson_obj_get(c, "entries"), j, m, e) {
             got.entries.push_back(entry_of(e));
         }
@@ -548,6 +555,16 @@ static yyjson_mut_val * entry_val(yyjson_mut_doc * d, const conversation_entry &
     return o;
 }
 
+static yyjson_mut_val * scheduled_val(yyjson_mut_doc * d, const conversation & c) {
+    yyjson_mut_val * list = yyjson_mut_arr(d);
+    for (const auto & m : c.scheduled) {
+        yyjson_mut_val * o = yyjson_mut_arr_add_obj(d, list);
+        json_ref(d, o, "at", m.first);
+        json_ref(d, o, "text", m.second);
+    }
+    return list;
+}
+
 static yyjson_mut_val * conversation_val(yyjson_mut_doc * d, const conversation & c, form_t form) {
     yyjson_mut_val * o = yyjson_mut_obj(d);
     json_ref(d, o, "id", c.id);
@@ -558,6 +575,9 @@ static yyjson_mut_val * conversation_val(yyjson_mut_doc * d, const conversation 
     }
     if (!c.model.empty()) {
         json_ref(d, o, "model", c.model);
+    }
+    if (!c.scheduled.empty()) {
+        yyjson_mut_obj_add_val(d, o, "scheduled", scheduled_val(d, c));
     }
     add_link(d, o, "leaf", c.leaf);
     yyjson_mut_val * entries = yyjson_mut_obj_add_arr(d, o, "entries");
@@ -577,6 +597,11 @@ static std::string sealed(yyjson_mut_doc * d, yyjson_mut_val * root, const words
 std::string conversation_json(const conversation & c, const words_t & secrets) {
     const json_mut doc = json_new();
     return sealed(doc.get(), conversation_val(doc.get(), c, FOLLOWED), secrets);
+}
+
+std::string conversation_scheduled_json(const conversation & c, const words_t & secrets) {
+    const json_mut doc = json_new();
+    return sealed(doc.get(), scheduled_val(doc.get(), c), secrets);
 }
 
 std::string conversation_entry_json(const conversation_entry & e, const words_t & secrets) {
@@ -755,6 +780,17 @@ void conversation_drop(conversation & c, const std::string & id) {
     if (c.leaf == id) {
         c.leaf = parent;
     }
+}
+
+// what a scheduled message opens on
+static const char * const DUE_PREFIX = "[scheduled ";
+
+std::string conversation_due(const std::string & moment, const std::string & text) {
+    return DUE_PREFIX + moment + "] " + text;
+}
+
+bool conversation_came_due(const std::string & text) {
+    return starts_with(text, DUE_PREFIX);
 }
 
 std::string conversation_shown(const std::string & id) {

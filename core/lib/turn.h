@@ -151,6 +151,9 @@ struct turn {
     bool                        compact = false;
     bool                        asked   = false;
     bool                        stopped = false;
+    // the reply answers a message that came due, so nobody is there to answer a
+    // question
+    bool                        alone   = false;
     // the rounds made, and how many a turn makes at most
     size_t                      round   = 0;
     size_t                      rounds  = 0;

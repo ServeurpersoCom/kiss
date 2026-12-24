@@ -5,6 +5,7 @@
 #include "engine/engine.h"
 #include "engine/run.h"
 #include "engine/schema.h"
+#include "lib/clock.h"
 #include "lib/library.h"
 #include "lib/quit.h"
 
@@ -121,7 +122,7 @@ engine_result engine_run(const std::string &           text,
     engine_answers answers;
     for (;;) {
         engine_wants        wants;
-        const engine_result r = engine_attempt(text, role, typed, conversation, alive, answers, wants);
+        const engine_result r = engine_attempt(text, role, typed, conversation, alive, answers, wants, clock_now());
         if (wants.empty()) {
             // out of the lock of the engine, as the host stops turns that read
             // the configuration

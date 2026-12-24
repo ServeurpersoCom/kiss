@@ -23,6 +23,9 @@
 // what a call the pages run answers once none is there
 static const char * const NO_PAGE = "No page is attached";
 
+// what a call that needs the user answers in a reply to a scheduled message
+static const char * const ALONE = "Nobody is here to agree, this message was scheduled";
+
 // the number of the last question asked, so every question of this host
 // has its own and an answer names the one it settles: the moment it is asked,
 // in milliseconds, or the next number free, so no question of a start
@@ -239,6 +242,9 @@ static void begin(turn & t, double now) {
     t.context.reset();
     library_read(t.id, [&](const conversation & c) {
         for (const conversation_entry * e : conversation_path(c, t.entry)) {
+            if (e->role == ROLE_USER) {
+                t.alone = conversation_came_due(e->text);
+            }
             if (e->role == ROLE_ASSISTANT && e->id != t.entry) {
                 t.context = e->stats ? e->stats->context : std::nullopt;
             }
@@ -991,6 +997,11 @@ static void calling(turn & t, double now, const std::string & why = "") {
             called(t, now);
             break;
         case MCP_ASKING:
+            if (t.alone) {
+                mcp_answered(t.mcp, std::string("{\"action\":\"") + MCP_CANCEL + "\"}");
+                calling(t, now);
+                break;
+            }
             form(t, now, t.tool.server->name, mcp_input(t.mcp));
             await(t, TURN_FILLING);
             break;
@@ -1144,6 +1155,12 @@ static void call(turn & t, double now) {
         return;
     }
     x.kept = (x.own && x.own->suffix == TOOL_CONFIG) || x.paged ? redacted(arguments(t, doc)) : x.args;
+    // a page asks its user what the lines it runs need
+    if (t.alone && (use != USE_ALWAYS || x.paged)) {
+        settle(t, ALONE, false, {}, ALONE);
+        called(t, now);
+        return;
+    }
     if (use != USE_ALWAYS) {
         const json_mut   asked = json_new();
         yyjson_mut_val * q     = yyjson_mut_obj(asked.get());
@@ -1298,6 +1315,10 @@ void turn_ran(turn & t, uint64_t n, double now, const tool_outcome & out) {
     step(t, now, [&] {
         if (out.asks.empty()) {
             answered(t, now, out);
+            return;
+        }
+        if (t.alone) {
+            answered(t, now, { false, ALONE });
             return;
         }
         // what the tool asks the user before it runs again with it: a secret

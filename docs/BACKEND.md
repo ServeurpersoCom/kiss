@@ -74,6 +74,7 @@ modules
   conversation                      in a conversation only, kept by it and by no configuration
     model <endpoint/model>          none, chat model
     title <title>                   its first message, 60 characters at most
+    at <moment> <message>           none, a message that enters then, once
   models
     temperature, top_p, top_k, min_p, max_tokens, presence_penalty,
     frequency_penalty, seed, reasoning_effort <endpoint/model> <value>
@@ -130,7 +131,7 @@ a host fails the build. A feature adds a file; no file grows with the features.
 
 ```
 webui/                     the page, as FRONTEND.md describes it
-core/engine/               the CLI: text, parse, filter, near, schema, values, registry, archive,
+core/engine/               the CLI: text, parse, filter, near, moment, schema, values, registry, archive,
                            run, complete, and the keychain with its seal; folder.h, the folder
                            of its configurations, as its host keeps it
 core/commands/             one file per command, registered by existing
@@ -463,6 +464,28 @@ why, until a write of it goes. A page shows what the server holds and sends what
 turns, the tools, the MCP servers, the questions to the user and the files are all the server's. The
 conversations a page keeps in its own browser stay there.
 
+### Scheduled messages
+
+`set conversation at <moment> <message>` has a message enter the conversation at that moment, once,
+the model answering it as it answers the user, no page open. A moment is the next `HH:MM`, a date
+`YYYY-MM-DDTHH:MM`, or a delay, `+30m`, `+2h`, `+1d`, `+1h30m`, to the nearest minute, in the time
+of the machine; the output names it whole, `+ set conversation at 2026-12-23T23:47 "..."`. There is
+one message a moment, as many moments as wanted, and nothing repeats: the model schedules the next one
+from the turn of this one, until the work is done. `show conversation` lists them, `no conversation at
+23:47` takes one back, and erasing the conversation takes them all.
+
+The message opens on `[scheduled 2026-12-23T23:47]`, so it never passes for one the user just wrote,
+and a new conversation does not start on the model of the one it entered. It leaves the schedule in
+the very change that enters it, so it enters once. It waits for a turn of its conversation to end,
+and never joins the messages that a failed turn drops. Several due at once enter a second apart.
+
+Nobody is there: a call of a tool set to `ask`, a call of the pages, a form or a question of a tool is
+refused at once in that reply, `Nobody is here to agree, this message was scheduled`. A message the
+user writes meanwhile brings the questions back.
+
+A server that was off at the moment skips the message: as it starts, the line that set it enters the
+conversation, `% missed, KiSS was not running`. A detached page keeps no schedule, as it may close.
+
 ### Conversations API
 
 All of it lives under `/conversations`, behind the key of the server as the MCP is: `Authorization:
@@ -509,6 +532,7 @@ indices of the file format:
 | `{"set":["<id>","leaf"],"value":"..."}` | the entry the thread ends on |
 | `{"set":["<id>","title"],"value":"..."}` | the title the conversation takes |
 | `{"set":["<id>","model"],"value":"..."}` | the model the conversation keeps, `null` once it keeps none |
+| `{"set":["<id>","scheduled"],"value":[{at, text}]}` | the messages it scheduled, by their moment, `null` once none is left |
 | `{"set":["<id>","pinned"],"value":true}` | pin the conversation, `null` to remove the pin |
 | `{"set":["<id>","updated"],"value":<n>}` | the moment the reply entered, which orders the conversations |
 | `{"set":[...,"calls",<n>],"value":{...}}` | a call whole, once its outcome came |

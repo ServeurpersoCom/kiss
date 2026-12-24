@@ -1,6 +1,6 @@
 // show-conversations.cpp: show conversations, newest first, each by its id,
-// its date, its title and its own model when it has them, the one the batch
-// was sent in marked
+// its date, its title, its own model and the next message it scheduled when it
+// has them, the one the batch was sent in marked
 
 #include "engine/registry.h"
 #include "engine/run.h"
@@ -23,7 +23,8 @@ static step_t compile_show_conversations(const words_t & args) {
             }
             const conversation & as = here ? shown : c;
             out.push_back(comment((here ? MARK : "") + conversation_shown(c.id) + " " + local_time(c.updated) +
-                                  conversation_titled(as.title) + (as.model.empty() ? "" : " on " + as.model)));
+                                  conversation_titled(as.title) + (as.model.empty() ? "" : " on " + as.model) +
+                                  (as.scheduled.empty() ? "" : " next " + as.scheduled.begin()->first)));
         });
         return out.empty() ? comment("no conversation yet") : join(out, "\n");
     };

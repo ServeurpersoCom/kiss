@@ -22,10 +22,12 @@
 #include "server/server.conf.hpp"
 #include "version.h"
 
+#include <chrono>
 #include <csignal>
 #include <cstdio>
 #include <filesystem>
 #include <string>
+#include <thread>
 
 // where a server kept its startup-config before it kept a folder
 static const char * const FORMER_STARTUP = "server.conf";
@@ -33,6 +35,9 @@ static const char * const FORMER_STARTUP = "server.conf";
 // how long the writer of the files waits for the library to owe one, before
 // it looks whether the process ends
 static const int STORE_TICK_MS = 100;
+
+// how often the schedule is looked at, a message being due to the minute
+static const std::chrono::seconds SCHEDULE_TICK{ 1 };
 
 static void print_usage(const char * prog) {
     fprintf(stderr, "KiSS %s\n\n", KISS_VERSION);
@@ -111,6 +116,14 @@ int main(int argc, char ** argv) {
             if (library_owing(STORE_TICK_MS)) {
                 store_keep();
             }
+        }
+    });
+
+    agent_missed();
+    quit_thread([] {
+        while (!quit_ending()) {
+            agent_due();
+            std::this_thread::sleep_for(SCHEDULE_TICK);
         }
     });
 
