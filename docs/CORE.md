@@ -413,8 +413,9 @@ conversation, a browser a record, and an export is one.
 `prune` leaves the thread and nothing else: every version an edit or a retry left goes, with all
 that followed it. It asks whoever sends it, as an erase does, and anew when a branch grew since the
 question. A model may run it while it answers, the thread being the one it answers in. The action
-`prune` takes one message away with all that follows it: the thread, when it ended there, goes to
-the version before it, else the one after, else ends on what stood before it.
+`prune` takes one message of the user away with all that follows it, never an answer alone, which
+would leave two messages of the user in a row: the thread, when it ended there, goes to the version
+before it, else the one after, else ends on what stood before it.
 
 A title the conversation took of a message that leaves is taken of the first one that stays, so
 nothing in its file tells of what left. What its calls did stays done, and a message it scheduled
@@ -547,7 +548,7 @@ follower, the one that sent it included, sees the outcome through its events.
 | `answer`  | `{id, question, verdict}`, `{id, question, response}` or `{id, question, output, ok}` | the question of that number settled, the first answer winning                                                              |
 | `pin`     | `{id, pinned}`                                                                        | the conversation pinned or not                                                                                             |
 | `drop`    | `{id, entry, turn?}`                                                                  | a line of the CLI leaves, its conversation going when it was the last one; a message that waits leaves the turn            |
-| `prune`   | `{id, entry}`                                                                         | a message or an answer leaves with all that follows it, its conversation going when nothing stays                          |
+| `prune`   | `{id, entry}`                                                                         | a message of the user leaves with all that follows it, its conversation going when nothing stays                           |
 | `erase`   | `{ids}`                                                                               | the conversations go, the turn of each stopped                                                                             |
 
 `send` and `command` without `id` open a conversation. `turn` names the turn the pulse shows, sent

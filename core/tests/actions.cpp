@@ -339,8 +339,8 @@ int main() {
             "prune takes a version away with its answer, never while a turn runs");
         const int  answer = prune(left->entries[1].id);
         const auto asked  = held(in);
-        law(answer == 0 && asked->entries.size() == 1 && asked->leaf == asked->entries[0].id,
-            "with no other version the thread ends on what stood before it");
+        law(answer == ACTION_MALFORMED && asked->entries.size() == 2,
+            "an answer never leaves alone, its message would stand before another of the user");
         law(prune(asked->entries[0].id) == 0 && !held(in), "a conversation leaves with its first message");
     }
 

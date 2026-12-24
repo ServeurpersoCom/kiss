@@ -41,8 +41,8 @@ std::string actions_names();
 // the call its turn asks about, {id, response}, the response of the user to
 // the form it asks them to fill, or {id, output, ok}, what a page that runs a
 // call answers, the first answer settling it; pin {id, pinned}; drop {id,
-// entry, turn?}, a command or a message that waits leaving; prune {id, entry}, an
-// entry leaving with all that follows it; erase {ids}.
+// entry, turn?}, a command or a message that waits leaving; prune {id, entry}, a
+// message of the user leaving with all that follows it; erase {ids}.
 // A named turn must still run. With a turn, edit and drop address only its
 // queue. Now is the moment what it writes enters, seed what its ids come of
 action_done actions_run(const std::string & name, const std::string & body, double now, uint64_t seed);

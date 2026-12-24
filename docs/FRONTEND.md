@@ -246,8 +246,8 @@ automation wrote; under an answer, copy and retry; under a command, copy and the
 A command reads like a block of code, a head naming the CLI, `CLI`, with its close button in the
 corner. Closing it clears the thread and leaves the history the model reads whole. What stops a turn
 shows under it in a card marked by the danger color, like a question to the user. Arrows under a
-message with versions go from one to the next. A cross, always the last on the right, deletes a
-message with all that follows it once the user confirms: another version of it shows in its place,
+message with versions go from one to the next. Under a message of the user a cross, the last on the
+right, deletes it with all that follows once they confirm: another version of it shows in its place,
 else the thread ends on what stood before, and a conversation goes with its first message. How long
 ago a message entered reads in days of the calendar past a day, so yesterday is the day the sidebar
 names so. A message copied gives its source: the text typed, the answer without its thinking or

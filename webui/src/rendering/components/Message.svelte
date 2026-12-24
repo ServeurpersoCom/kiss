@@ -137,12 +137,6 @@
 	{/if}
 {/snippet}
 
-{#snippet cross()}
-	<button onclick={() => (pruning = true)} disabled={busy} aria-label="Delete">
-		<Icon name="close" />
-	</button>
-{/snippet}
-
 <div class="message {message.role}" class:last class:waiting class:editing={draft !== null}>
 	{#if message.role === 'user'}
 		{#if draft === null}
@@ -183,8 +177,8 @@
 		</div>
 	{/if}
 	{#if !live}
-		<!-- the cross stands last; copy sits by the outer edge, before it under
-		     what the user writes, on the right, first under an answer; the
+		<!-- copy sits by the outer edge, first under an answer, on the right
+		     under what the user writes, their cross alone after it; the
 		     versions and the time sit on the inner side; an edit takes the row
 		     for its own two, cancel on the outer edge -->
 		<div class="actions">
@@ -216,7 +210,9 @@
 					<Icon name="edit" />
 				</button>
 				{@render clip()}
-				{@render cross()}
+				<button onclick={() => (pruning = true)} disabled={busy} aria-label="Delete">
+					<Icon name="close" />
+				</button>
 			{:else if message.role === 'assistant'}
 				{@render clip()}
 				{#if message.parent !== null}
@@ -227,7 +223,6 @@
 				{#if message.stats}
 					<span class="time">{summary(message.stats)}</span>
 				{/if}
-				{@render cross()}
 			{:else}
 				{@render when()}
 				{@render clip()}

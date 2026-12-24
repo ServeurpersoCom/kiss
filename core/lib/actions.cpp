@@ -439,9 +439,13 @@ static refusal drop(acting & a) {
     });
 }
 
-// an entry leaves with all that follows it
+// a message of the user leaves with all that follows it, never an answer
+// alone, which would leave two messages of the user in a row
 static refusal prune(acting & a) {
     return moved(a, LIBRARY_CHANGE, [&](conversation & c) {
+        if (entry_of(c, a.entry)->role != ROLE_USER) {
+            return refusal{ MALFORMED, "\"" + a.entry + "\" is not a message of the user" };
+        }
         conversation_prune(c, a.entry);
         return refusal{};
     });
