@@ -720,6 +720,17 @@ int main() {
         load();
         reads(user("erase ab"), "% ambiguous configuration or conversation \"ab\": ab12-1 ab34-2",
               "a prefix of two conversations erases none");
+        const engine_result both = engine_run("erase cd56 ab12 cd56", ENGINE_ADMIN);
+        law(both.asks.size() == 1 && both.asks[0].question == "erase 2 conversations: ab12-1 one, cd56-3",
+            "several ask once, each told by its id and its title");
+        yes("erase cd56 ab12", "erase ab12-1 cd56-3");
+        law(left() == "ab34-2", "a yes erases those named, and no other: " + left());
+        library_remove({ "ab34-2" });
+        load();
+        law(user("erase ab12 nowhere") == "% unknown conversation \"nowhere\"" &&
+                user("erase ab12 running-config") == "% unknown conversation \"running-config\"" &&
+                left() == "ab12-1 ab34-2 cd56-3",
+            "a word that names no conversation among several erases none");
         user("copy running-config ab12");
         yes("erase ab12", "erase ab12");
         law(!g_kept.count("ab12") && left() == "ab12-1 ab34-2 cd56-3",
@@ -772,6 +783,29 @@ int main() {
             return engine_run("prune", ENGINE_ADMIN, answers, "c");
         };
         load();
+        library_change("c", [&](conversation & c) {
+            conversation_round thought, summary, wrote;
+            thought.reasoning   = "hidden";
+            thought.text        = "I look";
+            summary.text        = "folded";
+            summary.kept        = 1;
+            wrote.text          = "done\nand well";
+            c.entries[2].rounds = { thought, summary, wrote };
+            c.entries[1].error  = "it broke";
+            c.leaf              = "u2";
+            return std::string();
+        });
+        reads(user("show messages c"),
+              "! 1 user " + local_time(0) + " one\n! 2 model " + local_time(0) +
+                  " \"I look done and well\"\n! 3 user " + local_time(0) + " more",
+              "the messages of the thread shown are numbered, another version left out");
+        law(user("show messages c last") == "more" && user("show messages c 2") == "I look\n\ndone\nand well",
+            "one reads as it was written, without its thinking nor its summaries: " + user("show messages c 2"));
+        law(user("show messages c 4") == "% no message 4, the last is 3" &&
+                user("show messages c 0") == "% no message 0, the last is 3" &&
+                user("show messages nowhere last") == "% unknown conversation \"nowhere\"",
+            "a number or an id that names none fails");
+        load();
         const engine_result asked = prune("");
         law(asked.asks.size() == 1 && held() == "u1 a1 a2 u2 v1 b1 -> b1, one",
             "a prune asks whoever sends it, nothing gone until they say yes");
@@ -799,6 +833,8 @@ int main() {
                 return std::string();
             },
             LIBRARY_UPDATE);
+        law(user("show messages c last") == "! still writing",
+            "the last message is the one the model writes, told as such: " + user("show messages c last"));
         prune(prune("").asks.at(0).key);
         law(held() == "v1 b2 -> b2, two",
             "the thread the model answers in stays, whichever another tab shows: " + held());

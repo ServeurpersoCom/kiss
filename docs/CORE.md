@@ -275,8 +275,8 @@ model changes freely, the change shown in its output.
 
 An `erase` or a `prune` asks whoever sends it, the user too, as IOS takes its `[confirm]`. The yes
 names what the question was about: a conversation that came since has it asked anew, nothing erased.
-A word naming a configuration names no conversation, and `erase conversations` keeps the pinned
-ones, which go only when named.
+Several erased by their ids are asked once, each told by its title. A word naming a configuration
+names no conversation, and `erase conversations` keeps the pinned ones, which go only when named.
 
 ### Secrets
 
@@ -324,6 +324,11 @@ One file format holds one conversation or many, marked `kiss`, every branch, eve
 in it, read whole or refused with where it goes wrong: every conversation once, every entry id once,
 every parent before its child, a leaf that ends a branch. A server keeps a file of it for each
 conversation, a browser a record, and an export is one.
+
+Any conversation reads from any other: `show conversations` names them, `show messages <id>` lists
+the messages of the thread one shows, numbered from the first, and `show messages <id> last`, or a
+number, gives the text of one as it was written. The thinking, the calls and the summaries of a
+reply stay out, and a reply that goes on says so.
 
 ### What leaves a conversation
 

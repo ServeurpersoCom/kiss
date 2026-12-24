@@ -21,7 +21,7 @@ Any output takes a filter: | include, exclude, begin or count <pattern>
 ```
 compact: summarize the history of this conversation
 copy <config> <config>: copy a configuration over another
-erase <id> | conversations | <config>: delete conversations, or a configuration
+erase <id> [<id> ...] | conversations | <config>: delete conversations, or a configuration
 help [word] | all: this help, or the one of a word
 no <key> [name] [value] | <module> <name>: take back a key, or an item whole
 prune: delete the versions edits and retries left, all but the thread shown
@@ -30,6 +30,7 @@ show <key> [name] | <module> [name]: what is set
 show conversations: the conversations, by id
 show diff <config> <config>: what two configurations have different
 show logging: the last lines of the log
+show messages <id> [last|<number>]: the messages of a conversation, or the text of one
 show running-config [all]: what differs from the defaults, or every key
 show saves [name]: the saves, or the lines of one
 show startup-config: what KiSS starts with
@@ -59,6 +60,7 @@ copy lab running-config
 
 ```
 erase <id>: that conversation, pinned or not, the first characters of its id being enough
+erase <id> <id>: each of them, asked once
 erase conversations: all of them but the pinned ones
 erase running-config: the settings go back to the defaults now
 erase startup-config: they go back to the defaults at the next start
@@ -149,6 +151,18 @@ server log-buffer sets how much is kept, server log-level how much is said.
 
 Example:
 show logging | include error
+```
+
+### show messages
+
+```
+The numbers are those of the thread it shows, the first message being 1.
+
+Example:
+! find the id, list its messages, then read the last one
+show conversations
+show messages 4f2a
+show messages 4f2a last
 ```
 
 ### show running-config
