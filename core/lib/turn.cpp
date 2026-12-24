@@ -243,7 +243,7 @@ static void begin(turn & t, double now) {
     library_read(t.id, [&](const conversation & c) {
         for (const conversation_entry * e : conversation_path(c, t.entry)) {
             if (e->role == ROLE_USER) {
-                t.alone = conversation_came_due(e->text);
+                t.alone = !e->scheduled.empty();
             }
             if (e->role == ROLE_ASSISTANT && e->id != t.entry) {
                 t.context = e->stats ? e->stats->context : std::nullopt;

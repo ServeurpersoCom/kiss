@@ -1,7 +1,7 @@
 // prompts-page.cpp: the texts of the prompts.json of the page, read once from
 // the text whoever hosts them embeds, the server and the page alike: the
-// config tool of the page, the compaction of a history; a text it lacks
-// stops whoever asks it
+// config tool of the page, the compaction of a history, a scheduled message; a
+// text it lacks stops whoever asks it
 
 #include "lib/prompts-page.h"
 
@@ -41,4 +41,11 @@ std::string prompts_page_input() {
 
 std::string prompts_compaction(const std::string & name) {
     return json_text(entry("compaction", name));
+}
+
+std::string prompts_scheduled(const std::string & moment, const std::string & text) {
+    return prompts_marked(json_text(entry("scheduled", "message")), {
+                                                                        { "moment", moment },
+                                                                        { "text",   text   }
+    });
 }

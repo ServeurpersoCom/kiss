@@ -183,6 +183,9 @@
 					<Icon name="close" />
 				</button>
 			{:else if message.role === 'user'}
+				{#if message.scheduled}
+					<span class="time" title={message.scheduled}>Scheduled</span>
+				{/if}
 				{@render when()}
 				{@render switcher()}
 				{@render again()}

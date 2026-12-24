@@ -65,9 +65,9 @@ struct conversation_stats {
     std::optional<double> context;
 };
 
-// user: what the user typed; assistant: one whole turn, round by round, what
-// stopped it when it failed, and what it spent; cli: a slash command and its
-// output, never sent to the model
+// user: what the user typed, or a message scheduled; assistant: one whole
+// turn, round by round, what stopped it when it failed, and what it spent;
+// cli: a slash command and its output, never sent to the model
 enum conversation_role {
     ROLE_USER,
     ROLE_ASSISTANT,
@@ -81,8 +81,10 @@ struct conversation_entry {
     std::optional<std::string>        parent;
     double                            time = 0;
     conversation_role                 role = ROLE_USER;
-    // user
+    // user, scheduled the moment it was set for when it came due, empty when
+    // the user just wrote it
     std::string                       text;
+    std::string                       scheduled;
     // assistant, compaction when it writes the summary of the history alone
     std::vector<conversation_round>   rounds;
     std::optional<std::string>        error;
@@ -115,12 +117,6 @@ struct conversation {
 constexpr const char * CONVERSATION_MODEL = "conversation model";
 constexpr const char * CONVERSATION_TITLE = "conversation title";
 constexpr const char * CONVERSATION_AT    = "conversation at";
-
-// a scheduled message as it enters, opening on the moment it was set for, so
-// neither the user nor the model takes it for one the user just wrote; and
-// whether a message is one
-std::string conversation_due(const std::string & moment, const std::string & text);
-bool        conversation_came_due(const std::string & text);
 
 // a file of conversations read whole, or refused with where it goes wrong:
 // every conversation once, each a tree, then the lines it gained since, one a
@@ -173,20 +169,22 @@ size_t conversation_append(conversation &                     c,
                            const std::string &                id,
                            double                             now);
 
-// a message of the user entering the conversation the same way, which takes
-// its title from it while it has none; returns its index
+// a message of the user entering the conversation the same way, scheduled the
+// moment it was set for when it came due; the conversation takes its title
+// from it while it has none; returns its index
 size_t conversation_say(conversation &                     c,
                         const std::optional<std::string> & parent,
                         const std::string &                text,
                         const std::string &                id,
-                        double                             now);
+                        double                             now,
+                        const std::string &                scheduled = {});
 
 // the entries from the first one to the one an id names, that one last, none
 // when no entry has it: the history of a reply, read where the conversation
 // holds it
 std::vector<const conversation_entry *> conversation_path(const conversation & c, const std::string & id);
 
-// a message of a history as the model reads it: what the user typed, or the
+// a message of a history as the model reads it: one of the user, or the
 // rounds of one turn of the assistant, where the conversation holds them
 struct conversation_message {
     conversation_role                       role = ROLE_USER;

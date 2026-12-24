@@ -459,7 +459,7 @@ int main() {
         const auto entered = held(a);
         const auto message = entered->entries.end() - 2;
         law(early && entered->entries.size() == before + 2 && entered->scheduled.empty() &&
-                message->role == ROLE_USER && message->text == "[scheduled " + due + "] Look at the encode" &&
+                message->role == ROLE_USER && message->text == "Look at the encode" && message->scheduled == due &&
                 entered->entries.back().role == ROLE_ASSISTANT,
             "a message enters once its moment comes, the model answering it, and leaves the schedule");
         end(a);

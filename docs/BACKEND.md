@@ -474,10 +474,13 @@ one message a moment, as many moments as wanted, and nothing repeats: the model 
 from the turn of this one, until the work is done. `show conversation` lists them, `no conversation at
 23:47` takes one back, and erasing the conversation takes them all.
 
-The message opens on `[scheduled 2026-12-23T23:47]`, so it never passes for one the user just wrote,
-and a new conversation does not start on the model of the one it entered. It leaves the schedule in
-the very change that enters it, so it enters once. It waits for a turn of its conversation to end,
-and never joins the messages that a failed turn drops. Several due at once enter a second apart.
+The entry holds the message as it was written and its moment, `scheduled`, which the page shows as
+`Scheduled` beside its time. The model reads it behind the `scheduled` text of the prompts.json of
+the page, `Scheduled message of 2026-12-23T23:47, the user is away:`, the same at every request, so
+the endpoint keeps its cache. It never passes for one the user just wrote, and a new conversation
+does not start on the model of the one it entered. It leaves the schedule in the very change that
+enters it, so it enters once. It waits for a turn of its conversation to end, and never joins the
+messages that a failed turn drops. Several due at once enter a second apart.
 
 Nobody is there: a call of a tool set to `ask`, a call of the pages, a form or a question of a tool is
 refused at once in that reply, `Nobody is here to agree, this message was scheduled`. A message the

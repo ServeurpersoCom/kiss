@@ -191,7 +191,7 @@ static const check_t & file() {
             return all;
         };
         const fields_t messages = {
-            { USER, object(with({ { "role", constant(USER) }, { "text", string } })) },
+            { USER, object(with({ { "role", constant(USER) }, { "text", string } }), { { "scheduled", string } }) },
             { ASSISTANT, object(with({ { "role", constant(ASSISTANT) }, { "rounds", array(round) } }),
              { { "error", string }, { "stats", stats }, { "compaction", yes } }) },
             { CLI, object(with(
@@ -308,7 +308,8 @@ static conversation_entry entry_of(yyjson_val * v) {
     yyjson_val * x;
     switch (e.role) {
         case ROLE_USER:
-            e.text = field_text(v, "text");
+            e.text      = field_text(v, "text");
+            e.scheduled = field_text(v, "scheduled");
             break;
         case ROLE_ASSISTANT:
             yyjson_arr_foreach(yyjson_obj_get(v, "rounds"), i, n, x) {
@@ -509,6 +510,9 @@ static yyjson_mut_val * message_val(yyjson_mut_doc * d, const conversation_entry
         case ROLE_USER:
             yyjson_mut_obj_add_str(d, o, "role", USER);
             json_ref(d, o, "text", e.text);
+            if (!e.scheduled.empty()) {
+                json_ref(d, o, "scheduled", e.scheduled);
+            }
             break;
         case ROLE_ASSISTANT:
             {
@@ -725,13 +729,15 @@ size_t conversation_say(conversation &                     c,
                         const std::optional<std::string> & parent,
                         const std::string &                text,
                         const std::string &                id,
-                        double                             now) {
+                        double                             now,
+                        const std::string &                scheduled) {
     if (c.title.empty()) {
         c.title = conversation_cut(text, TITLE_LENGTH);
     }
     conversation_entry e;
-    e.role = ROLE_USER;
-    e.text = text;
+    e.role      = ROLE_USER;
+    e.text      = text;
+    e.scheduled = scheduled;
     return conversation_append(c, parent, std::move(e), id, now);
 }
 
@@ -780,17 +786,6 @@ void conversation_drop(conversation & c, const std::string & id) {
     if (c.leaf == id) {
         c.leaf = parent;
     }
-}
-
-// what a scheduled message opens on
-static const char * const DUE_PREFIX = "[scheduled ";
-
-std::string conversation_due(const std::string & moment, const std::string & text) {
-    return DUE_PREFIX + moment + "] " + text;
-}
-
-bool conversation_came_due(const std::string & text) {
-    return starts_with(text, DUE_PREFIX);
 }
 
 std::string conversation_shown(const std::string & id) {

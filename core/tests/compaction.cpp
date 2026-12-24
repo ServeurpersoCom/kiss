@@ -1,9 +1,9 @@
 // compaction.cpp: the laws of the compaction of a history, run as the build
-// ends: the model reads every
-// step without a summary, the commands left out; from the last summary, its
-// kept steps first, across the summary before it; a summary folds the steps
-// but the preserved ones, sending the very prefix the model last read, and
-// none when no step lies past the preserved ones
+// ends: the model reads every step without a summary, the commands left out;
+// from the last summary, its kept steps first, across the summary before it; a
+// scheduled message behind its moment, the same bytes at every request; a
+// summary folds the steps but the preserved ones, sending the very prefix the
+// model last read, and none when no step lies past the preserved ones
 
 #include "lib/compaction.h"
 
@@ -136,6 +136,19 @@ int main() {
     }
     law(prefix && read(prefix->messages) == framed("S") + "|[b1,b2]|" + prompts_compaction("ask") && same,
         "a summary sends the very prefix the model last read, so its endpoint reuses what it cached");
+
+    conversation_entry due = user("look {text}");
+    due.scheduled          = "2026-12-23T23:30";
+    std::vector<conversation_entry> goes{ user("one"), assistant({ made("a1") }), due };
+    const std::vector<std::string>  first = sent(compaction_compacted(standing(goes)));
+    law(read(compaction_compacted(standing(goes))) ==
+            "one|[a1]|Scheduled message of 2026-12-23T23:30, the user is away:\n\nlook {text}",
+        "a scheduled message reads behind the moment it was set for: " + read(compaction_compacted(standing(goes))));
+    goes.push_back(assistant({ made("b1") }));
+    goes.push_back(user("I am back"));
+    const std::vector<std::string> later = sent(compaction_compacted(standing(goes)));
+    law(later.size() == first.size() + 2 && std::equal(first.begin(), first.end(), later.begin()),
+        "it reads the same at every request, the user back or not, so its endpoint reuses what it cached");
 
     const std::vector<conversation_entry> done = { assistant({ made("a1"), made("S", 1) }) };
     law(compaction_folding(standing(history), 5) && !compaction_folding(standing(history), 6) &&

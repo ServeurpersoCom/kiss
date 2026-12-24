@@ -1,8 +1,8 @@
 #pragma once
 // prompts-page.h: what a model reads of the page, from the prompts.json of
 // the page, which whoever hosts these texts embeds, the server and the page
-// alike: its config tool, the texts of the compaction; a {mark} of a
-// description stands for what only whoever runs knows
+// alike: its config tool, the texts of the compaction and of a scheduled
+// message; a {mark} of a description stands for what only whoever runs knows
 
 #include <string>
 #include <utility>
@@ -26,3 +26,7 @@ std::string prompts_page_input();
 // a text of the compaction of a history: ask, what a summary asks the model,
 // or summary, the text a summary is read in, {summary} standing for it
 std::string prompts_compaction(const std::string & name);
+
+// a scheduled message as the model reads it, its text behind the moment it was
+// set for
+std::string prompts_scheduled(const std::string & moment, const std::string & text);

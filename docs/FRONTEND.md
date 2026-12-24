@@ -832,16 +832,17 @@ it.
 Under every message, shown while it is hovered, always under the last message of the thread and
 where nothing hovers, how long ago it entered, its first letter capital, its moment in full under
 the pointer, in the language of the browser, and its copy button on the outer edge, the versions and
-the time on the inner side: under a message of the user, retry, edit and copy; under an answer, copy
-and retry; under a command, copy and the time, no versions. A command reads like a block of code, a
-head naming the CLI, `CLI`, with its close button in the corner. Retry, from a message of the user
-or from an answer to it, enters a new answer beside those it had, from the very prefix they were
-given. The model never reads a command, so closing one clears the thread and leaves its history
-whole. What stops a turn shows under it in a card marked by the danger color, like a question to the
-user. An edit enters the new text as a version beside the message it edits, and the model answers it
-from the very prefix the edited one had; the branch edited stays whole. Arrows under a message with
-versions go from one to the next, each coming back as it was last written in. The configuration
-belongs to no branch: a command of one branch stays applied when another shows.
+the time on the inner side: under a message of the user, retry, edit and copy, `Scheduled` before
+the time of one that came due, its moment under the pointer; under an answer, copy and retry; under
+a command, copy and the time, no versions. A command reads like a block of code, a head naming the
+CLI, `CLI`, with its close button in the corner. Retry, from a message of the user or from an answer
+to it, enters a new answer beside those it had, from the very prefix they were given. The model
+never reads a command, so closing one clears the thread and leaves its history whole. What stops a
+turn shows under it in a card marked by the danger color, like a question to the user. An edit
+enters the new text as a version beside the message it edits, and the model answers it from the very
+prefix the edited one had; the branch edited stays whole. Arrows under a message with versions go
+from one to the next, each coming back as it was last written in. The configuration belongs to no
+branch: a command of one branch stays applied when another shows.
 
 Files go through the CLI, so the model handles them as well as the user. `show conversations` lists
 them by id, the one the batch was sent in marked. `export` offers a file of this conversation, of

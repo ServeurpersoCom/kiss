@@ -130,7 +130,7 @@ static const char * const MISSED = "% missed, KiSS was not running";
 // whether the user wrote an entry: a message, but one that came due, or a
 // line, but the trace of one missed
 static bool written(const conversation_entry & e) {
-    return e.role == ROLE_USER ? !conversation_came_due(e.text) : e.role == ROLE_CLI && e.output != MISSED;
+    return e.role == ROLE_USER ? e.scheduled.empty() : e.role == ROLE_CLI && e.output != MISSED;
 }
 
 // the model of the conversation the user last wrote in, a message or a line,
@@ -203,7 +203,7 @@ void actions_due(double now, uint64_t seed) {
         id,
         [&](conversation & c) {
             c.scheduled.erase(at);
-            return c.entries[conversation_say(c, c.leaf, conversation_due(at, text), entry, now)].id;
+            return c.entries[conversation_say(c, c.leaf, text, entry, now, at)].id;
         },
         false, now, seed);
     if (!why.empty()) {
