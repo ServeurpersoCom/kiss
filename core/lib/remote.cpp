@@ -60,6 +60,43 @@ std::pair<std::string, std::string> remote_item(const std::string & item) {
     return { item.substr(0, cut), item.substr(cut + 1) };
 }
 
+// the module whose items a server of a module serves, each named after it:
+// the models of an endpoint, the tools of an MCP server; empty for a module
+// that holds no server
+static std::string remote_serves(const std::string & module) {
+    return module == "endpoints" ? "models" : module == SERVERS ? "tools" : "";
+}
+
+void remote_removed(layer & draft, const std::string & module, const std::string & server, const layer * running) {
+    const std::string items = remote_serves(module);
+    if (items.empty()) {
+        return;
+    }
+    const reader  config(draft);
+    const words_t names = config.names(module);
+    words_t       keep;
+    if (std::find(names.begin(), names.end(), server) != names.end()) {
+        if (!running) {
+            return;
+        }
+        keep = reader(*running).names(items);
+    }
+    for (const std::string & item : config.names(items)) {
+        if (remote_item(item).first != server || std::binary_search(keep.begin(), keep.end(), item)) {
+            continue;
+        }
+        // a setting under the one taken back goes too, so a server set
+        // again under that name inherits nothing
+        for (const std::string & s : item_keys(items, item)) {
+            if (below_holds(s)) {
+                draft[s] = std::nullopt;
+            } else {
+                draft.erase(s);
+            }
+        }
+    }
+}
+
 std::string remote_rules(const engine_reader &                                   config,
                          const std::string &                                     module,
                          const std::function<std::string(const std::string &)> & fallback) {

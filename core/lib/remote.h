@@ -4,6 +4,7 @@
 // holds
 
 #include "engine/engine.h"
+#include "engine/values.h"
 #include "lib/protocol.h"
 
 #include <string>
@@ -81,6 +82,14 @@ constexpr char REMOTE_SEPARATOR = '/';
 // the server an item names, before the first separator, and what it names
 // there, both empty for an item that holds none
 std::pair<std::string, std::string> remote_item(const std::string & item);
+
+// a server that left a configuration takes what is set of its models or its
+// tools with it. With running, a write of that server or of its url: what is
+// set of them and no longer in the running-config leaves too
+void remote_removed(layer &             draft,
+                    const std::string & module,
+                    const std::string & server,
+                    const layer *       running = nullptr);
 
 // the seconds a server has to list what it serves, whatever a reply or a call
 // of it may take, so one that never answers holds nobody

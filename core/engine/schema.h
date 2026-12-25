@@ -20,11 +20,16 @@ std::string                         key_of(const std::string & module, const std
 // whether a key, stored or not, is one of a module
 bool                                owns(const std::string & module, const std::string & key);
 
+// what the rules of the modules refuse together, empty when all hold
+std::string schema_validate(const engine_reader & config);
+
 const std::vector<engine_module> & schema_modules();
 const engine_module *              find_module(const std::string & name);
 const engine_key *                 find_key(const std::string & key);
 words_t                            module_names();
 bool                               collection(const std::string & module);
+// the stored keys an item can have, whether set or not
+words_t                            item_keys(const std::string & module, const std::string & item);
 std::string                        schema_module(const std::string & word);
 
 // the key the word after a module names where an item may stand too: a key

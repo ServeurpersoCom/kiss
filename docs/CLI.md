@@ -102,6 +102,8 @@ set endpoints ?
 ```
 The default value applies again, if there is one.
 If a value is given, it must be the current one, otherwise nothing is removed.
+Removing the last setting of an endpoint removes its model settings too.
+Removing the last setting of an MCP server removes its tool permissions too.
 
 Example:
 ! remove the model
@@ -271,6 +273,9 @@ write: save all the settings
 write <key> [name]: save one setting only
 write <module> <name>: save one item only, with all its settings
 write erase: delete what was saved, so the next start uses the defaults
+
+Removing a server from startup-config removes its model settings or tool permissions too.
+Saving a server or its URL also drops settings for models and tools that no longer have any in running-config.
 
 Example:
 set model hugging-face/Qwen/Qwen4-35B-A3B

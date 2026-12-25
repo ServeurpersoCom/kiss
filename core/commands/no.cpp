@@ -5,10 +5,9 @@
 #include "engine/registry.h"
 #include "engine/run.h"
 #include "engine/schema.h"
+#include "lib/remote.h"
 
-#include <set>
-
-// the items set alone, as no takes back nothing else
+// only items present in the configuration complete a no line
 static words_t next_key_or_item(const completing & c) {
     return schema_next(c.config, c.args, false, true, {});
 }
@@ -35,24 +34,12 @@ static step_t compile_no(const words_t & args) {
         if (collection(module) && schema_key_after(module, args[1], false).empty()) {
             const std::string word = args[1];
             return [module, word](context & ctx) {
-                layer &                    draft = engine_layer(ctx, module);
-                const std::string          item  = choose(word, reader(draft).names(module), module);
-                std::set<std::string>      keys;
-                std::vector<const layer *> layers = { &draft };
-                for (const layer & l : layers_below()) {
-                    layers.push_back(&l);
-                }
-                for (const layer * l : layers) {
-                    for (const auto & kv : *l) {
-                        const auto [key, name] = unstore(kv.first);
-                        if (name == item && owns(module, key)) {
-                            keys.insert(kv.first);
-                        }
-                    }
-                }
-                for (const std::string & s : keys) {
+                layer &           draft = engine_layer(ctx, module);
+                const std::string item  = choose(word, reader(draft).names(module), module);
+                for (const std::string & s : item_keys(module, item)) {
                     take_back(draft, s);
                 }
+                remote_removed(draft, module, item);
                 return std::string();
             };
         }
@@ -71,6 +58,12 @@ static step_t compile_no(const words_t & args) {
             fail(s + " is " + (held ? quote(*held) : "not set") + ", not " + quote(value));
         }
         take_back(draft, s);
+        // no host to ask means a configuration read from its file, at the
+        // start or as a save loads: the no lines saved there already take
+        // back each setting under them
+        if (ctx.wants) {
+            remote_removed(draft, kw.module, item);
+        }
         return std::string();
     };
 }
@@ -80,7 +73,9 @@ static command make_no() {
     c.usage   = "<key> [name] [value] | <module> <name>";
     c.help    = "remove a setting, or a whole item";
     c.more    = R"(The default value applies again, if there is one.
-If a value is given, it must be the current one, otherwise nothing is removed.)";
+If a value is given, it must be the current one, otherwise nothing is removed.
+Removing the last setting of an endpoint removes its model settings too.
+Removing the last setting of an MCP server removes its tool permissions too.)";
     c.example = R"(! remove the model
 no model
 ! remove the MCP server exa, with its url, its key and the rest

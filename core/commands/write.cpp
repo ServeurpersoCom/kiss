@@ -8,9 +8,9 @@
 #include "engine/registry.h"
 #include "engine/run.h"
 #include "engine/schema.h"
+#include "lib/remote.h"
 
 #include <algorithm>
-#include <set>
 
 static const char * const MEMORY = "memory";
 static const char * const ERASE  = "erase";
@@ -28,15 +28,33 @@ static void take(layer & kept, const layer & draft, const std::string & s) {
 
 // the layer kept once the batch holds, once whoever sends it may write it
 static void keep(context & ctx, const std::string & what, const layer & kept) {
+    // what stays in the startup-config may still name what the user removed
+    const std::string broken = schema_validate(reader(kept));
+    if (!broken.empty()) {
+        fail(std::string(STARTUP_CONFIG) + ": " + broken);
+    }
     if (engine_confirmed(ctx, "write " + what, "write " + what + " to " + STARTUP_CONFIG, false, "wrote")) {
         ctx.copies.push_back({ what, STARTUP_CONFIG, kept });
     }
 }
 
+// the items a write names: an item the running-config took back is still
+// one the startup-config holds, which lets it go the same way
+static words_t items(const layer & draft, const layer & kept, const std::string & module) {
+    words_t names = reader(draft).names(module);
+    for (const std::string & name : reader(kept).names(module)) {
+        if (std::find(names.begin(), names.end(), name) == names.end()) {
+            names.push_back(name);
+        }
+    }
+    return names;
+}
+
 // one key as the running-config holds it enters the startup-config, which
-// keeps every other line it had: what a batch saves of a configuration it
-// leaves unsaved; write <module> <name> keeps an item of a collection whole,
-// every key of it in one write, a server with the key it just took
+// keeps its other lines but those a server that leaves takes with it: what a
+// batch saves of a configuration it leaves unsaved; write <module> <name>
+// keeps an item of a collection whole, every key of it in one write, a
+// server with the key it just took
 static step_t compile_key(const words_t & args) {
     const std::string module = schema_module(args[0]);
     if (find_module(module)->here) {
@@ -51,32 +69,17 @@ static step_t compile_key(const words_t & args) {
         if (key.empty() || named) {
             const std::string word = args[1];
             return [module, word, key, named](context & ctx) {
-                // an item the running-config took back is still one the
-                // startup-config holds, which lets it go the same way
-                layer   kept  = startup_layer();
-                words_t names = reader(ctx.draft).names(module);
-                for (const std::string & name : reader(kept).names(module)) {
-                    if (std::find(names.begin(), names.end(), name) == names.end()) {
-                        names.push_back(name);
-                    }
-                }
-                const bool is = std::find(names.begin(), names.end(), word) != names.end();
+                layer         kept  = startup_layer();
+                const words_t names = items(ctx.draft, kept, module);
+                const bool    is    = std::find(names.begin(), names.end(), word) != names.end();
                 if (named && !is) {
                     fail(module + " " + key + " misses its name");
                 }
-                const std::string     item = is ? word : choose(word, names, module);
-                std::set<std::string> keys;
-                for (const layer * l : { &ctx.draft, &kept }) {
-                    for (const auto & kv : *l) {
-                        const auto [held, name] = unstore(kv.first);
-                        if (name == item && owns(module, held)) {
-                            keys.insert(kv.first);
-                        }
-                    }
-                }
-                for (const std::string & s : keys) {
+                const std::string item = choose(word, names, module);
+                for (const std::string & s : item_keys(module, item)) {
                     take(kept, ctx.draft, s);
                 }
+                remote_removed(kept, module, item, &ctx.draft);
                 keep(ctx, module + " " + item, kept);
                 return std::string();
             };
@@ -87,10 +90,11 @@ static step_t compile_key(const words_t & args) {
         fail(beyond({ "write", kw.key }, kw.rest));
     }
     return [kw](context & ctx) {
-        const std::string item = kw.item.empty() ? "" : choose(kw.item, reader(ctx.draft).names(kw.module), kw.module);
-        const std::string s    = stored(kw.key, item);
         layer             kept = startup_layer();
+        const std::string item = kw.item.empty() ? "" : choose(kw.item, items(ctx.draft, kept, kw.module), kw.module);
+        const std::string s    = stored(kw.key, item);
         take(kept, ctx.draft, s);
+        remote_removed(kept, kw.module, item, kw.def->kind == ENGINE_URL ? &ctx.draft : nullptr);
         keep(ctx, s, kept);
         return std::string();
     };
@@ -136,7 +140,10 @@ static command make_write() {
 write: save all the settings
 write <key> [name]: save one setting only
 write <module> <name>: save one item only, with all its settings
-write erase: delete what was saved, so the next start uses the defaults)";
+write erase: delete what was saved, so the next start uses the defaults
+
+Removing a server from startup-config removes its model settings or tool permissions too.
+Saving a server or its URL also drops settings for models and tools that no longer have any in running-config.)";
     c.example = R"(set model hugging-face/Qwen/Qwen4-35B-A3B
 ! save the model only
 write model

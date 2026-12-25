@@ -665,15 +665,92 @@ int main() {
                 engine_run("set model m/anything", ENGINE_ADMIN).ok && engine_run("set model m", ENGINE_ADMIN).ok &&
                 user("set model m/") == "% model: model m/ names no model -> set model m",
             "model names an endpoint, its model left to it, or the endpoint alone");
+        law(holds(user("no endpoints m"), "model m names no endpoint") &&
+                value("models temperature", "m/org/m:tag") == "0.7",
+            "the selected endpoint stays with its settings when the batch fails");
         user("no model");
-        reads(user("no endpoints m"), "% models: models m/org/m:tag names no endpoint -> no models m/org/m:tag",
-              "an endpoint stays while a model names it");
         user("set models seed m/org/m:tag 7");
         reads(user("set endpoints protocol m messages"),
               "% models: models seed m/org/m:tag: messages never sends it -> no models seed m/org/m:tag",
               "a model holds no parameter its protocol never sends");
         law(engine_run("no models seed m/org/m:tag\nset endpoints protocol m messages", ENGINE_ADMIN).ok,
             "one batch takes it back and changes the protocol");
+    }
+
+    // what goes with a server, even when it does not answer
+    {
+        fresh();
+        g_kept["startup-config"] =
+            "set endpoints url e1 http://one/v1\nset endpoints url e10 http://ten/v1\n"
+            "set models temperature e1/org/m 0.5\nset models seed e1/org/m 7\n"
+            "set models top_p e1/b 0.9\nset models seed e10/b 3\n"
+            "set mcp url e1 http://one/mcp\nset tools use e1/read always\n"
+            "set mcp url e10 http://ten/mcp\nset tools use e10/read never\n"
+            "set mcp url two http://two/mcp\nset tools use two/read always\n";
+        law(started().empty(), "the settings of servers that are offline enter at startup");
+        law(engine_run("set endpoints key e1 sk-one\nno endpoints key e1", ENGINE_ADMIN).ok &&
+                value("models seed", "e1/org/m") == "7",
+            "an endpoint that loses a key keeps its models");
+        reads(user("no endpoints e1"),
+              "- set endpoints url e1 http://one/v1\n- set models seed e1/org/m 7\n"
+              "- set models temperature e1/org/m 0.5\n- set models top_p e1/b 0.9",
+              "the settings of every model of this endpoint alone go with it");
+        law(g_asked.empty() && value("models seed", "e10/b") == "3" && value("tools use", "e1/read") == "always",
+            "no server is asked and an MCP server with the same name keeps its tools");
+        user("write endpoints e1");
+        law(started().empty() && value("endpoints url", "e1") == "none" && value("models seed", "e10/b") == "3",
+            "saving the removal of one endpoint leaves no model settings behind");
+        user("no mcp url e1\nset mcp url e1 http://new/mcp");
+        law(value("mcp url", "e1") == "http://new/mcp" && value("tools use", "e1/read") == "ask" &&
+                value("tools use", "e10/read") == "never" && value("tools use", "config") == "always",
+            "a server added back after its last key went inherits no permission");
+        user("set system-prompt unsaved");
+        user("write mcp e1");
+        law(started().empty() && value("mcp url", "e1") == "http://new/mcp" && value("tools use", "e1/read") == "ask" &&
+                value("system-prompt") != "unsaved",
+            "saving the replacement alone never brings back an old permission");
+        user("no mcp e10\nset mcp url e10 http://newer/mcp");
+        user("write mcp url e10");
+        law(started().empty() && value("mcp url", "e10") == "http://newer/mcp" &&
+                value("tools use", "e10/read") == "ask",
+            "saving the new URL alone leaves the old permissions behind");
+        user("no mcp url two");
+        user("write mcp url two");
+        law(started().empty() && value("mcp url", "two") == "none" && value("tools use", "two/read") == "ask",
+            "saving just the last key takes back the permissions as well");
+    }
+
+    // the site and the user may both set a model parameter or a tool permission
+    {
+        const std::string site =
+            "set endpoints url e http://e/v1\nset models seed e/x 4\n"
+            "set mcp url s http://s/mcp\nset tools use s/read always\n";
+        fresh(site);
+        user("set models seed e/x 5\nset tools use s/read never");
+        user("set endpoints url e http://other/v1\nno endpoints url e");
+        law(value("endpoints url", "e") == "http://e/v1" && value("models seed", "e/x") == "5",
+            "a server still present through the site keeps its settings");
+        user("set endpoints proxy e s");
+        law(holds(user("no mcp s"), "no mcp s") && value("tools use", "s/read") == "never",
+            "a server still used as a proxy keeps its tool permissions");
+        user("no endpoints proxy e");
+        law(holds(opened("no mcp s"), "tools use s/read ask") && value("tools use", "s/read") == "never",
+            "a model needs approval to open a tool even by dropping its server");
+        user("no endpoints url e\nno mcp s");
+        user("write");
+        law(started(site).empty() && value("endpoints url", "e") == "none" && value("models seed", "e/x") == "none" &&
+                value("mcp url", "s") == "none" && value("tools use", "s/read") == "ask",
+            "the site settings under the overrides stay gone after a restart");
+    }
+
+    {
+        fresh();
+        user("set endpoints url a http://a/v1\nset model a/x");
+        user("write");
+        user("no endpoints a\nno model");
+        law(holds(user("write endpoints a"), "model a/x names no endpoint") && started().empty() &&
+                value("model") == "a/x" && value("endpoints url", "a") == "http://a/v1",
+            "a partial write cannot leave the saved model without its endpoint");
     }
 
     // a url

@@ -192,6 +192,16 @@ static words_t key_names(const std::string & module) {
     return names;
 }
 
+words_t item_keys(const std::string & module, const std::string & item) {
+    words_t keys;
+    for (const engine_key & k : find_module(module)->keys) {
+        if (k.named) {
+            keys.push_back(stored(key_of(module, k.name), item));
+        }
+    }
+    return keys;
+}
+
 bool collection(const std::string & module) {
     for (const engine_key & k : find_module(module)->keys) {
         if (k.named) {
@@ -465,6 +475,17 @@ std::string show_line(const std::string & s, const std::string & v) {
 
 std::string no_line(const std::string & s) {
     return std::string(NO) + " " + s;
+}
+
+std::string schema_validate(const engine_reader & config) {
+    words_t broken;
+    for (const engine_module & m : schema_modules()) {
+        const std::string reason = m.validate ? m.validate(config) : "";
+        if (!reason.empty()) {
+            broken.push_back(m.name + ": " + reason);
+        }
+    }
+    return join(broken, "\n");
 }
 
 const std::vector<engine_module> & schema_modules() {

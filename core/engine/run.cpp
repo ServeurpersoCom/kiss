@@ -430,15 +430,9 @@ static engine_result batch(layer &                target,
             given[s] = it->second;
         }
     }
-    words_t broken;
-    for (const engine_module & m : schema_modules()) {
-        const std::string reason = m.validate ? m.validate(reader(given)) : "";
-        if (!reason.empty()) {
-            broken.push_back(m.name + ": " + reason);
-        }
-    }
+    const std::string broken = schema_validate(reader(given));
     if (!broken.empty()) {
-        return failed(std::nullopt, alone, join(broken, "\n"));
+        return failed(std::nullopt, alone, broken);
     }
     // a module its host verifies, once the batch changes its keys, waits for
     // what the host found of this very draft
@@ -708,18 +702,12 @@ std::string engine_factory(const std::string & text) {
     if (!problems.empty()) {
         return join(problems, "\n");
     }
-    layers_below() = { factory };
-    const layer none;
-    for (const engine_module & m : schema_modules()) {
-        const std::string reason = m.validate ? m.validate(reader(none)) : "";
-        if (!reason.empty()) {
-            problems.push_back(m.name + ": " + reason);
-        }
-    }
-    if (!problems.empty()) {
+    layers_below()           = { factory };
+    const std::string broken = schema_validate(reader(layer{}));
+    if (!broken.empty()) {
         layers_below().clear();
     }
-    return join(problems, "\n");
+    return broken;
 }
 
 std::vector<std::string> engine_site(const std::string & text) {

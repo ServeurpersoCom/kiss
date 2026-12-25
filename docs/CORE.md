@@ -134,9 +134,14 @@ when it did: `show models` by endpoint, `! endpoints hf`, `show tools` by who se
 `show models hf/` names one by a prefix. A setting no server listed goes last, under
 `! unavailable`, and stays until a `no` drops it. A module without sources reads at the margin.
 
-Every line `show running-config` writes pastes back after `no`, its value the one in force, any
-other refused, and removes only itself, unless a rule of its module says why it stays: a model still
-names the endpoint it would remove.
+A value given to `no` must match the one in force. When the last setting of an endpoint goes,
+its model settings go with it. When the last setting of an MCP server goes, its tool permissions
+go with it. KiSS reads both from the configuration, even when the server is offline. A server
+added again under the same name starts without them, even in the same batch.
+
+The usual rules still apply. If `set model` names the endpoint, clear or change it in the same
+batch. A page must also stop using an MCP server as a proxy before removing it. A conversation
+keeps its own model.
 
 ### Messages
 
@@ -174,6 +179,11 @@ running-config` goes back to it, `show saves` lists them, oldest first. `erase r
 back to what lies below it, `erase startup-config` has the host start on it, `erase lab` drops the
 save. The name of a save holds letters, digits, and `-`, `_`, `.` past the first, so it names one
 file and no other.
+
+A partial `write` that removes a server from the startup-config also removes its model settings
+or tool permissions. Saving a server or its URL also drops settings for models and tools that
+no longer have any in the running configuration, so a replacement cannot inherit them. If a
+partial write would break a module rule, the startup-config stays as it was.
 
 A configuration kept drops what no key takes anymore, a key gone or a value its key no longer takes,
 wherever it is read; a line naming one fails.
