@@ -116,12 +116,6 @@
 	</button>
 {/snippet}
 
-{#snippet again()}
-	<button onclick={() => retry(message.id)} disabled={busy} aria-label="Retry">
-		<Icon name="retry" />
-	</button>
-{/snippet}
-
 {#snippet sender()}
 	{#if message.role === 'user' && message.from}
 		<span class="time" title="conversation {message.from}">From {shown(message.from)}</span>
@@ -222,7 +216,6 @@
 				{/if}
 				{@render when()}
 				{@render switcher()}
-				{@render again()}
 				<button onclick={begin} disabled={busy} aria-label="Edit">
 					<Icon name="edit" />
 				</button>
@@ -233,7 +226,9 @@
 			{:else if message.role === 'assistant'}
 				{@render clip()}
 				{#if message.parent !== null}
-					{@render again()}
+					<button onclick={() => retry(message.id)} disabled={busy} aria-label="Retry">
+						<Icon name="retry" />
+					</button>
 				{/if}
 				{@render switcher()}
 				{@render when()}

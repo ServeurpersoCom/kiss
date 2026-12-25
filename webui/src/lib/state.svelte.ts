@@ -271,9 +271,8 @@ export async function edit(id: string, text: string): Promise<void> {
 	await act('edit', { id: c.id, entry: id, text }).catch(failed);
 }
 
-// the model answers a message of the user again, the answer entering as a
-// version beside those it had: from the message itself or from an answer to
-// it; a summary writes itself again from the entry it follows
+// the model answers again from an answer, the new one entering as a version
+// beside it; a summary writes itself again from the entry it follows
 export async function retry(id: string): Promise<void> {
 	if (!app.current || answering()) return;
 	await act('retry', { id: app.current.id, entry: id }).catch(failed);
