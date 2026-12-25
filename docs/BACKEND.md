@@ -379,7 +379,10 @@ text a model reads of the server lives in `server/prompts.json`, as every one of
 `webui/src/prompts.json`: each tool with its description and the JSON Schema of its arguments,
 `{hostname}`, `{platform}` and `{shell}` standing for what only the running server knows. The server
 embeds `webui/src/prompts.json` too: `client_config` is the config tool of the page, its description
-read from there, `{page}` naming every attached page.
+read from there, `{page}` telling what it sets on the attached pages: their look at once, their own
+models, MCP servers and tools for once they detach, the conversations left to the `config` tool,
+which names `client_config` in turn. Each names the other as a tool, so no model takes one for the
+other.
 
 Every tool takes `description` first, why the call is made, then what it does: its schema lists it
 first and says so, for a model to write the why before the what. A model still writes its arguments

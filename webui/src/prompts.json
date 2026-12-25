@@ -1,7 +1,7 @@
 {
 	"tools": {
 		"config": {
-			"description": "Configures {page}: models, MCP servers, tools, display, style, conversations and more. Its CLI works like Cisco IOS: run help to see what it can do, help <word> for one thing.",
+			"description": "Configures {page} Its CLI works like Cisco IOS: run help to see what it can do, help <word> for one thing.",
 			"input": {
 				"type": "object",
 				"properties": {
@@ -22,8 +22,8 @@
 		}
 	},
 	"page": {
-		"detached": "the KiSS client, this chat page",
-		"attached": "the KiSS client, every page attached to this server"
+		"detached": "the KiSS client, this chat page: models, MCP servers, tools, display, style, conversations and more.",
+		"attached": "the KiSS pages attached to this server. Display and style apply at once. Models, MCP servers and tools are the page's own: it uses them once detached from this server. While attached, this server's are used: set them with the config tool. Conversations are on this server: use the config tool for them."
 	},
 	"compaction": {
 		"ask": "Summarize this conversation so that you can go on from the summary alone: what I asked, what was decided and done, what still matters (paths, names, values, errors) and what is left to do. Write only the summary, call no tool.",

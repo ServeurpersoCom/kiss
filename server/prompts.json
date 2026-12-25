@@ -1,7 +1,7 @@
 {
 	"tools": {
 		"config": {
-			"description": "Configures the KiSS server {hostname} on {platform}: models, MCP servers, tools, shells, scheduled messages, conversations and more. Its CLI works like Cisco IOS: run help to see what it can do, help <word> for one thing.",
+			"description": "Configures the KiSS server {hostname} on {platform}: models, MCP servers, tools, shells, scheduled messages, conversations and more. How a page looks (display, style) is set with the client_config tool, there while a page is attached. Its CLI works like Cisco IOS: run help to see what it can do, help <word> for one thing.",
 			"input": {
 				"type": "object",
 				"properties": {
