@@ -199,7 +199,7 @@ bool engine_confirmed(context &           ctx,
                       bool                whoever,
                       const char *        did) {
     const auto yes = ctx.typed.find(key);
-    if ((ctx.role != ENGINE_MCP && !whoever) || (yes != ctx.typed.end() && yes->second == ENGINE_YES)) {
+    if ((ctx.role == ENGINE_ADMIN && !whoever) || (yes != ctx.typed.end() && yes->second == ENGINE_YES)) {
         return true;
     }
     ctx.questions.push_back({ key,
@@ -320,8 +320,9 @@ layer & engine_layer(context & ctx, const std::string & module) {
 // an MCP client moves no secret and changes no key of the administrator, in
 // the configuration that runs nor in the one the next start runs. A copy
 // writes its configuration, the startup-config or a save, an erase removes
-// one, and the conversations erased go, once the rules hold and before it
-// replaces the target; so does what the conversation it runs in keeps change
+// one, and the conversations erased go, once the rules hold and the host is
+// ready, before it replaces the target; what its conversation keeps changes
+// then too
 static engine_result batch(layer &                target,
                            const std::string &    text,
                            engine_role            role,
@@ -377,7 +378,7 @@ static engine_result batch(layer &                target,
     if (waits()) {
         return { true, "", {} };
     }
-    if (role == ENGINE_MCP) {
+    if (role != ENGINE_ADMIN) {
         // the configuration that runs, then the one the next start runs: a
         // copy writes its own, an erase brings the factory configuration
         auto held = administered(target, draft);
@@ -395,8 +396,9 @@ static engine_result batch(layer &                target,
             return failed(std::nullopt, alone, *held + " is the administrator's -> the startup-config or the console");
         }
     }
-    std::vector<engine_ask> wanted = role == ENGINE_MCP ? unlet(target, draft, typed) : std::vector<engine_ask>{};
-    if (role == ENGINE_MCP) {
+    std::vector<engine_ask> wanted;
+    if (role != ENGINE_ADMIN) {
+        wanted            = unlet(target, draft, typed);
         const auto opened = unguarded(target, draft, typed);
         wanted.insert(wanted.end(), opened.begin(), opened.end());
     }
@@ -456,6 +458,20 @@ static engine_result batch(layer &                target,
     if (waits()) {
         return { true, "", {} };
     }
+    const words_t change  = diff(target, draft);
+    const auto    touched = [&](const engine_module & m) {
+        return running &&
+               std::any_of(moved.begin(), moved.end(), [&](const std::string & k) { return owns(m.name, k); });
+    };
+    // a module whose keys changed readies the host, the last check before
+    // anything is written: nothing stays of a batch it refuses. A write may
+    // still fail after it
+    for (const engine_module & m : schema_modules()) {
+        const std::string why = touched(m) && m.prepare ? m.prepare(reader(draft)) : "";
+        if (!why.empty()) {
+            return failed(std::nullopt, alone, m.name + ": " + why);
+        }
+    }
     bool saved = false;
     try {
         for (const engine_copied & c : ctx.copies) {
@@ -493,20 +509,6 @@ static engine_result batch(layer &                target,
     } catch (const std::runtime_error & e) {
         return failed(std::nullopt, alone, e.what());
     }
-    const words_t change  = diff(target, draft);
-    const auto    touched = [&](const engine_module & m) {
-        return running &&
-               std::any_of(moved.begin(), moved.end(), [&](const std::string & k) { return owns(m.name, k); });
-    };
-    // a module whose keys changed readies the host last, nothing applied
-    // when it cannot; a batch that saves or erases runs alone and changes no
-    // key a module readies, so nothing it wrote waits on this
-    for (const engine_module & m : schema_modules()) {
-        const std::string why = touched(m) && m.prepare ? m.prepare(reader(draft)) : "";
-        if (!why.empty()) {
-            return failed(std::nullopt, alone, m.name + ": " + why);
-        }
-    }
     target = draft;
     for (const engine_module & m : schema_modules()) {
         if (touched(m) && m.apply) {
@@ -515,7 +517,7 @@ static engine_result batch(layer &                target,
         }
     }
     if (running && !moved.empty()) {
-        log_info("Engine", "Configured by %s", role == ENGINE_ADMIN ? "the administrator" : "an MCP client");
+        log_info("Engine", "Configured %s", role == ENGINE_ADMIN ? "by the administrator" : "through the config tool");
     }
     out.insert(out.end(), change.begin(), change.end());
     // a key that moves under one the conversation keeps changes nothing here

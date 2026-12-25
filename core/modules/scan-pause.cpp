@@ -7,7 +7,7 @@
 static engine_module make_scan_pause() {
     engine_key pause("", ENGINE_NUMBER);
     pause.min   = 0;
-    pause.max   = 86400;
+    pause.max   = ENGINE_SECONDS_MAX;
     pause.reset = "300";
     pause.help  = "how long to wait before scanning again a server that did not answer";
     pause.takes = "seconds";

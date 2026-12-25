@@ -111,7 +111,7 @@ static refusal answer(acting & a, const std::function<std::string(conversation &
 // entry parent names, else after the thread, the model answering it; the
 // conversation takes its title from it while it has none; automation is the
 // number of the one whose message it rewrites, which wrote it still, where one
-// a model sent becomes the user's
+// another conversation sent becomes the user's
 static refusal say(acting &                                          a,
                    const std::string &                               text,
                    const std::optional<std::optional<std::string>> & parent     = std::nullopt,
@@ -132,7 +132,7 @@ static bool a_response(yyjson_val * response) {
 static const char * const MISSED = "% missed, KiSS was not running";
 
 // whether the user wrote an entry: a message, but one that came due, of an
-// automation or of another model, or a line, but the trace of one missed
+// automation or of another conversation, or a line, but the trace of one missed
 static bool written(const conversation_entry & e) {
     return e.role == ROLE_USER ? e.scheduled.empty() && !e.automation && e.from.empty() :
                                  e.role == ROLE_CLI && e.output != MISSED;
@@ -306,7 +306,7 @@ engine_told actions_sent(const engine_message & m, double now, uint64_t seed) {
     log_info("Library", "%s from=%s", m.to.empty() ? "Created conversation" : "Message sent",
              m.source.empty() ? "-" : conversation_shown(m.source).c_str());
     const std::string         entry = conversation_next(seed);
-    const conversation_writer by    = { 0, m.from, m.hops };
+    const conversation_writer by    = { 0, m.source };
     const std::string         why =
         turns_busy(id) ?
                     turns_wait(id, entry, m.text, by) :

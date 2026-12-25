@@ -25,9 +25,6 @@ import {
 // answering between two of them what the batch waits for: the items its
 // modules serve, what its own commands say, what the user answers
 
-// how the engine names who sends a batch: the user as its administrator, the
-// model as an MCP client, whose lines a model may write
-const SENDER = { user: 'admin', llm: 'mcp' } as const;
 // where the browser keeps the configurations, the startup-config and the saves
 const FOLDER_STORAGE_KEY = 'configs';
 // what names the file a line that fails came from, before its number
@@ -304,7 +301,7 @@ export async function run(text: string, role: Role, scope: Scope = {}): Promise<
 			scope.signal?.throwIfAborted();
 			const attempt = engine.attempt(
 				text,
-				SENDER[role],
+				role,
 				{ kept: folder() },
 				typed,
 				answers,

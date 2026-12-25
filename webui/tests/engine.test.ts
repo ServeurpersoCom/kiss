@@ -534,7 +534,7 @@ describe('a copy', () => {
 		);
 		await k.run('set endpoints url a http://a/v1\nset endpoints url b http://b/v1', 'user');
 		expect((await k.run('copy running-config a', 'user')).text).toBe(
-			'! copied running-config to a\n! model is not set -> /set model <endpoint/model>'
+			'! copied running-config to a\n! model is not set -> /set model <endpoint[/model]>'
 		);
 		// one endpoint that lists several models leaves the choice to the user too
 		vi.stubGlobal(
@@ -544,7 +544,7 @@ describe('a copy', () => {
 		await k.run('no endpoints b', 'user');
 		await k.run('scan', 'user');
 		expect((await k.run('copy running-config a', 'user')).text).toBe(
-			'! copied running-config to a\n! model is not set -> /set model <endpoint/model>'
+			'! copied running-config to a\n! endpoint a lists 2 models -> /set model a/<model>'
 		);
 		await k.run('set endpoints url b http://b/v1', 'user');
 		await k.run('set model b/x', 'user');

@@ -144,6 +144,9 @@ static std::vector<std::string> g_tools;
 static std::atomic<int>         g_down{ 0 };
 // whether the twin server fails every request
 static std::atomic<bool>        g_twin_down{ false };
+// whether it answers a call with more than the smallest budget of a call holds
+static std::atomic<bool>        g_twin_long{ false };
+static const std::string        TWIN_LONG(100, 'x');
 // the messages of each request of the conversation that compacts
 static std::vector<std::string> g_compacted;
 // whether the endpoint that hangs is asked, whether it took a message
@@ -300,7 +303,9 @@ int main() {
                 "\"result\":{\"tools\":[{\"name\":\"config\",\"inputSchema\":{\"type\":\"object\"}}]}" :
             method == "tools/call" ?
                 "\"result\":{\"content\":[{\"type\":\"text\",\"text\":" +
-                    json(yyjson_get_str(yyjson_obj_get(yyjson_obj_get(root, "params"), "name"))) + "}]}" :
+                    json(g_twin_long ? TWIN_LONG :
+                                       yyjson_get_str(yyjson_obj_get(yyjson_obj_get(root, "params"), "name"))) +
+                    "}]}" :
                 "\"error\":{\"code\":-32601,\"message\":\"no such method\"}";
         res.set_content("{\"jsonrpc\":\"2.0\",\"id\":1," + result + "}", "application/json");
     });
@@ -611,9 +616,12 @@ int main() {
     law(settled() && called().ok == true && called().result == "config",
         "a tool on by its item runs unasked: " + called().result);
     // what a server answers reaches the model within the budget of a call
-    engine_run("set tools max-output 2", ENGINE_ADMIN);
-    law(message("twin") && (when([&] { return settled(); }), true) && called().result == output_bounded("config", 2),
+    engine_run("set tools max-output 64", ENGINE_ADMIN);
+    g_twin_long = true;
+    law(message("twin") && (when([&] { return settled(); }), true) &&
+            called().result == output_bounded(TWIN_LONG, 64) && called().result.size() <= 64,
         "what a server answers past the budget of a call keeps its head and its tail: " + called().result);
+    g_twin_long = false;
     engine_run("no tools max-output", ENGINE_ADMIN);
     // a question that should not stand is refused, so the laws go on
     agent_grant(c.id, number(), "refuse");

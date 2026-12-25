@@ -9,6 +9,7 @@
 #include "lib/remote.h"
 #include "lib/reply.h"
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <utility>
@@ -28,6 +29,8 @@ struct models_asked {
     std::string    said;
     std::string    type;
     std::string    body;
+    // the number of this ask among all of them
+    uint64_t       number = 0;
 };
 
 // the model list an endpoint is asked
@@ -47,21 +50,26 @@ api_named models_end(const models_asked & a, const std::string & unanswered);
 // the key that names the model of every conversation without one of its own
 constexpr const char * DEFAULT_MODEL = "model";
 
-// why the value of a key that names a model, endpoint/model, names no endpoint
-// of the configuration, empty when it does or names nothing; the model itself
-// is left to the endpoint
+// the error when the value of a key, endpoint/model or an endpoint alone,
+// names no endpoint of the configuration, or ends on the separator; empty
+// when it names one, or when the key is not set. The model is not checked:
+// the endpoint knows it
 std::string models_named(const engine_reader & config, const char * key);
 
-// the endpoint and the model a key names, endpoint/model; empty, the one
-// endpoint, its model left empty for its list to tell; throws why it names
-// none
+// what a value lacks to name a model: "endpoint" when it names no endpoint of
+// the configuration, "model" when nothing follows its separator, else empty
+std::string models_lacks(const engine_reader & config, const std::string & value);
+
+// the endpoint and the model a key names, endpoint/model; an endpoint alone,
+// or empty, the one endpoint, its model left empty for its list to tell;
+// throws why it names none
 std::pair<endpoint, std::string> models_pick(const std::vector<endpoint> & all,
                                              const std::string &           chosen,
                                              const char *                  key = DEFAULT_MODEL);
 
-// the one model a list holds, the model of an endpoint set model does not
-// name; throws when the list holds none, or several
-std::string models_only(const api_named & list);
+// the only model of a list, for an endpoint set without a model; throws when
+// the list holds none or several, telling how many and the key to set
+std::string models_only(const std::string & endpoint, const api_named & list, const char * key = DEFAULT_MODEL);
 
 // the models an endpoint lists as the source of the models module names
 // them: the group of the endpoint, each model as the item set model takes,
@@ -70,12 +78,15 @@ engine_group models_group(const std::string &              endpoint,
                           const std::vector<std::string> & ids,
                           const std::string &              error);
 
-// what KiSS remembers of an endpoint while its url, key and headers stay: the
-// models it listed last, by id, and why it failed since, empty when it did not,
-// none when it was never asked; an answer that ends keeps them
-void                       models_keep(const endpoint & e, const words_t & ids, const std::string & why);
-words_t                    models_kept(const endpoint & e);
+// what KiSS remembers of an endpoint while its url, key and headers stay.
+// models_kept: the models of its last good list. models_why: the error of
+// its last ask, empty when it listed, none when it was never asked. Only the
+// answer to the last ask counts, and a failed one keeps the list before it
+api_named                  models_kept(const endpoint & e);
 std::optional<std::string> models_why(const endpoint & e);
+
+// what is remembered of the endpoints the configuration no longer names goes
+void models_forget(const words_t & named);
 
 // the models of every endpoint as KiSS remembers them, asking none: what the
 // models module knows

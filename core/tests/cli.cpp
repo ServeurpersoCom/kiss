@@ -13,6 +13,7 @@
 #include "engine/schema.h"
 #include "engine/text.h"
 #include "lib/conversation.h"
+#include "lib/json.h"
 #include "lib/library.h"
 #include "lib/log.h"
 #include "lib/models.h"
@@ -68,25 +69,43 @@ std::string prompts_page_json() {
     return "{}";
 }
 
-// the models each url serves, one that serves none failing, and the urls
-// asked
+// the models each url serves, and the urls asked: a url missing here does
+// not answer, one with no model answers an empty list
 static std::map<std::string, words_t> g_models;
 static words_t                        g_asked;
 
+// each endpoint asked as a host asks it, the test answering in place of the
+// network
 static std::vector<engine_group> models_items(const engine_reader & config, const std::string & server) {
     std::vector<engine_group> out;
-    for (const std::string & name : server.empty() ? config.names("endpoints") : words_t{ server }) {
-        const std::string url = config.get("endpoints url", name).value_or("");
-        g_asked.push_back(url);
-        const auto it = g_models.find(url);
-        for (const endpoint & e : models_endpoints(config)) {
-            if (e.server.name == name) {
-                models_keep(e, it == g_models.end() ? words_t{} : it->second,
-                            it == g_models.end() ? url + " is down" : "");
-            }
+    for (const endpoint & e : models_endpoints(config)) {
+        if (!server.empty() && e.server.name != server) {
+            continue;
         }
-        out.push_back(models_group(name, it == g_models.end() ? words_t{} : it->second,
-                                   it == g_models.end() ? url + " is down" : ""));
+        g_asked.push_back(e.server.url);
+        models_asked asked = models_ask(e);
+        const auto   it    = g_models.find(e.server.url);
+        std::string  body  = "{\"data\":[";
+        for (const std::string & id : it == g_models.end() ? words_t{} : it->second) {
+            body += std::string(body.back() == '[' ? "" : ",") + "{\"id\":" + json_quote(id) + "}";
+        }
+        body += "]}";
+        if (it != g_models.end()) {
+            models_head(asked, HTTP_OK, "",
+                        {
+                            { TYPE_HEADER, JSON_TYPE }
+            });
+            models_piece(asked, body.data(), body.size());
+        }
+        try {
+            words_t ids;
+            for (const auto & listed : models_end(asked, "down")) {
+                ids.push_back(listed.first);
+            }
+            out.push_back(models_group(e.server.name, ids, ""));
+        } catch (const std::exception & x) {
+            out.push_back(models_group(e.server.name, {}, x.what()));
+        }
     }
     return out;
 }
@@ -134,7 +153,13 @@ static void declared() {
     fold.help    = "how a call folds";
     display.help = "how the thread shows a turn";
     display.more = "a page alone has it";
-    display.keys = { fold };
+    // where a page would open, which its host readies and may refuse
+    engine_key window("window", ENGINE_STRING);
+    window.help     = "where it opens";
+    display.keys    = { fold, window };
+    display.prepare = [](const engine_reader & config) {
+        return config.get("display window") == std::optional<std::string>("taken") ? "the window is taken" : "";
+    };
     engine_declare(display);
     engine_key proxy("proxy", ENGINE_STRING);
     proxy.named = true;
@@ -184,7 +209,7 @@ static std::string yes(const std::string & lines, const std::string & key) {
 // the changes a batch of a model has its user let, as their card shows them
 static std::string opened(const std::string & lines, const engine_typed & typed = {}) {
     words_t out;
-    for (const engine_ask & a : engine_run(lines, ENGINE_MCP, typed).asks) {
+    for (const engine_ask & a : engine_run(lines, ENGINE_LLM, typed).asks) {
         out.insert(out.end(), a.shows.begin(), a.shows.end());
     }
     return join(out, "\n");
@@ -327,9 +352,9 @@ int main() {
         };
         reads(user("show models"), "! endpoints a not listed yet\n! endpoints b not listed yet",
               "a listing reads what KiSS remembers, a server that listed nothing telling so");
-        reads(user("scan"), "! endpoints a http://a/v1 is down\n! endpoints b 2 models",
+        reads(user("scan"), "! endpoints a http://a/v1 does not answer: down\n! endpoints b 2 models",
               "scan asks them all, one that fails telling why beside the others");
-        reads(user("show models"), "! endpoints a http://a/v1 is down\n! endpoints b\n! b/m\n! b/org/n",
+        reads(user("show models"), "! endpoints a http://a/v1 does not answer: down\n! endpoints b\n! b/m\n! b/org/n",
               "a listing goes by group, a server that failed telling why");
         user("set models seed b/m 1");
         g_models = {
@@ -450,11 +475,11 @@ int main() {
             "a copy to the running configuration replaces it whole");
         law(user("wr mem") == "! copied running-config to startup-config" && holds(user("write disk"), "unknown key"),
             "write memory saves as IOS does");
-        const engine_result asked = engine_run("copy b a", ENGINE_MCP);
+        const engine_result asked = engine_run("copy b a", ENGINE_LLM);
         law(asked.asks.size() == 1 && asked.asks[0].question == "copy b to a, replacing it" &&
                 g_kept["a"] == "set system-prompt green\n",
             "a model that writes over a save asks the user, nothing written until they say yes");
-        const engine_result gone = engine_run("erase a", ENGINE_MCP);
+        const engine_result gone = engine_run("erase a", ENGINE_LLM);
         law(gone.asks.size() == 1 && g_kept.count("a"), "so does one that erases a save");
         law(user("copy running-config ../out") == "% \"../out\" is not a save name" &&
                 user("copy running-config sub/out") == "% \"sub/out\" is not a save name",
@@ -487,7 +512,7 @@ int main() {
         law(item == "set display tool-calls open\nset mcp key key sk-k\nset mcp url key http://k/mcp\n" &&
                 none.find(ERROR_PREFIX) == 0 && kept() == item,
             "write keeps an item whole, one named as a key too, and nothing for a key that misses its name: " + item);
-        const engine_result asked = engine_run("write tools max-rounds", ENGINE_MCP);
+        const engine_result asked = engine_run("write tools max-rounds", ENGINE_LLM);
         law(asked.asks.size() == 1 && kept() == item, "a model keeps a key once the user says yes");
         user("no mcp url key\nno mcp key key");
         user("write mcp key");
@@ -515,7 +540,7 @@ int main() {
         };
         reads(opened("erase running-config", erasing), lets, "so does an erase the user already said yes to");
         law(engine_run("set tools use config ask", ENGINE_ADMIN).ok &&
-                engine_run("set tools use config never", ENGINE_MCP).ok && value("tools use", "config") == "never",
+                engine_run("set tools use config never", ENGINE_LLM).ok && value("tools use", "config") == "never",
             "the user opens a tool at once, and a model closes one unasked");
         user("set endpoints url b http://b/v1\nset mcp url k http://k/mcp");
         law(opened("set system-prompt theirs\nset endpoints protocol b messages\nset endpoints headers b 'x: 2'")
@@ -523,15 +548,15 @@ int main() {
                 value("endpoints protocol", "b") == "messages",
             "what opens no way out a model sets freely");
         user("write");
-        law(engine_run("no endpoints b", ENGINE_MCP).ok && opened("set endpoints url b http://b/v1").empty() &&
+        law(engine_run("no endpoints b", ENGINE_LLM).ok && opened("set endpoints url b http://b/v1").empty() &&
                 value("endpoints url", "b") == "http://b/v1" && !opened("set endpoints url b http://c/v1").empty(),
             "a url the startup-config holds for its item comes back unasked, any other asks");
         reads(opened("set endpoints proxy b k"), "+ set endpoints proxy b k", "a guarded key given a value asks");
         user("set endpoints proxy b k");
-        law(engine_run("no endpoints proxy b", ENGINE_MCP).ok && value("endpoints proxy", "b") == "none",
+        law(engine_run("no endpoints proxy b", ENGINE_LLM).ok && value("endpoints proxy", "b") == "none",
             "taken back, it asks nothing");
         g_asked.clear();
-        const engine_result far = engine_run("set endpoints url z http://z/v1\nset models top_p z/x 0.5", ENGINE_MCP);
+        const engine_result far = engine_run("set endpoints url z http://z/v1\nset models top_p z/x 0.5", ENGINE_LLM);
         law(holds(far.text, "unknown models \"z/x\"") && !std::count(g_asked.begin(), g_asked.end(), "http://z/v1"),
             "no source is asked of a url a model just wrote: " + far.text);
     }
@@ -550,11 +575,11 @@ int main() {
         std::string sent;
         for (const char * lines : { "set endpoints key n\nset endpoints url n http://n/v1",
                                     "set endpoints url n http://n/v1\nset endpoints key n" }) {
-            sent += engine_run(lines, ENGINE_MCP, typed).ok ? "+" : "-";
+            sent += engine_run(lines, ENGINE_LLM, typed).ok ? "+" : "-";
             user("no endpoints n");
         }
         reads(sent, "++", "a secret and its url born in one batch enter in either order");
-        const engine_result told = engine_run("set endpoints key u sk-model", ENGINE_MCP);
+        const engine_result told = engine_run("set endpoints key u sk-model", ENGINE_LLM);
         law(!told.ok && holds(told.text, "-> set endpoints key u alone asks the user"),
             "a model writes no value of a secret, the line that asks for it named: " + told.text);
         const std::string masked = user("set endpoints key u <removed>");
@@ -586,17 +611,60 @@ int main() {
         law(holds(user("set models top_p m/x 2"), "\"2\" is above 1") &&
                 holds(user("set models top_k m/x 1.5"), "not a whole number"),
             "a number stands within its bounds, whole when its key is");
+        law(holds(user("set endpoints max-retries m 3000000000"), "is above 2147483647") &&
+                holds(user("set endpoints timeout m 100000"), "is above 86400"),
+            "a whole number is one an int holds, and a count of seconds a day at most");
+        reads(user("set endpoints url a/b http://x/v1"), "% endpoints: endpoints a/b: a name cannot contain /",
+              "the name of a server holds no /, so an item names its server up to the first one");
+        user("set system-prompt \"?\"");
+        law(user("show system-prompt") == "set system-prompt \"?\"" &&
+                user(user("show system-prompt")) == "! no change" &&
+                holds(user("set endpoints url u \"http://h/a b\""), "is not a URL") &&
+                holds(user("set endpoints url u http:///v1"), "is not a URL") &&
+                holds(user("set endpoints url u http://h/v1?a=b"), "a base URL cannot contain ? or #") &&
+                user("set automation 3 \"\"") == "% automation: a message holds a word at least",
+            "what is kept reads back: a ? alone in quotes, a url without a blank and with its host, a message "
+            "that holds a word");
+        user("no system-prompt");
+        // two requests of one endpoint, the answer to the first coming last,
+        // then an answer that is no list
+        {
+            endpoint e;
+            engine_with([&](const engine_reader & config) { e = models_endpoints(config)[0]; });
+            const auto answered = [&](models_asked asked, const std::string & body) {
+                models_head(asked, HTTP_OK, "",
+                            {
+                                { TYPE_HEADER, JSON_TYPE }
+                });
+                models_piece(asked, body.data(), body.size());
+                try {
+                    models_end(asked, "");
+                } catch (const std::exception &) {
+                }
+            };
+            const models_asked first = models_ask(e), last = models_ask(e);
+            answered(last, "{\"data\":[{\"id\":\"new\"}]}");
+            answered(first, "{\"data\":[{\"id\":\"old\"}]}");
+            answered(models_ask(e), "{\"models\":[]}");
+            const std::string listed = user("show models");
+            law(holds(listed, "! endpoints m http://m/v1 sent a model list that does not read\n! m/new\n"),
+                "the answer to the request made last is the one remembered, and one that is no list leaves it: " +
+                    listed);
+            user("scan");
+        }
         reads(user("set models seed m/xy 5"), "% unknown models \"m/xy\", did you mean m/x",
               "a line names only an item its source serves, one near it told");
         law(user("set tools use nope always") == "% unknown tools \"nope\"", "so does a tool");
         g_models.clear();
-        reads(user("set models top_p m/y 0.5"), "% unknown models \"m/y\", endpoints m: http://m/v1 is down",
+        reads(user("set models top_p m/y 0.5"),
+              "% unknown models \"m/y\", endpoints m: http://m/v1 does not answer: down",
               "a source that fails refuses the line with its error");
         law(engine_run("set models top_p m/org/m:tag 0.5", ENGINE_ADMIN).ok,
             "an item held is named whatever its source says");
         law(holds(user("set model nowhere/x"), "names no endpoint") &&
-                engine_run("set model m/anything", ENGINE_ADMIN).ok,
-            "model names an endpoint, its model left to it");
+                engine_run("set model m/anything", ENGINE_ADMIN).ok && engine_run("set model m", ENGINE_ADMIN).ok &&
+                user("set model m/") == "% model: model m/ names no model -> set model m",
+            "model names an endpoint, its model left to it, or the endpoint alone");
         user("no model");
         reads(user("no endpoints m"), "% models: models m/org/m:tag names no endpoint -> no models m/org/m:tag",
               "an endpoint stays while a model names it");
@@ -679,7 +747,9 @@ int main() {
             "the conversations list it as the batch leaves it");
         user("set conversation title \"new one\"", "c");
         user("set conversation title other\nset display tool-calls wide", "c");
-        law(here() == "new one", "a batch that fails leaves the title as it was");
+        const std::string refused = user("set conversation title other\nset display window taken", "c");
+        law(here() == "new one" && holds(refused, "% display: the window is taken"),
+            "a batch that fails leaves the title as it was, one its host refuses at the last step too: " + refused);
         std::string wide;
         for (size_t i = 0; i < TITLE_LENGTH; i++) {
             wide += "\xF0\x9F\x99\x82";
@@ -802,13 +872,16 @@ int main() {
             wrote.text          = "done\nand well";
             c.entries[2].rounds = { thought, summary, wrote };
             c.entries[1].error  = "it broke";
-            c.leaf              = "u2";
+            c.entries.push_back(entry("f1", "u2", ROLE_ASSISTANT, ""));
+            c.entries.back().error = "Stopped";
+            c.leaf                 = "f1";
             return std::string();
         });
         reads(user("show messages c"),
               "! 1 user " + local_time(0) + " one\n! 2 model " + local_time(0) +
                   " \"I look done and well\"\n! 3 user " + local_time(0) + " more",
-              "the messages of the thread shown are numbered, another version left out");
+              "the messages of the thread shown are numbered, another version and a reply that wrote nothing "
+              "left out");
         law(user("show messages c last") == "more" && user("show messages c 2") == "I look\n\ndone\nand well",
             "one reads as it was written, without its thinking nor its summaries: " + user("show messages c 2"));
         law(user("show messages c 4") == "% no message 4, the last is 3" &&
@@ -892,7 +965,8 @@ int main() {
             "a module tells its keys, what each takes and its default, wherever a ? stands: " + endpoints);
         law(user("set endpoints url ?") == user("help endpoints url") &&
                 user("help endpoints url").find('\n') == std::string::npos && user("copy ?") == user("help copy") &&
-                holds(user("show ?"), "show diff <config> <config>") && holds(user("set model ?"), "<endpoint/model>"),
+                holds(user("show ?"), "show diff <config> <config>") &&
+                holds(user("set model ?"), "<endpoint[/model]>"),
             "a key, a command, or the commands a word opens tell theirs");
         user("set system-prompt are you ok ?");
         law(value("system-prompt") == "are you ok ?", "a ? that ends a value is text");
@@ -959,8 +1033,9 @@ int main() {
             "a word completes with the items the sources serve, model with the models");
         user("set endpoints key hf sk-hf");
         law(completes("set system-prompt ") == words_t{ "\"Be brief\"", "<string>" } &&
-                completes("set endpoints key hf ") == words_t{ "<secret>" },
-            "a value completes with its current one, a secret with none");
+                completes("set endpoints key hf ") == words_t{ "<secret>" } &&
+                completes("set endpoints url hf ") == words_t{ "http://hf/v1", "<url>" },
+            "a value completes with its current one and its kind, a secret with its kind alone, never its value");
         law(completes("show running-config | ") == words_t{ "begin", "count", "exclude", "include" } &&
                 completes("show model |inc") == words_t{ "include" },
             "a filter completes after its pipe");
@@ -994,7 +1069,7 @@ int main() {
                 }
                 const auto        item  = items.find(m.name);
                 const words_t     tries = k.kind == ENGINE_ENUM   ? k.values :
-                                          k.kind == ENGINE_NUMBER ? words_t{ "1", "2" } :
+                                          k.kind == ENGINE_NUMBER ? words_t{ "1", "2", "100" } :
                                           k.kind == ENGINE_URL    ? words_t{ "http://n/v1" } :
                                                                     words_t{ "m/x", "api-key", "'X-A: 1'", "c" };
                 const std::string line =

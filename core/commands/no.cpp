@@ -1,6 +1,5 @@
 // no.cpp: no <module> <key> [name], no <module> <name>
 
-#include "engine/moment.h"
 #include "engine/near.h"
 #include "engine/parse.h"
 #include "engine/registry.h"
@@ -65,9 +64,7 @@ static step_t compile_no(const words_t & args) {
     return [kw, given, value](context & ctx) {
         layer &           draft = engine_layer(ctx, kw.module);
         const words_t     names = reader(draft).names(kw.module);
-        const std::string item  = kw.item.empty() ? "" :
-                                  kw.def->moment  ? moment_among(kw.item, names) :
-                                                    choose(kw.item, names, kw.module);
+        const std::string item  = kw.item.empty() ? "" : choose(kw.item, names, kw.def->moment ? "moment" : kw.module);
         const std::string s     = stored(kw.key, item);
         const auto        held  = reader(draft).get(kw.key, item);
         if (given && held != value) {

@@ -30,6 +30,7 @@ static engine_module make_mcp() {
     engine_key timeout("timeout", ENGINE_NUMBER);
     timeout.named = true;
     timeout.min   = 0.1;
+    timeout.max   = ENGINE_SECONDS_MAX;
     timeout.reset = "310";
 
     url.help      = "its address";

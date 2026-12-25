@@ -1,7 +1,6 @@
 // send.cpp: send new, send copy, send <id>, a message to another conversation,
 // a new one, a copy of this thread or one that stands, whose model answers it
-// there; written by a model, it names the conversation it comes from, and so
-// many follow each other without the user at most
+// there; sent from a conversation, it names the one it comes from
 
 #include "engine/near.h"
 #include "engine/registry.h"
@@ -14,21 +13,6 @@ static const char * const NEW  = "new";
 static const char * const COPY = "copy";
 static const char * const ON   = "on";
 
-// how many messages a model of this conversation wrote in a row with others
-// once it writes one more, or why it does not
-static size_t hopped(const context & ctx) {
-    const std::string live = library_live(ctx.conversation);
-    size_t            hops = 1;
-    library_read(ctx.conversation, [&](const conversation & c) {
-        hops += conversation_hops(c, live.empty() ? c.leaf.value_or("") : live);
-    });
-    const std::string most = reader(ctx.draft).get(MAX_HOPS, "").value_or("");
-    if (hops > std::stoull(most)) {
-        fail(std::string(MAX_HOPS) + " is " + most + ": the user writes before models send more");
-    }
-    return hops;
-}
-
 static step_t compile_send(const words_t & args) {
     if (args.size() < 2) {
         throw incomplete();
@@ -40,31 +24,28 @@ static step_t compile_send(const words_t & args) {
         throw incomplete();
     }
     const std::string model = named ? args[2] : "";
-    const std::string text  = join(words_t(args.begin() + (named ? 3 : 1), args.end()), " ");
-    if (trim(text).empty()) {
-        fail("a message holds a word at least");
+    if (named && model.empty()) {
+        fail("an empty model names nothing -> send " + word + " <message>");
+    }
+    const std::string text = join(words_t(args.begin() + (named ? 3 : 1), args.end()), " ");
+    if (const std::string why = conversation_wordless(text); !why.empty()) {
+        fail(why);
     }
     return [word, model, text](context & ctx) {
         words_t names = { NEW, COPY };
         library_each([&](const conversation & c) { names.push_back(c.id); });
-        const std::string to      = choose(word, names, "conversation");
-        const bool        written = ctx.role == ENGINE_MCP;
-        if (ctx.conversation.empty() && (written || to == COPY)) {
+        const std::string to = choose(word, names, "conversation");
+        if (ctx.conversation.empty() && (ctx.role != ENGINE_ADMIN || to == COPY)) {
             fail("no conversation here");
         }
         if (to == ctx.conversation) {
             fail("a conversation sends nothing to itself");
         }
-        if (!model.empty()) {
-            layer given               = ctx.draft;
-            given[CONVERSATION_MODEL] = model;
-            const std::string why     = models_named(reader(given), CONVERSATION_MODEL);
-            if (!why.empty()) {
-                fail("\"" + model + "\" names no endpoint -> show models");
-            }
+        const std::string lacks = model.empty() ? "" : models_lacks(reader(ctx.draft), model);
+        if (!lacks.empty()) {
+            fail("\"" + model + "\" names no " + lacks + " -> show models");
         }
-        ctx.sends.push_back({ to == NEW || to == COPY ? "" : to, ctx.conversation, to == COPY, model, text,
-                              written ? ctx.conversation : "", written ? hopped(ctx) : 0 });
+        ctx.sends.push_back({ to == NEW || to == COPY ? "" : to, ctx.conversation, to == COPY, model, text });
         return std::string();
     };
 }
@@ -89,10 +70,10 @@ static command make_send() {
     c.usage   = "new [on <model>] <message> | copy [on <model>] <message> | <id> <message>";
     c.help    = "send a message to another conversation, where a model answers it";
     c.more    = R"(send new: open a new conversation, with the same model, or with the one named after on
-send copy: open a copy of this conversation, with all its messages
+send copy: open a copy of this conversation, with the messages of its current branch
 send <id>: write to an existing conversation, even while its model is answering
 
-When a model sends a message, the other model is told how to reply. The reply arrives here as a new message and wakes this model up. So after sending, end the answer: do not wait, do not check in a loop.
+A message sent from a conversation tells the model that receives it how to reply: with send, to this conversation. The reply arrives here as a new message and wakes this model up. So after sending, end the answer: do not wait, do not check in a loop.
 
 To read the other conversation at any time: show messages <id> last
 For a message of several lines, write \n inside quotes.)";

@@ -46,10 +46,10 @@ export interface Stats {
 }
 
 // user: what the user typed, or a message scheduled, the moment it was set for
-// with it, one of an automation, its number with it, or one the model of the
-// conversation from sent; assistant: one whole turn, round by round, what
-// stopped it when it failed, and what it spent once it streamed; cli: a slash command and its
-// output, never sent to the model
+// with it, one of an automation, its number with it, or one sent from another
+// conversation, its id in from; assistant: one whole turn, round by round,
+// what stopped it when it failed, and what it spent once it streamed; cli: a
+// slash command and its output, never sent to the model
 export type Message =
 	| { role: 'user'; text: string; scheduled?: string; automation?: number; from?: string }
 	| { role: 'assistant'; rounds: Round[]; error?: string; stats?: Stats; compaction?: true }
@@ -108,7 +108,7 @@ export interface Run {
 }
 
 // a message that waits for the turn of its conversation: the id it enters
-// under, what it says, and the conversation whose model sent it
+// under, what it says, and the conversation it was sent from
 export interface Waiting {
 	id: string;
 	text: string;

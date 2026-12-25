@@ -114,7 +114,9 @@ struct library_took {
 // stand as their files hold them, in place of those held, the ones gone
 // leave, every follower woken and told each whole. What this writer holds
 // that the other could not know stays: the entries that entered here since
-// the file both knew, each while the entry it follows still stands, and the
+// the file both knew, each while the entry it follows still stands, what was
+// set here of the conversation itself since, its title, its model, its pin and
+// its schedule, each unless the other writer set it too, and the
 // replies this writer answers for as they grew here, the one the turn named
 // writes, none for a line that runs alone, and every one a turn grew here,
 // which no other writer holds further. A turn named goes on, with its pulse, its

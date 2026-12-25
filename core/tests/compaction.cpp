@@ -138,18 +138,18 @@ int main() {
         "a summary sends the very prefix the model last read, so its endpoint reuses what it cached");
 
     conversation_entry due = user("look {text}");
-    due.scheduled          = "2026-12-23T23:30";
+    due.scheduled          = "2026-12-23T22:30Z";
     std::vector<conversation_entry> goes{ user("one"), assistant({ made("a1") }), due };
     const std::vector<std::string>  first = sent(compaction_compacted(standing(goes)));
     law(read(compaction_compacted(standing(goes))) ==
-            "one|[a1]|Scheduled message of 2026-12-23T23:30, the user is away:\n\nlook {text}",
+            "one|[a1]|Scheduled message of 2026-12-23T22:30Z, the user is away:\n\nlook {text}",
         "a scheduled message reads behind the moment it was set for: " + read(compaction_compacted(standing(goes))));
     conversation_entry other = user("look {id}");
     other.from               = "12345678-9";
     law(read(compaction_compacted(standing({ other }))) ==
             "Message from conversation 12345678. To answer it, run send 12345678 <message> with your config "
             "tool.\n\nlook {id}",
-        "a message of another model reads behind the conversation to answer: " +
+        "a message of another conversation reads behind the conversation to answer: " +
             read(compaction_compacted(standing({ other }))));
     goes.push_back(assistant({ made("b1") }));
     goes.push_back(user("I am back"));

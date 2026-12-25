@@ -6,6 +6,7 @@
 #include "lib/conversation.h"
 
 #include "engine/engine.h"
+#include "engine/moment.h"
 #include "engine/text.h"
 #include "lib/models.h"
 
@@ -26,10 +27,6 @@ static std::string titled(const std::string & title) {
     return "";
 }
 
-static std::string scheduled(const std::string & message) {
-    return trim(message).empty() ? "a message holds a word at least" : "";
-}
-
 static std::string validate(const engine_reader & config) {
     return models_named(config, CONVERSATION_MODEL);
 }
@@ -46,16 +43,15 @@ static engine_module make_conversation() {
     engine_key at("at", ENGINE_STRING);
     at.named  = true;
     at.moment = true;
-    at.check  = scheduled;
+    at.check  = conversation_wordless;
 
     model.help  = "the model of this conversation, instead of the one set with set model";
-    model.takes = "endpoint/model";
+    model.takes = "endpoint[/model]";
     title.help  = "its title, up to 60 characters";
-    at.help =
-        "send a message later, once. The moment is a time (09:00), a date and time (2026-12-31T09:00) or a delay "
-        "(+30m, +2h, +1d)";
+    at.help     = std::string("send a message later, once, after a delay: ") + DELAY_FORMS +
+              ". To cancel it, name its moment as show conversation gives it, in UTC";
     at.takes = "message";
-    at.item  = "moment";
+    at.item  = "delay";
 
     engine_module m;
     m.name     = "conversation";
@@ -66,10 +62,10 @@ A scheduled message wakes the model up, and the user may not be there. So write 
 Scheduling needs a KiSS server: a page alone cannot do it.)";
     m.example  = R"(set conversation title "PR 391: 502 on login"
 set conversation at +30m "Check whether the build is done"
-set conversation at 09:00 "Tell me what is new"
-! see them, then cancel one
+set conversation at +1d "Tell me what is new"
+! see them, then cancel one by its moment
 show conversation
-no conversation at 09:00)";
+no conversation at 2026-12-26T09:30Z)";
     m.keys     = { model, title, at };
     m.validate = validate;
     m.here     = true;

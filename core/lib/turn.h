@@ -180,14 +180,12 @@ struct turn {
     std::string                 cache;
     bool                        cut   = false;
     double                      pause = 0;
-    // the call: which one of how many, the tool it reaches, the output of a
-    // tool of an MCP server as whole lines and the budget of what the model
-    // reads of it
+    // the call: which one of how many, the tool it reaches, and the output of
+    // a tool of an MCP server as whole lines
     size_t                      call  = 0;
     size_t                      count = 0;
     turn_tool                   tool;
     std::optional<output_lines> live;
-    size_t                      budget = 0;
     turn_question               question;
     // the messages the user sent while it goes, in the order they came: once
     // the calls of a round ran, or the reply ends, the reply closes there,

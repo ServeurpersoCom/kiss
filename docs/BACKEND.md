@@ -128,9 +128,9 @@ layer, the factory configuration `server/server.conf`, embedded in the binary.
 Two roles send batches. The administrator writes the startup-config and the console, and no firewall
 guards them but the confirmation of an `erase`: on the console `Erase running-config? [confirm]`,
 Enter erasing and any other key leaving it undone, `% nothing done`. An MCP client, the agent of the
-server and an attached page run the config tool, whose lines a model may write. The console masks
-nothing typed, so it asks no secret: a line that leaves one out answers `% server key misses its
-value`.
+server and an attached page run the config tool, whose lines a model may write; a line the user
+types in a conversation runs the same way. The console masks nothing typed, so it asks no secret: a
+line that leaves one out answers `% server key misses its value`.
 
 Where commands run is the administrator's alone: `shells command`, which shell exists and what it
 starts, the host or a container, a VM, a machine it reaches, `files shell`, the machine the tools on

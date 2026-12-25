@@ -39,9 +39,9 @@ static const char * const DEMO = R"({
     "kiss": "conversations",
     "conversations": [{
         "id": "c", "title": "Demo", "updated": 1760000000000, "pinned": true, "leaf": "e3",
-        "model": "e/m", "scheduled": [{ "at": "2026-12-24T09:00", "text": "look" }],
+        "model": "e/m", "scheduled": [{ "at": "2026-12-24T09:00Z", "text": "look" }],
         "entries": [
-            { "role": "user", "text": "translate hi", "scheduled": "2025-10-09T08:53", "automation": 2, "from": "d", "hops": 3,
+            { "role": "user", "text": "translate hi", "scheduled": "2025-10-09T08:53Z", "automation": 2, "from": "d",
               "id": "e1", "parent": null, "time": 1760000000000 },
             { "role": "assistant", "rounds": [
                 { "reasoning": "think", "text": "first", "calls": [
@@ -246,7 +246,10 @@ int main() {
         law(t.entries.size() == 4 && t.entries[3].parent == std::optional<std::string>("e1") && t.leaf == "e5",
             "what follows an entry that leaves follows its parent");
         conversation_drop(t, "e5");
-        law(t.leaf == std::optional<std::string>("e1"), "a leaf that leaves gives the leaf to its parent");
+        law(t.leaf == std::optional<std::string>("e3"),
+            "a leaf that leaves shows the version beside it, as it was last written in");
+        conversation_drop(t, "e3");
+        law(t.leaf == std::optional<std::string>("e2"), "and what it follows when it has none");
     }
     law(read.size() == 1 && read[0].id == "c" && read[0].title == "Demo" && read[0].updated == 1760000000000 &&
             read[0].pinned,
@@ -715,6 +718,31 @@ int main() {
             "what entered here since the file both writers knew stays after what the other stored, the thread "
             "ending where it ended here, its turn going on, owed once: " +
                 kept);
+        // a title and a pin set here, a model set by both: the other writer
+        // stored the conversation knowing none
+        owes();
+        library_change("both", [&](conversation & c) {
+            c.title  = "mine";
+            c.pinned = true;
+            c.model  = "e/mine";
+            return std::string();
+        });
+        conversation renamed     = same;
+        renamed.model            = "e/theirs";
+        const library_took named = library_taken(
+            {
+                renamed
+        },
+            {}, { { "both", "r3" } });
+        library_each([&](const conversation & c) {
+            if (c.id == "both") {
+                same = c;
+            }
+        });
+        law(same.title == "mine" && same.pinned && same.model == "e/theirs" && named.owed == words_t{ "both" },
+            "what was set here of the conversation itself stays over what the other writer stored, owed, unless "
+            "that one set it too: " +
+                same.title + " " + same.model);
         // the other writer took away the reply a message here follows, and a
         // message both knew: neither comes back
         owes();

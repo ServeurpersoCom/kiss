@@ -34,7 +34,8 @@ static engine_module make_tools() {
     // the bytes of the text of a call the model reads, its head and its tail
     // sharing them, the bytes between counted
     engine_key output("max-output", ENGINE_NUMBER);
-    output.min     = 2;
+    // the line that counts the bytes hidden fits the smallest budget
+    output.min     = 64;
     output.integer = true;
     output.reset   = "65536";
 

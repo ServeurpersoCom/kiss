@@ -3,6 +3,7 @@
 // the number that names it; a module that is one key, which the page runs too
 
 #include "engine/engine.h"
+#include "lib/conversation.h"
 
 static std::string validate(const engine_reader & config) {
     for (const std::string & count : config.names("automation")) {
@@ -16,6 +17,7 @@ static std::string validate(const engine_reader & config) {
 static engine_module make_automation() {
     engine_key message("", ENGINE_STRING);
     message.named = true;
+    message.check = conversation_wordless;
     message.takes = "message";
 
     message.help = "send this message automatically after that number of user messages, once per conversation";

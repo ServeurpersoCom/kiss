@@ -50,7 +50,7 @@ never later.
 
 As the page loads, `engine/host.ts` declares to the engine what the page alone has, as data: its
 modules, the keys it adds to those of the core, and the commands it runs itself. The user is the
-administrator of the page, the model its MCP client.
+administrator of the page, the model guarded as an MCP client is.
 
 A batch stops for the page, applying nothing, when it needs one of four things: the items a module
 serves, asked of the network; what a command of the page says; the routes of a proxy, verified
@@ -284,18 +284,16 @@ The tabs of a browser share that library: a tab tells the others which conversat
 each takes them as the browser holds them, so every tab shows what the last one did. A record counts
 how many times it was stored, and a tab stores a conversation only on the count it last read, within
 one transaction: a tab that missed what another stored neither brings back a conversation erased nor
-drops what was added. It takes the conversation as the other left it and keeps what it holds that
-the other could not know: the messages and replies that entered in it since the record both tabs
-knew, each while the entry it follows still stands, and every reply a turn wrote in this tab, as it
-grew here. A turn goes on through it, a pin or a title elsewhere taking nothing from it. Its next
-message follows the reply it wrote even when another tab selected a different branch. Only a turn
-whose reply is gone from what was stored, or whose conversation was erased, stops. The tab then
-stores the conversation again, only when it holds more than the other stored. Two tabs that each run
-a turn in one conversation settle on one record holding both, whenever their answers come. A tab
-stores its changes before the turn runs its next call. A conversation another tab overtook stays
-unwritten until it is stored, and no call runs in an unwritten conversation. One whose changes here
-were not kept, a pin under a pin, or that another tab stored three times over, says so under its
-thread until this tab stores it again.
+drops what was added. It takes the conversation as the other left it, then adds what only it knows:
+the messages and replies that entered here since, each while the entry it follows still stands, the
+title, the model and the pin set here since, each unless the other tab set it too, and every reply a
+turn wrote here. A turn goes on through the merge, and its next message follows the reply it wrote
+even when another tab selected a different branch. It stops only when its reply or its conversation
+is gone from what was stored. Two tabs that each run a turn in one conversation end on one record
+holding both. A tab stores its changes before the turn runs its next call. A
+conversation another tab overtook stays unwritten until it is stored, and no call runs in an
+unwritten conversation. One whose changes here were not kept, a title under a title, or that another
+tab stored three times over, says so under its thread until this tab stores it again.
 
 A draft is what the field of a conversation holds, kept as it is typed in `sessionStorage`, across
 reloads, for the life of that tab. A failed line sent outside a turn comes back while its

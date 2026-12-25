@@ -174,12 +174,20 @@ int main() {
                 t.reply.sent.body.find("\"model\":\"m\"") != std::string::npos,
             "a round set model names no model for takes the one its endpoint lists");
         turn_stopped(t, START);
+        engine_run("set model e", ENGINE_ADMIN);
+        turn left;
+        open(left, START);
+        answered(left, START, HTTP_OK, JSON_TYPE, LIST);
+        law(left.state == TURN_STREAMING && left.reply.sent.body.find("\"model\":\"m\"") != std::string::npos,
+            "so does one that names its endpoint alone");
+        turn_stopped(left, START);
+        engine_run("no model", ENGINE_ADMIN);
         turn several;
         open(several, START);
         law(several.state == TURN_PICKING, "the one model of an endpoint is read from its list at every round");
         answered(several, START, HTTP_OK, JSON_TYPE, "{\"data\":[{\"id\":\"m\"},{\"id\":\"o\"}]}");
         law(several.state == TURN_DONE &&
-                answer().error == std::optional<std::string>("Model is not set -> set model <endpoint/model>"),
+                answer().error == std::optional<std::string>("Endpoint e lists 2 models -> set model e/<model>"),
             "an endpoint that lists several models leaves the round no model, which ends the turn on why");
         engine_run("set model e/m", ENGINE_ADMIN);
     }
@@ -210,7 +218,7 @@ int main() {
         law(lost.state == TURN_DONE &&
                 answer().error ==
                     std::optional<std::string>("Conversation model gone/x names no endpoint -> set conversation model "
-                                               "<endpoint/model>"),
+                                               "<endpoint[/model]>"),
             "a conversation whose endpoint is gone answers with no other: " + answer().error.value_or(""));
     }
 
@@ -293,6 +301,33 @@ int main() {
                 responses.state == TURN_DONE && second.error == first.error && second.rounds.empty(),
             "chat joins refusal pieces before a call runs and responses reports the final refusal once");
         engine_run("no endpoints protocol e", ENGINE_ADMIN);
+    }
+    {
+        const std::string limit = "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"length\"}]}\n\n";
+        turn              cut;
+        open(cut, START);
+        stream(cut, START + TICK, CALL + limit + DONE);
+        law(cut.state == TURN_DONE &&
+                answer().error == "Endpoint e cut the reply at its output limit, its calls did not run",
+            "a reply its endpoint cut at its output limit runs none of its calls: " + answer().error.value_or(""));
+        turn text;
+        open(text, START);
+        turn_waits(text, random_uuid(), "next");
+        stream(text, START + TICK, TEXT + limit + DONE);
+        stream(text, START + 2 * TICK, CALL + DONE);
+        law(text.state == TURN_KEEPING, "a text cut at its limit holds back no call of the request after it");
+        turn_stopped(text, START + 3 * TICK);
+        engine_run("set tools max-output 64", ENGINE_ADMIN);
+        turn t;
+        open(t, START);
+        stream(t, START + TICK, CALL + DONE);
+        turn_kept(t, t.awaited, START + TICK);
+        turn_ran(t, t.awaited, START + 2 * TICK, { true, std::string(500, 'x') });
+        const std::string result = answer().rounds[0].calls[0].result;
+        law(result.size() <= 64 && result.find("bytes hidden from context") != std::string::npos,
+            "what the config tool answers enters within the budget of a call, as what any tool does: " + result);
+        turn_stopped(t, START + 3 * TICK);
+        engine_run("no tools max-output", ENGINE_ADMIN);
     }
     {
         engine_run("set tools use config ask", ENGINE_ADMIN);
@@ -534,7 +569,7 @@ int main() {
 
     {
         // nobody answers in a reply to a scheduled message
-        const std::string due   = "2026-12-23T23:30";
+        const std::string due   = "2026-12-23T22:30Z";
         const std::string alone = "Nobody is here to agree, this message was scheduled";
         turn              t;
         open(t, START, "go", due);
@@ -637,9 +672,10 @@ int main() {
             });
             return turn_waits(t, one, "left");
         };
-        law(queue() && turn_waits(t, two, "wrong") && t.state == TURN_STREAMING && t.entry == first &&
-                held().entries.size() == 2 &&
-                waiting("[{\"id\":\"" + one + "\",\"text\":\"left\"},{\"id\":\"" + two + "\",\"text\":\"wrong\"}]"),
+        law(queue() && turn_waits(t, two, "wrong", { 0, "elsewhere" }) && t.state == TURN_STREAMING &&
+                t.entry == first && held().entries.size() == 2 &&
+                waiting("[{\"id\":\"" + one + "\",\"text\":\"left\"},{\"id\":\"" + two +
+                        "\",\"text\":\"wrong\",\"from\":\"elsewhere\"}]"),
             "a message sent while a turn goes waits for it, the turn going as it went, every page told what waits");
         const std::string none = random_uuid();
         const std::string still =
@@ -648,8 +684,8 @@ int main() {
                            waiting(still + ",{\"id\":\"" + none + "\",\"text\":\"never\"}]");
         law(other && turn_unwaits(t, none) && waiting(still + "]") && !turn_unwaits(t, none) &&
                 !turn_rewords(t, none, "late"),
-            "a message that waits says something else, or leaves, by its id, every page told; one that waits no "
-            "more is reached by neither");
+            "a message that waits says something else, the user's own from then on, or leaves, by its id, every "
+            "page told; one that waits no more is reached by neither");
 
         stream(t, START + TICK, CALL + DONE);
         turn_kept(t, t.awaited, START + TICK);
@@ -798,7 +834,7 @@ int main() {
             "a message of the user enters first, then each automation in the order of its number: " + said());
         law(goes([&](turn & t) { turn_stopped(t, START + TICK); })->state == TURN_DONE && said() == "|go",
             "none enters after a reply that did not end well");
-        law(goes(answers, "2026-12-24T09:00")->alone && !goes(answers)->alone,
+        law(goes(answers, "2026-12-24T09:00Z")->alone && !goes(answers)->alone,
             "after a scheduled message nobody is there to agree to what an automation runs either");
         law(engine_run("set automation x go", ENGINE_ADMIN).text.find("counts no messages") != std::string::npos &&
                 !engine_run("set automation 0 go", ENGINE_ADMIN).ok,

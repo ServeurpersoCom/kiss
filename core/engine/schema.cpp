@@ -8,6 +8,7 @@
 #include "engine/values.h"
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -247,29 +248,32 @@ static std::string number(double n) {
 // the schemes a url takes
 static const char * const URL_SCHEMES[] = { "http://", "https://" };
 
-// a url as a key keeps it: http or https in small letters, as a request
-// reads it, a host after it, the slashes it ends on left out; one that names
-// no scheme is relative to the site of the host, for a host that has one, and
-// kept as typed, so it follows the site wherever it is served
+// a url as a key keeps it, the slashes it ends on left out, so what is kept
+// reads back the same: http or https in small letters, as a request reads it,
+// with a host after it; one that names no scheme is relative to the site of
+// the host, for a host that has one, and kept as typed, so it follows the site
+// wherever it is served. None holds a blank or a control character
 static std::string url(const std::string & raw) {
-    const size_t colon = raw.find(':');
-    const size_t slash = raw.find('/');
-    if (colon == std::string::npos || colon == 0 || slash < colon) {
-        if (!site_given() || raw.empty()) {
-            fail("\"" + raw + "\" is not a URL");
-        }
-        return raw.substr(0, raw.find_last_not_of('/') + 1);
+    const std::string kept     = raw.substr(0, raw.find_last_not_of('/') + 1);
+    const bool        spelled  = std::none_of(kept.begin(), kept.end(), [](unsigned char c) { return c <= ' '; });
+    const size_t      colon    = kept.find(':');
+    const bool        relative = colon == std::string::npos || colon == 0 || kept.find('/') < colon;
+    if (kept.empty() || !spelled || (relative && !site_given())) {
+        fail("\"" + raw + "\" is not a URL");
+    }
+    if (relative) {
+        return kept;
     }
     for (const char * scheme : URL_SCHEMES) {
         const std::string s = scheme;
         if (!starts_with(raw, s)) {
             continue;
         }
-        const std::string host = raw.substr(s.size(), raw.find_first_of("/?#", s.size()) - s.size());
-        if (host.empty() || host.find_first_of(" \t") != std::string::npos) {
+        // a host follows the scheme
+        if (raw.size() == s.size() || raw.find_first_of("/?#", s.size()) == s.size()) {
             fail("\"" + raw + "\" is not a URL");
         }
-        return raw.substr(0, raw.find_last_not_of('/') + 1);
+        return kept;
     }
     fail("\"" + raw + "\" is not http or https");
 }
@@ -303,8 +307,11 @@ static std::string check(const engine_key & def, const std::string & raw) {
                 if (def.min && n < *def.min) {
                     fail("\"" + raw + "\" is below " + number(*def.min));
                 }
-                if (def.max && n > *def.max) {
-                    fail("\"" + raw + "\" is above " + number(*def.max));
+                // a whole number is one an int holds, as whatever reads it
+                // takes it
+                const std::optional<double> max = def.max || !def.integer ? def.max : std::optional<double>(INT_MAX);
+                if (max && n > *max) {
+                    fail("\"" + raw + "\" is above " + number(*max));
                 }
                 return number(n);
             }
@@ -360,7 +367,7 @@ key_words schema_read(const words_t & words) {
     if (rest == words.end()) {
         throw incomplete();
     }
-    if (!def->moment && !item_name(*rest)) {
+    if (rest->empty() || (!def->moment && !item_name(*rest))) {
         fail("\"" + *rest + "\" is not a " + module + " name");
     }
     return { key, def, module, *rest, words_t(rest + 1, words.end()) };
@@ -406,9 +413,13 @@ words_t schema_next(const engine_reader & config,
         const std::string  key = key_of(module, word);
         const engine_key * def = find_key(key);
         if (def->named && words.size() == named) {
+            // a moment is set by a delay
+            if (def->moment && value) {
+                return { hint(DELAY_FORMS) };
+            }
             words_t names = all(module);
             if (value) {
-                names.push_back(hint(def->moment ? MOMENT_FORMS : "name"));
+                names.push_back(hint("name"));
             }
             return names;
         }
@@ -418,7 +429,7 @@ words_t schema_next(const engine_reader & config,
         if (def->kind == ENGINE_ENUM) {
             return def->values;
         }
-        static const char * const kinds[] = { "string", "number", "enum", "secret" };
+        static const char * const kinds[] = { "string", "number", "enum", "secret", "url" };
         words_t                   next;
         const auto                current =
             def->kind == ENGINE_SECRET ? std::nullopt : config.get(key, def->named ? words[named] : "");

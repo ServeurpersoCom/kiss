@@ -14,6 +14,7 @@
 
 #include "lib/actions.h"
 
+#include "engine/complete.h"
 #include "engine/engine.h"
 #include "engine/moment.h"
 #include "engine/run.h"
@@ -354,7 +355,7 @@ int main() {
             return std::string();
         });
         const auto model = [](const std::string & line, const std::string & in) {
-            return engine_run(line, ENGINE_MCP, {}, in).text;
+            return engine_run(line, ENGINE_LLM, {}, in).text;
         };
         // the conversation a line tells it opened
         const auto opened_by = [&](const std::string & told) {
@@ -368,7 +369,7 @@ int main() {
         const std::string there = opened_by(model("send new \"look\\nhere\"", here));
         const auto        first = held(there);
         law(first && first->model == "e/m" && first->entries.size() == 2 && first->entries[0].text == "look\nhere" &&
-                first->entries[0].from == here && first->entries[0].hops == 1,
+                first->entries[0].from == here,
             "a model opens a conversation on the model of its own, its message naming where it comes from");
         model("send " + conversation_shown(there) + " more", here);
         over(there);
@@ -376,24 +377,20 @@ int main() {
         over(here);
         const auto answered = held(here);
         law(back.find("! message sent to conversation " + conversation_shown(here)) == 0 &&
-                answered->entries[2].text == "found it" && answered->entries[2].from == there &&
-                answered->entries[2].hops == 2,
-            "an answer goes back the same way, one message further: " + back);
-        engine_run("set max-hops 2", ENGINE_ADMIN);
-        const std::string kept = model("send " + there + " again", here);
-        law(kept == "% max-hops is 2: the user writes before models send more" && held(there)->entries.size() == 4,
-            "models stop sending once that many went without the user: " + kept);
-        law(engine_run("set max-hops 9", ENGINE_MCP).asks.size() == 1, "a model asks the user to go further");
+                answered->entries[2].text == "found it" && answered->entries[2].from == there,
+            "an answer goes back the same way: " + back);
         engine_run("send " + there + " mine", ENGINE_ADMIN, {}, here);
         over(there);
-        law(held(there)->entries[4].from.empty() && held(there)->entries[4].hops == 0 &&
-                model("send " + here + " on", there).find("! message sent to") == 0,
-            "a message the user sends is theirs, and the count starts again from it");
-        over(here);
-        engine_run("no max-hops", ENGINE_ADMIN);
+        engine_run("send " + there + " plain", ENGINE_ADMIN);
+        over(there);
+        law(held(there)->entries[4].from == here && held(there)->entries[6].text == "plain" &&
+                held(there)->entries[6].from.empty(),
+            "a message says the conversation it was sent from whoever sends it, one sent out of any saying none");
         law(model("send new x", "") == "% no conversation here" &&
                 model("send " + here + " x", here) == "% a conversation sends nothing to itself" &&
-                model("send new on none/m x", here).find("names no endpoint") != std::string::npos,
+                model("send new on none/m x", here).find("names no endpoint") != std::string::npos &&
+                model("send new on e/ x", here) == "% \"e/\" names no model -> show models" &&
+                model("send new on \"\" x", here) == "% an empty model names nothing -> send new <message>",
             "a model out of a conversation sends nothing, nor one to itself, nor on a model of no endpoint");
 
         // the reply that copies its conversation goes on: one call ran, one
@@ -509,7 +506,7 @@ int main() {
         const conversation kept = *held(b);
         law(line(a, "set conversation model nowhere/x") ==
                     "% conversation: conversation model nowhere/x names no endpoint -> set conversation model "
-                    "<endpoint/model>" &&
+                    "<endpoint[/model]>" &&
                 held(a)->model.empty(),
             "a conversation takes no model that names no endpoint");
         law(line(a, "set conversation model \\\"\\\"") ==
@@ -549,7 +546,6 @@ int main() {
             return moment_of(std::round((now + minutes * minute) / minute) * minute);
         };
         const std::string later = moment_of(now + 120 * minute);
-        const std::string again = reads(here.substr(11));
         law(reads("+1m") == rounded(1) && reads("+2h") == rounded(120) && reads("+1h30m") == rounded(90) &&
                 reads("+1d") == rounded(1440) && reads("+1m") > here,
             "a delay counts from now, to the nearest minute: " + reads("+1h30m"));
@@ -558,16 +554,14 @@ int main() {
                 moment_read("+1m", sharp + 29000) > moment_of(sharp + 29000) &&
                 moment_read("+1m", sharp + 59000) > moment_of(sharp + 59000),
             "a message that schedules the next one as it enters drifts by nothing, and none is due at once");
-        law(reads(later.substr(11)) == later && again > here && again.substr(10) == here.substr(10) &&
-                reads(later) == later,
-            "a time is its next one, the one of this minute tomorrow, a date as it is: " + again);
+        law(moment_of(0) == "1970-01-01T00:00Z" && moment_of(1798189079999.0) == "2026-12-25T08:57Z",
+            "a moment is a minute of UTC, whatever the time of the machine: " + here);
         std::string taken;
-        for (const char * word : { "+0m", "+m", "+5", "+5s", "+", "24:00", "12:60", "1230", "soon", "2099-02-30T10:00",
-                                   "2099-13-01T10:00", "2099-01-01T9:00", "2099-01-01 10:00", "+400d" }) {
+        for (const char * word : { "+0m", "+m", "+5", "+5s", "+", "09:00", "soon", "2099-01-01T10:00", "+400d" }) {
             taken += reads(word)[0] == '%' ? "" : std::string(word) + " ";
         }
-        law(taken.empty() && reads("2020-01-01T10:00").find("is past, it is " + here) != std::string::npos,
-            "a word of no form and a date gone are no moment: " + taken);
+        law(taken.empty() && reads(later) == "% \"" + later + "\" is no delay -> " + DELAY_FORMS,
+            "a word that is no delay, a time and a date among them, sets no moment: " + taken);
 
         double     at  = now;
         const auto end = [&](const std::string & in) {
@@ -631,11 +625,18 @@ int main() {
         end(b);
 
         const std::string c = open();
-        line(c, "set conversation at 09:00 morning\\nset conversation at +3d late");
-        const std::string gone = line(c, "no conversation at 9:00");
-        law(gone.find("- set conversation at ") == 0 && gone.find("T09:00 morning") != std::string::npos &&
-                held(c)->scheduled.size() == 1 && line(c, "no conversation at 10:59").find("% unknown moment") == 0,
-            "a time takes back the message set at it: " + gone);
+        line(c, "set conversation at +1h morning\\nset conversation at +3d late");
+        const std::string first = held(c)->scheduled.begin()->first;
+        const std::string gone  = line(c, "no conversation at " + first);
+        law(gone == "- set conversation at " + first + " morning" && held(c)->scheduled.size() == 1 &&
+                line(c, "no conversation at 1999").find("% unknown moment") == 0 &&
+                line(c, "no conversation at \\\"\\\"").find("% \"\" is not a ") == 0,
+            "its moment takes back the message set at it: " + gone);
+        const std::string late = held(c)->scheduled.begin()->first;
+        law(engine_complete("set conversation at ", {}, c) == words_t{ hint(DELAY_FORMS) } &&
+                engine_complete("no conversation at ", {}, c) == words_t{ late } &&
+                engine_complete("show conversation at ", {}, c) == words_t{ late },
+            "a moment completes with a delay to set one, with those its conversation holds to show or take one back");
 
         // the server was off while the moment went by
         const std::string d = open();

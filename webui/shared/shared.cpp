@@ -279,7 +279,7 @@ __attribute__((export_name("engine_boot"))) int engine_boot(const char * text, s
 }
 
 // one attempt of a batch, as engine_attempt takes it: whether it is the first
-// of its batch, its lines, who sends them, admin or mcp, what the user typed,
+// of its batch, its lines, who sends them, user or llm, what the user typed,
 // the conversation it runs in, what the page keeps, and what the page
 // answered the attempt before: the items its sources serve, in the order they
 // were asked, what its own commands said of their words, what it found of the
@@ -329,7 +329,8 @@ __attribute__((export_name("engine_attempt"))) int engine_attempt_call(const cha
             g_answers.groups[asked->second] = groups;
             g_asked.erase(asked);
         }
-        const engine_role role = json_text(yyjson_obj_get(v, "role")) == "mcp" ? ENGINE_MCP : ENGINE_ADMIN;
+        // the user of a page is its administrator, anyone else is guarded
+        const engine_role role = json_text(yyjson_obj_get(v, "role")) == "user" ? ENGINE_ADMIN : ENGINE_LLM;
         g_answers.hosted.clear();
         yyjson_arr_foreach(yyjson_obj_get(v, "hosted"), i, n, value) {
             g_answers.hosted[words_of(yyjson_obj_get(value, "words"))] = { yyjson_is_true(yyjson_obj_get(value, "ok")),
@@ -374,8 +375,6 @@ __attribute__((export_name("engine_attempt"))) int engine_attempt_call(const cha
             yyjson_mut_obj_add_bool(d, one, "copy", m.copy);
             json_put(d, one, "model", m.model);
             json_put(d, one, "text", m.text);
-            json_put(d, one, "from", m.from);
-            yyjson_mut_obj_add_uint(d, one, "hops", m.hops);
         }
         yyjson_mut_val * wanted = yyjson_mut_obj_add_arr(d, o, "wants");
         for (const engine_asked & asked : wants.sources) {
@@ -854,8 +853,6 @@ __attribute__((export_name("sent"))) int sent(double now, uint64_t seed, const c
         m.copy                 = yyjson_is_true(yyjson_obj_get(v, "copy"));
         m.model                = json_text(yyjson_obj_get(v, "model"));
         m.text                 = json_text(yyjson_obj_get(v, "text"));
-        m.from                 = json_text(yyjson_obj_get(v, "from"));
-        m.hops                 = (size_t) yyjson_get_num(yyjson_obj_get(v, "hops"));
         const engine_told told = actions_sent(m, now, seed);
         const json_mut    out  = json_new();
         yyjson_mut_val *  o    = yyjson_mut_obj(out.get());
@@ -1022,11 +1019,8 @@ __attribute__((export_name("warns"))) int warns(const char *, size_t) {
             try {
                 const auto [e, model] = models_pick(all, config.get(DEFAULT_MODEL).value_or(""));
                 if (models_why(e).value_or(ENGINE_UNASKED).empty()) {
-                    api_named listed;
-                    for (const std::string & id : models_kept(e)) {
-                        listed.emplace_back(id, "");
-                    }
-                    const std::string served = model.empty() ? models_only(listed) : model;
+                    const api_named   listed = models_kept(e);
+                    const std::string served = model.empty() ? models_only(e.server.name, listed) : model;
                     const bool        serves =
                         std::any_of(listed.begin(), listed.end(), [&](const auto & l) { return l.first == served; });
                     why = serves ? "" : e.server.name + " does not serve " + served + FIX + "show models";

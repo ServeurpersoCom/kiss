@@ -5,15 +5,13 @@
 #include "engine/registry.h"
 #include "engine/run.h"
 #include "engine/schema.h"
+#include "lib/remote.h"
 
 #include <algorithm>
 
 static words_t next_set(const completing & c) {
     return schema_next(c.config, c.args, true, false, c.known);
 }
-
-// between a server and its item in the name of the item: hf/Qwen
-static const char SERVER_SEPARATOR = '/';
 
 // an item a line names: one the draft already holds, one KiSS remembers, or
 // one the server it names serves now, that server alone asked; a module
@@ -29,12 +27,12 @@ static void admit(context & ctx, const std::string & module, const std::string &
     if (holds(reader(ctx.draft).names(module))) {
         return;
     }
-    const std::string server = item.substr(0, item.find(SERVER_SEPARATOR));
+    const std::string server = remote_item(item).first;
     words_t           known;
     bool              served = false;
     for (const engine_group & g : remembers(reader(engine_asks_draft(ctx.role) ? ctx.draft : *ctx.before))) {
         known.insert(known.end(), g.names.begin(), g.names.end());
-        served = served || g.group.substr(g.group.find(' ') + 1) == server;
+        served = served || (!server.empty() && g.group.substr(g.group.find(' ') + 1) == server);
     }
     if (holds(known)) {
         return;
@@ -97,7 +95,7 @@ static step_t compile_set(const words_t & args) {
     }
     return [s, value, kind, module, item](context & ctx) {
         admit(ctx, module, item);
-        if (kind == ENGINE_SECRET && ctx.role == ENGINE_MCP) {
+        if (kind == ENGINE_SECRET && ctx.role != ENGINE_ADMIN) {
             fail(s + " is a secret, a typed value would reach the model -> set " + s + " alone asks the user");
         }
         engine_layer(ctx, module)[s] = value;

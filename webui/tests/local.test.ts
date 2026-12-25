@@ -818,7 +818,7 @@ describe('a detached page', () => {
 		expect(browser.kept.has(gone)).toBe(false);
 	});
 
-	it('leaves a conversation as another tab stored it since, and takes it so', async () => {
+	it('keeps what it set of a conversation beside what another tab set of it since', async () => {
 		const k = await page();
 		const id = await k.say('one');
 		await k.over(id);
@@ -828,9 +828,11 @@ describe('a detached page', () => {
 		browser.theirs.add(id);
 		await k.pin(id);
 		await vi.waitFor(() => expect(k.app.conversations[0].title).toBe('theirs'));
-		expect(k.app.conversations[0].pinned).toBeFalsy();
-		expect(k.app.conversations[0].unwritten).toContain('another tab stored this conversation');
-		expect(browser.kept.get(id)).toBe(theirs);
+		expect(k.app.conversations[0].pinned).toBe(true);
+		await vi.waitFor(() =>
+			expect(browser.kept.get(id)).toMatchObject({ title: 'theirs', pinned: true })
+		);
+		expect(k.app.conversations[0].unwritten).toBeUndefined();
 	});
 
 	// a turn that asks to let a call of config go, in a conversation the

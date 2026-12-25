@@ -3,7 +3,6 @@
 
 #include "commands/show.h"
 
-#include "engine/moment.h"
 #include "engine/near.h"
 #include "engine/parse.h"
 #include "engine/registry.h"
@@ -169,10 +168,7 @@ static step_t compile_show(const words_t & args) {
             known.insert(known.end(), g.names.begin(), g.names.end());
         }
         const bool moment = !key.empty() && find_key(key)->moment;
-        return show_module(config, module, key,
-                           item.empty() ? "" :
-                           moment       ? moment_among(item, known) :
-                                          choose(item, known, module),
+        return show_module(config, module, key, item.empty() ? "" : choose(item, known, moment ? "moment" : module),
                            sources ? &*sources : nullptr);
     };
 }

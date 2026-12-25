@@ -109,8 +109,8 @@ layer & engine_layer(context & ctx, const std::string & module);
 
 // whether the user lets a step do what question says, answered yes under
 // key, the question asked as the batch ends until then: an MCP client always
-// asks; the administrator asks too when whoever sends the step must, an erase,
-// as IOS takes its [confirm], and else goes at once; did tells what the
+// asks; the administrator asks too when whoever sends the step must, an erase
+// or a prune, as IOS takes its [confirm], and else goes at once; did tells what the
 // command did, in the past, for the user who says no: the user erased nothing
 bool engine_confirmed(context &           ctx,
                       const std::string & key,

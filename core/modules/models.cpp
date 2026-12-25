@@ -11,19 +11,20 @@
 #include "engine/text.h"
 #include "lib/compaction.h"
 #include "lib/protocol.h"
+#include "lib/remote.h"
+
+#include <algorithm>
 
 // every model is one of an endpoint, and none holds a parameter the protocol
 // of its endpoint never sends
 static std::string validate(const engine_reader & config) {
+    const words_t endpoints = config.names("endpoints");
     for (const std::string & item : config.names("models")) {
-        std::optional<std::string> endpoint;
-        for (const std::string & name : config.names("endpoints")) {
-            endpoint = starts_with(item, name + MODEL_SEPARATOR) ? name : endpoint;
-        }
-        if (!endpoint) {
+        const std::string endpoint = remote_item(item).first;
+        if (std::find(endpoints.begin(), endpoints.end(), endpoint) == endpoints.end()) {
             return "models " + item + " names no endpoint -> no models " + item;
         }
-        const std::string speaks = config.get("endpoints protocol", *endpoint).value_or("");
+        const std::string speaks = config.get("endpoints protocol", endpoint).value_or("");
         for (const protocol * p : api_protocols()) {
             for (const std::string & key : speaks == p->name ? p->drops : std::vector<std::string>{}) {
                 if (config.get("models " + key, item)) {

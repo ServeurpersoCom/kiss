@@ -18,7 +18,7 @@ tool_outcome tools_config(yyjson_val *         args,
                           const std::string &  conversation,
                           const tool_tick &    tick) {
     yyjson_val *        lines = yyjson_obj_get(args, "lines");
-    const engine_result r     = engine_run(json_text(lines), ENGINE_MCP, typed, conversation, tick);
+    const engine_result r     = engine_run(json_text(lines), ENGINE_LLM, typed, conversation, tick);
     if (!r.asks.empty()) {
         words_t told;
         for (const engine_ask & a : r.asks) {

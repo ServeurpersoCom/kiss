@@ -291,15 +291,12 @@ static void drop(const mcp_asked & m, const std::string & why) {
     }
 }
 
-// between the server and its tool in the item that sets the tool:
-// exa/web_search_exa
-static const char * const TOOL_SEPARATOR   = "/";
 // between the server and its tool in the name the model sees a tool by once
 // one before holds its own: exa_search
 static const char * const SERVED_SEPARATOR = "_";
 
 std::string mcp_item(const std::string & server, const std::string & name) {
-    return server + TOOL_SEPARATOR + name;
+    return server + REMOTE_SEPARATOR + name;
 }
 
 std::string mcp_prefixed(const std::string & server, const std::string & name) {
@@ -364,7 +361,7 @@ std::vector<engine_group> mcp_known(const engine_reader & config) {
         engine_group g = mcp_group(name, mcp_kept(r), mcp_why(r).value_or(ENGINE_UNASKED));
         // the tools set stand under their server until it lists its own
         for (const std::string & item : !g.error.empty() && g.names.empty() ? config.names("tools") : words_t{}) {
-            if (starts_with(item, mcp_item(name, ""))) {
+            if (remote_item(item).first == name) {
                 g.names.push_back(item);
             }
         }

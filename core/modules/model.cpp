@@ -9,19 +9,23 @@ static std::string validate(const engine_reader & config) {
 }
 
 static engine_module make_model() {
-    // endpoint/model; empty: the one model of the one endpoint
+    // endpoint/model; an endpoint alone: its one model; empty: the one model
+    // of the one endpoint
     engine_key model("", ENGINE_STRING);
     model.of    = "models";
     model.reset = "";
 
     model.help  = "the model that answers, except in conversations that have their own";
-    model.takes = "endpoint/model";
+    model.takes = "endpoint[/model]";
 
     engine_module m;
     m.name     = DEFAULT_MODEL;
     m.help     = "the model that answers";
+    m.more     = "An endpoint alone, without a model, answers with the only model it has.";
     m.example  = R"(show models
-set model hugging-face/Qwen/Qwen4-35B-A3B)";
+set model hugging-face/Qwen/Qwen4-35B-A3B
+! a server that runs one model, whatever its name
+set model llama-server)";
     m.keys     = { model };
     m.validate = validate;
     return m;

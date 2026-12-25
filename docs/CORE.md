@@ -97,9 +97,9 @@ A line takes one filter, after its first pipe outside quotes, as IOS does: `| in
 ### Words
 
 A key is two fixed words, a module then a key, but for the modules that are one key each, `model`,
-`system-prompt`, `automation` and `max-hops`, what every conversation starts from. A key of a
-collection takes the item name next, and the value always comes last. The word after a collection
-names a key when it names one, else an item.
+`system-prompt` and `automation`, what every conversation starts from. A key of a collection takes
+the item name next, and the value always comes last. The word after a collection names a key when it
+names one, else an item.
 
 A word that names something already there may be any prefix that names it alone, the way Cisco IOS
 reads a line: a command, a module, a key, a filter, the value of an enum (`set tools use bash al`
@@ -200,10 +200,13 @@ without being written in it. `show diff` compares two of them through the layers
 value that goes shown too. `show running-config all` lists every key of every module with its value,
 the modules in the order of their names, and asks no server what it has.
 
-A value is read by the kind of its key: a string, a number within its bounds, an enum by any prefix
-that names one value, a secret, or a url: `http://` or `https://` in small letters, a host after it,
-kept without the slashes it ends on, `"ftp://far.example" is not http or https`, `"far.example/mcp"
-is not a URL`.
+A value is read by the kind of its key: a string, a number within its bounds, a whole one within
+what an int holds and one in seconds within a day, an enum by any prefix that names one value, a
+secret, or a url: `http://` or `https://` in small letters, a host after it, with no blank in it,
+kept without the slashes it ends on, `"ftp://far.example" is not http or https`,
+`"far.example/mcp" is not a URL`. The url of an endpoint or of a route holds no `?` nor `#`, as a
+path follows it. A value that is `?` alone is written in quotes, as a line that ends on ` ?` asks
+for help.
 
 ### A batch
 
@@ -218,8 +221,9 @@ is not a URL`.
    read through the layers before and after, a register of an item existing while one of its keys
    has a value through them.
 
-A failure at any step applies nothing. A copy or an erase of a file happens once the batch holds, so
-a batch that fails or waits for the user writes nothing.
+A failure at any step applies nothing. A copy or an erase of a file, and what the conversation keeps
+of its own, are written once the batch holds and the host is ready, so a batch that fails or waits
+for the user writes nothing.
 
 The engine never waits: when a batch needs something of its host it stops, applies nothing, and
 names it, the items a module serves, what a command of the host says, the answer of the user; the
@@ -231,7 +235,9 @@ turn neither starts, nor asks, nor stores anything.
 
 Two modules know items beyond those set: `models`, the models every endpoint lists, and `tools`, the
 tools of the host and those of every MCP server. KiSS remembers what each server listed last, or why
-it failed, and what only reads, `show` and completion, reads that memory. A server is asked:
+it failed, one list for an endpoint whatever its protocol, the answer to the request made last alone
+replacing it and a list that does not read leaving the one before, and what only reads, `show` and
+completion, reads that memory. A server is asked:
 
 - in the background, once the configuration names it, at the start as after a change of its url, its
   key or its headers, then every `scan-pause` seconds while it fails;
@@ -245,7 +251,10 @@ reply or a call may take, so a server that never answers holds nobody.
 A `set` names an item its module holds, one KiSS remembers or one its server serves; a server that
 fails refuses the line with its error, and a name near one served tells it,
 `unknown tools "nowhere"`. `model` names an endpoint of the configuration, the model left to the
-endpoint. The start asks no server, so the startup-config sets any name.
+endpoint: `set model llama-server`, the endpoint alone, takes the one model that server lists. The
+start asks no server, so the startup-config sets any name. The name of an endpoint or of an MCP
+server cannot contain `/`: the first one ends the name, so `hf/Qwen/Qwen4-35B-A3B` is the model
+`Qwen/Qwen4-35B-A3B` of `hf`.
 
 A batch that asks a server stops for it. Those of the user are asked for the draft, so one batch
 gives an endpoint its url and sets one of its models; those of a model for the configuration as it
@@ -268,10 +277,12 @@ opens no tool it meant to close.
 
 ## The firewall
 
-Two hands send batches: the user, the administrator of the host, and a model, through the `config`
-tool or as any MCP client. What a model may change is read on the effect of its batch, never on its
-words: `set`, `no`, `erase` and `copy` all end as a change of resolved values, guarded alike.
-Between the rules and the commit, that change is read key by key:
+Two hands send batches. The administrator of the host, at its console, in its startup-config or as
+the user of a page that hosts itself, only confirms an erase or a prune. Anyone else comes through
+the `config` tool, a model, an MCP client or a line typed in a conversation of a server, and is
+guarded, as a model may write its lines. What it may change is read on the effect of its batch,
+never on its words: `set`, `no`, `erase` and `copy` all end as a change of resolved values, guarded
+alike. Between the rules and the commit, that change is read key by key:
 
 - a url asks when it takes a value, as the conversation or the arguments of a call would go there;
   one the running configuration or the startup-config already holds for that item does not ask;
@@ -321,9 +332,9 @@ model never reads.
 An entry that settled never changes. An edit enters the new text beside the message it edits, a
 retry a new answer beside those a message had, each from the very prefix the other had, so the
 endpoint reuses its cache. A branch comes back as it was last written in. A line of the CLI removed
-leaves the tree, what followed it following the entry before it; a conversation it leaves empty goes
-with it. The configuration belongs to no branch: a command of one branch stays applied when another
-shows.
+leaves the tree, what followed it following the entry before it, the thread going where that of a
+message pruned goes when it ended there; a conversation it leaves empty goes with it. The
+configuration belongs to no branch: a command of one branch stays applied when another shows.
 
 A conversation dates from its last answer: a command, a branch shown, a pin or a title dates
 nothing.
@@ -336,7 +347,8 @@ conversation, a browser a record, and an export is one.
 Any conversation reads from any other: `show conversations` names them, `show messages <id>` lists
 the messages of the thread one shows, numbered from the first, and `show messages <id> last`, or a
 number, gives the text of one as it was written. The thinking, the calls and the summaries of a
-reply stay out, and a reply that goes on says so.
+reply stay out, a reply that wrote nothing for the user is no message, and a reply that goes on says
+so.
 
 ### What leaves a conversation
 
@@ -385,21 +397,23 @@ under the same number, takes its place.
 ### Scheduled messages
 
 ```
-set conversation at 23:30 Look at the encode, post it once done
-set conversation at +40m Look again
+set conversation at +40m Look at the encode, post it once done
 show conversation
-no conversation at 23:30
+no conversation at 2026-12-23T22:47Z
 ```
 
 A message enters the conversation at that moment, once, the model answering it as it answers the
-user, no page open. A moment is the next `HH:MM`, a date `YYYY-MM-DDTHH:MM`, or a delay, `+30m`,
-`+2h`, `+1d`, `+1h30m`, to the nearest minute, a year at most, in the time of the machine; the
-output names it whole, `+ set conversation at 2026-12-23T23:47 "..."`. There is one message a
-moment, as many moments as wanted, and nothing repeats: the model schedules the next one from the
-turn of this one, until the work is done. Erasing the conversation takes them all.
+user, no page open. A moment is set by a delay from now, `+30m`, `+2h`, `+1d`, `+1h30m`, to the
+nearest minute, a year at most. It is held, shown and named in UTC, `2026-12-23T22:47Z`, the output
+naming it whole, `+ set conversation at 2026-12-23T22:47Z "..."`: setting one types no time and no
+date and nothing is read in the time of the machine, so a moment comes due when it was meant to whatever the
+time zone of the machine does, and `no` takes it back by that name, whole or by a prefix that names
+it alone. There is one message a moment, as many moments as wanted, and nothing repeats: the model
+schedules the next one from the turn of this one, until the work is done. Erasing the conversation
+takes them all.
 
 The entry holds the message as it was written and its moment, `scheduled`. The model reads it behind
-the `scheduled` text of `prompts.json`, `Scheduled message of 2026-12-23T23:47, the user is away:`,
+the `scheduled` text of `prompts.json`, `Scheduled message of 2026-12-23T22:47Z, the user is away:`,
 the same at every request, so the endpoint keeps its cache. It leaves the schedule in the very
 change that enters it, so it enters once. It waits for a turn of its conversation to end, and never
 joins the messages that a failed turn drops. Several due at once enter a second apart. A new
@@ -424,17 +438,15 @@ one that opens on a copy of this thread, or one that stands. There is no other n
 a conversation as any, which the user reads, writes in and erases. It opens on the model of the one
 that sends, unless `on` names another.
 
-The message a model sends holds `from`, the conversation it comes from, and `hops`, how many
-messages models sent each other in a row up to it. Its reader sees it behind a line that says where
-it comes from and how to answer, the text of `sent` in the `prompts.json` of the page, so no model is
-to tell it. Nothing comes back by itself: the other one answers with a `send` of its own, or is read
-with `show messages <id> last`. What the user types is theirs: no `from`, and the count starts again
-from it. A message for a conversation that answers waits as one of the user does, and enters
-between two rounds.
+A message sent from a conversation holds `from`, that conversation, whoever sends it, the user or
+its model; one sent out of any, at a console, holds none. Its reader sees it behind a line that says
+where it comes from and how to answer, the text of `sent` in the `prompts.json` of the page, so no
+model is to tell it. Nothing comes back by itself: the other one answers with a `send` of its own,
+or is read with `show messages <id> last`. A message for a conversation that answers waits as one of
+the user does, and enters between two rounds.
 
-`max-hops` bounds the count, 100 by default, and a model asks the user to raise it. It bounds a
-chain, not how many conversations a model opens. A model out of a conversation, an MCP client,
-sends nothing.
+Nothing counts how many messages models send each other: the user who started them watches, and Stop
+ends the turn that runs. A model out of a conversation, an MCP client, sends nothing.
 
 A copy holds the thread up to the call that made it, which answers there that this is the copy; the
 calls after it in the same round stay out.
@@ -559,8 +571,8 @@ name the model calls the tool by.
 
 A tool on `never` is never seen by the model, and a call reaches its tool only while it is not on
 `never`, as it stands when the call goes. A tool on `ask` asks the user before each call. A result
-reaches the model within `tools max-output` bytes, its head and its tail; past it, `Long output with
-N bytes hidden from context` stands between them.
+reaches the model within `tools max-output` bytes, whatever tool answers, its head and its tail;
+past it, `Long output with N bytes hidden from context` stands between them.
 
 A turn that needs the user poses a question, numbered, `question`, and waits. An answer names that
 number, so one to a question that stands no more settles nothing; Stop withdraws it and ends the
@@ -608,7 +620,9 @@ model that does not reads the line its result keeps of each, `Image image/png, 4
 A round ending without text or a tool call is an error. So is a refusal, `stop_reason: "refusal"` of
 `messages`, with its category when given, `delta.refusal` and `content_filter` of `chat`,
 `response.refusal.done` and `content_filter` of `responses`: the turn drops that round before
-running any of its calls, keeps the earlier ones and reports it.
+running any of its calls, keeps the earlier ones and reports it. A reply the output limit of the
+model cuts, as a summary is told cut, runs none of the calls of that request, as the last may be cut
+short: the turn fails on `Endpoint hf cut the reply at its output limit, its calls did not run`.
 
 ```
 set endpoints url claude https://api.anthropic.com/v1

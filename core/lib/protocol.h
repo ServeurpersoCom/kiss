@@ -24,9 +24,6 @@ constexpr const char * EVENTS_TYPE = "text/event-stream";
 constexpr const char * TYPE_HEADER = "Content-Type";
 constexpr int          HTTP_OK     = 200;
 
-// between the endpoint and its model in the item of a model: e/m
-constexpr const char * MODEL_SEPARATOR = "/";
-
 // what an endpoint answered wrong, with the command that fixes it when the
 // configuration is the cause; why tells it to the log in the words of KiSS
 // alone, set apart when the message quotes what the server wrote

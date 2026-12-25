@@ -190,9 +190,8 @@ static const check_t & file() {
             return all;
         };
         const fields_t messages = {
-            { USER,
-             object(with({ { "role", constant(USER) }, { "text", string } }),
-             { { "scheduled", string }, { "automation", number }, { "from", string }, { "hops", number } }) },
+            { USER, object(with({ { "role", constant(USER) }, { "text", string } }),
+             { { "scheduled", string }, { "automation", number }, { "from", string } }) },
             { ASSISTANT, object(with({ { "role", constant(ASSISTANT) }, { "rounds", array(round) } }),
              { { "error", string }, { "stats", stats }, { "compaction", yes } }) },
             { CLI, object(with(
@@ -313,7 +312,6 @@ static conversation_entry entry_of(yyjson_val * v) {
             e.scheduled  = field_text(v, "scheduled");
             e.automation = (size_t) yyjson_get_num(yyjson_obj_get(v, "automation"));
             e.from       = field_text(v, "from");
-            e.hops       = (size_t) yyjson_get_num(yyjson_obj_get(v, "hops"));
             break;
         case ROLE_ASSISTANT:
             yyjson_arr_foreach(yyjson_obj_get(v, "rounds"), i, n, x) {
@@ -522,7 +520,6 @@ static yyjson_mut_val * message_val(yyjson_mut_doc * d, const conversation_entry
             }
             if (!e.from.empty()) {
                 json_put(d, o, "from", e.from);
-                yyjson_mut_obj_add_uint(d, o, "hops", e.hops);
             }
             break;
         case ROLE_ASSISTANT:
@@ -662,6 +659,10 @@ std::string conversation_gained(const conversation_entry & e, size_t from) {
     return written(d, root) + "\n";
 }
 
+std::string conversation_wordless(const std::string & text) {
+    return trim(text).empty() ? "a message holds a word at least" : "";
+}
+
 std::string conversation_stopped(const std::string & output) {
     return output.empty() ? STOPPED : output + (output.back() == '\n' ? "" : "\n") + STOPPED;
 }
@@ -751,18 +752,7 @@ size_t conversation_say(conversation &                     c,
     e.scheduled  = scheduled;
     e.automation = by.automation;
     e.from       = by.from;
-    e.hops       = by.hops;
     return conversation_append(c, parent, std::move(e), id, now);
-}
-
-size_t conversation_hops(const conversation & c, const std::string & id) {
-    size_t hops = 0;
-    for (const conversation_entry * e : conversation_path(c, id)) {
-        if (e->role == ROLE_USER && !e->automation && e->scheduled.empty()) {
-            hops = e->hops;
-        }
-    }
-    return hops;
 }
 
 // an entry follows one that stands before it, so one walk over the entries
@@ -792,23 +782,33 @@ std::string conversation_latest(const conversation & c, const std::string & id) 
     return last;
 }
 
-void conversation_drop(conversation & c, const std::string & id) {
-    std::optional<std::string> parent;
+// what shows in place of an entry that leaves: the version before it, else
+// after, as it was last written in, else what it follows
+static std::optional<std::string> beside(const conversation & c, const conversation_entry & at) {
+    std::optional<std::string> next;
     for (const conversation_entry & e : c.entries) {
-        if (e.id == id) {
-            parent = e.parent;
+        if (e.parent == at.parent && e.id != at.id && (!next || &e < &at)) {
+            next = e.id;
         }
     }
-    c.entries.erase(
-        std::remove_if(c.entries.begin(), c.entries.end(), [&](const conversation_entry & e) { return e.id == id; }),
-        c.entries.end());
+    return next ? conversation_latest(c, *next) : at.parent;
+}
+
+void conversation_drop(conversation & c, const std::string & id) {
+    const auto at =
+        std::find_if(c.entries.begin(), c.entries.end(), [&](const conversation_entry & e) { return e.id == id; });
+    if (at == c.entries.end()) {
+        return;
+    }
+    const std::optional<std::string> parent = at->parent;
+    if (c.leaf == id) {
+        c.leaf = beside(c, *at);
+    }
+    c.entries.erase(at);
     for (conversation_entry & e : c.entries) {
         if (e.parent == id) {
             e.parent = parent;
         }
-    }
-    if (c.leaf == id) {
-        c.leaf = parent;
     }
 }
 
@@ -844,19 +844,13 @@ void conversation_prune(conversation & c, const std::string & id) {
     if (at == c.entries.end()) {
         return;
     }
-    // the version that shows in its place: the one before it, else after
-    std::optional<std::string> next;
-    std::set<std::string>      gone{ id };
+    std::set<std::string> gone{ id };
     for (const conversation_entry & e : c.entries) {
-        if (e.parent == at->parent && e.id != id && (!next || &e < &*at)) {
-            next = e.id;
-        }
         if (e.parent && gone.count(*e.parent)) {
             gone.insert(e.id);
         }
     }
-    const std::optional<std::string> shown = next ? conversation_latest(c, *next) : at->parent;
-    leave(c, gone, c.leaf && !gone.count(*c.leaf) ? c.leaf : shown);
+    leave(c, gone, c.leaf && !gone.count(*c.leaf) ? c.leaf : beside(c, *at));
 }
 
 void conversation_keep(conversation & c, const std::string & id) {

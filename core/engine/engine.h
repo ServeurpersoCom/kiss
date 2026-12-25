@@ -30,12 +30,15 @@ enum engine_kind {
     ENGINE_URL,
 };
 
-// who sends a batch: the administrator, through the command line or
-// the startup-config, or an MCP client, whose lines a model may write, so it never
-// writes a secret
+// who sends a batch. The administrator, at the console, in the startup-config
+// or as the user of a page that hosts itself, is asked to confirm an erase or
+// a prune, nothing else.
+// Anyone else comes through the config tool, a model, an MCP client or a line
+// typed in a conversation of a server, and is guarded, as a model may write
+// its lines, so it never writes a secret
 enum engine_role {
     ENGINE_ADMIN,
-    ENGINE_MCP,
+    ENGINE_LLM,
 };
 
 struct engine_key {
@@ -92,6 +95,10 @@ struct engine_reader {
     virtual std::optional<std::string> reveal(const std::string & key, const std::string & item = "") const = 0;
     virtual std::vector<std::string>   names(const std::string & module) const                              = 0;
 };
+
+// the longest KiSS lets a key counted in seconds wait, a day; a timer of a
+// browser holds it once in milliseconds
+constexpr double ENGINE_SECONDS_MAX = 86400;
 
 // a source of the items of a module: who serves them, the names it serves,
 // and why it serves none when it fails
@@ -202,18 +209,15 @@ inline bool engine_asks_draft(engine_role role) {
 }
 
 // a message a batch sends: the conversation it goes to, none for one that opens
-// for it, the one the batch runs in, whether the one that opens holds a copy of
-// its thread, and on which model, none for that of the source; what it says, and
-// when a model wrote it, the conversation it comes from and how many models sent
-// each other in a row up to it
+// for it, the one the batch runs in, which the message says it comes from, none
+// for a batch out of any, whether the one that opens holds a copy of its
+// thread, and on which model, none for that of the source, and what it says
 struct engine_message {
     std::string to;
     std::string source;
     bool        copy = false;
     std::string model;
     std::string text;
-    std::string from;
-    size_t      hops = 0;
 };
 
 // what a batch answers: whether it holds and what it printed; a batch an MCP

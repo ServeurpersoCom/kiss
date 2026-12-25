@@ -34,27 +34,6 @@ static uint64_t g_asked = 0;
 // the pages attached to this host
 static std::atomic<size_t> g_pages{ 0 };
 
-// One signature per endpoint, with a list for each path its protocols
-// ask. The signature holds the key, so a new one replaces it.
-struct model_lists {
-    std::string                      signature;
-    std::map<std::string, api_named> paths;
-};
-
-static std::map<std::string, model_lists> g_lists;
-
-static const api_named & kept(const turn & t) {
-    static const api_named none;
-    const remote &         server = t.set.e.server;
-    const auto             it     = g_lists.find(server.name);
-    if (it == g_lists.end() || it->second.signature != remote_signature(server)) {
-        return none;
-    }
-    const auto & paths = it->second.paths;
-    const auto   list  = paths.find(t.set.e.speaks->models);
-    return list == paths.end() ? none : list->second;
-}
-
 size_t turn_attached(int more) {
     return g_pages += more;
 }
@@ -427,12 +406,11 @@ static void configure(turn & t) {
         }
         set.pages = turn_attached() > 0 && config.get("tools use", AGENT_CLIENT_TOOL).value_or(USE_NEVER) != USE_NEVER;
     });
-    for (auto it = g_lists.begin(); it != g_lists.end();) {
-        const auto names = [&](const endpoint & e) {
-            return e.server.name == it->first;
-        };
-        it = std::none_of(set.endpoints.begin(), set.endpoints.end(), names) ? g_lists.erase(it) : std::next(it);
+    words_t endpoints;
+    for (const endpoint & e : set.endpoints) {
+        endpoints.push_back(e.server.name);
     }
+    models_forget(endpoints);
     mcp_forget(named);
 }
 
@@ -466,6 +444,7 @@ static void asks(turn & t, std::vector<conversation_message> messages) {
 
 // All latencies in a round refer to the attempt that delivered it.
 static void start_request(turn & t) {
+    t.cut     = false;
     t.sent_at = -1;
     t.head_at = -1;
     t.body_at = -1;
@@ -520,7 +499,6 @@ static void summarize(turn & t, double now, int kept) {
     });
     t.usage.reset();
     t.cache.clear();
-    t.cut     = false;
     t.summary = true;
     start_request(t);
 }
@@ -562,12 +540,12 @@ static void name(turn & t) {
 // the preserved ones
 static void compose(turn & t, double now) {
     const turn_round & set  = t.set;
-    const std::string  item = set.e.server.name + MODEL_SEPARATOR + set.model;
+    const std::string  item = set.e.server.name + REMOTE_SEPARATOR + set.model;
     t.request               = {};
     t.request.model         = set.model;
     t.request.system        = set.system;
     if (set.e.speaks->described) {
-        t.request.info = models_described(kept(t), set.model);
+        t.request.info = models_described(models_kept(set.e), set.model);
     }
     const auto parameters = set.parameters.find(item);
     if (parameters != set.parameters.end()) {
@@ -620,8 +598,8 @@ static void pick(turn & t, double now) {
     const auto named = models_pick(t.set.endpoints, t.set.chosen, t.set.chosen_by);
     t.set.e          = named.first;
     t.set.model      = named.second;
-    t.models         = models_ask(t.set.e);
-    if (t.set.model.empty() || (t.set.e.speaks->described && kept(t).empty())) {
+    if (t.set.model.empty() || (t.set.e.speaks->described && models_kept(t.set.e).empty())) {
+        t.models = models_ask(t.set.e);
         waits(t, now, "endpoints", t.set.e.server.name);
         await(t, TURN_PICKING);
         return;
@@ -632,17 +610,9 @@ static void pick(turn & t, double now) {
 // the models the endpoint lists came: the one it lists is
 // the model of a round set model names none for
 static void picked(turn & t, double now, const std::string & unanswered) {
-    api_named         models    = models_end(t.models, unanswered);
-    const remote &    server    = t.set.e.server;
-    model_lists &     lists     = g_lists[server.name];
-    const std::string signature = remote_signature(server);
-    if (lists.signature != signature) {
-        lists = { signature, {} };
-    }
-    log_debug("Core", "Cached %zu models of %s", models.size(), server.name.c_str());
-    lists.paths[t.set.e.speaks->models] = std::move(models);
+    const api_named models = models_end(t.models, unanswered);
     if (t.set.model.empty()) {
-        t.set.model = models_only(kept(t));
+        t.set.model = models_only(t.set.e.server.name, models, t.set.chosen_by);
     }
     compose(t, now);
 }
@@ -781,6 +751,7 @@ static void streamed(turn & t, double now, const api_delta & d) {
     if (d.context) {
         t.context = d.context;
     }
+    t.cut   = t.cut || d.cut;
     t.cache = d.cache.empty() ? t.cache : d.cache;
     timed(t, d, !d.content.empty() || !d.reasoning.empty() || !d.calls.empty(), now);
     // Messages and Responses tell when the model begins, before it writes
@@ -931,6 +902,11 @@ static void replied(turn & t, double now, const std::string & unanswered) {
             throw api_error("Endpoint " + e.server.name + " wrote no text or tool call" + why);
         }
     });
+    // the limit may have cut the last call short, and what is left of its
+    // arguments may read as another call: none runs
+    if (t.cut && t.count) {
+        throw api_error("Endpoint " + e.server.name + " cut the reply at its output limit, its calls did not run");
+    }
     t.call = 0;
     next_call(t, now);
 }
@@ -966,9 +942,9 @@ void turn_woken(turn & t, uint64_t n, double now) {
     }
 }
 
-// the outcome of the call enters it, with its arguments as the conversation
-// keeps them; a tool that answers a failure did its work, why tells the one
-// that could not
+// the outcome of the call enters it, within the budget of a call whatever tool
+// answers, with its arguments as the conversation keeps them; a tool that
+// answers a failure did its work, why tells the one that could not
 static void settle(turn &                                  t,
                    const std::string &                     result,
                    bool                                    ok,
@@ -977,10 +953,12 @@ static void settle(turn &                                  t,
     log_at(why.empty() ? LOG_INFO : LOG_ERROR, "Tools", "%s %s bytes=%zu images=%zu%s%s",
            t.tool.item.empty() ? "unknown" : t.p.name.c_str(), ok ? "done" : "failed", result.size(), images.size(),
            why.empty() ? "" : " why=", why.c_str());
+    size_t budget = 0;
+    engine_with([&](const engine_reader & config) { budget = (size_t) std::stoull(*config.get("tools max-output")); });
     grow(t, [&](conversation_entry & e) {
         conversation_call & x = e.rounds[t.at].calls[t.call];
         x.args                = t.tool.kept;
-        x.result              = result;
+        x.result              = output_bounded(result, budget);
         x.ok                  = ok;
         x.images              = images;
     });
@@ -1001,11 +979,11 @@ static yyjson_val * arguments(const turn & t, const json_doc & doc) {
 
 // the MCP server asked for the call, as it stands: an exchange with it is
 // awaited, or the user is asked the input it asks for, or what it answered
-// enters the call, within the budget of a call
+// enters the call
 static void calling(turn & t, double now, const std::string & why = "") {
     switch (t.mcp.state) {
         case MCP_DONE:
-            settle(t, output_bounded(t.mcp.outcome.text, t.budget), t.mcp.outcome.ok, t.mcp.outcome.images, why);
+            settle(t, t.mcp.outcome.text, t.mcp.outcome.ok, t.mcp.outcome.images, why);
             t.mcp = {};
             t.live.reset();
             called(t, now);
@@ -1091,13 +1069,10 @@ static void sent(turn & t, double now) {
         return;
     }
     if (x.server) {
-        // whole lines, as many as the call shows, and what the model reads of
-        // what the server answers, within the budget of a call
+        // whole lines, as many as the call shows
         size_t shown = 0;
-        engine_with([&](const engine_reader & config) {
-            t.budget = (size_t) std::stoull(*config.get("tools max-output"));
-            shown    = (size_t) std::stoull(*config.get("tools max-shown"));
-        });
+        engine_with(
+            [&](const engine_reader & config) { shown = (size_t) std::stoull(*config.get("tools max-shown")); });
         t.live.emplace(shown);
         t.mcp = mcp_ask(*x.server, x.bare, x.args.empty() ? JSON_OBJECT : x.args);
         calling(t, now);
@@ -1408,7 +1383,9 @@ bool turn_rewords(turn & t, const std::string & id, const std::string & text) {
     if (w == t.waiting.end()) {
         return false;
     }
+    // what the user rewrites is theirs, as an edit of one that entered is
     w->text = text;
+    w->by.from.clear();
     library_waiting(t.id, t.waiting);
     return true;
 }

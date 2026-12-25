@@ -69,8 +69,9 @@ static view_t view(const std::vector<const conversation_entry *> & history) {
 }
 
 // the history a view reads as: the summary as a user message, then the steps,
-// a scheduled message behind the moment it was set for, one a model sent behind
-// where it comes from, the same at every request so its endpoint reuses what it cached, the rounds of one turn in a
+// a scheduled message behind the moment it was set for, a message sent from
+// another conversation behind the id of that conversation, the same at every
+// request so its endpoint reuses what it cached, the rounds of one turn in a
 // row as one assistant message
 static std::vector<conversation_message> render(const std::vector<const conversation_entry *> & history,
                                                 const view_t &                                  v) {

@@ -59,7 +59,9 @@ static step_t compile_show_messages(const words_t & args) {
         library_read(id, [&](const conversation & c) {
             std::vector<const conversation_entry *> thread;
             for (const conversation_entry * e : conversation_path(c, live.empty() ? c.leaf.value_or("") : live)) {
-                if (e->role != ROLE_CLI && !e->compaction) {
+                // a reply that wrote nothing for the user is no message, unless
+                // it is being written
+                if (e->role != ROLE_CLI && !e->compaction && (e->id == live || !said(*e).empty())) {
                     thread.push_back(e);
                 }
             }
@@ -92,7 +94,7 @@ static step_t compile_show_messages(const words_t & args) {
             } else if (e.error) {
                 lines.push_back(comment("it failed: " + *e.error));
             }
-            out = lines.empty() ? comment("no text") : join(lines, "\n");
+            out = join(lines, "\n");
         });
         return out;
     };
@@ -111,7 +113,8 @@ static command make_show_messages() {
     c.help  = "list the messages of a conversation, or read one";
     c.more =
         "Without a number, each message is listed with its number and its first words. With a number, or last, the "
-        "full text of that message is shown.";
+        "full text of that message is shown. A finished reply with no text is not listed, one being written is: last "
+        "is the last message listed.";
     c.example = R"(! find the id, list the messages, then read the last one
 show conversations
 show messages 4f2a

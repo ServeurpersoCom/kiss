@@ -7,6 +7,7 @@
 #include "lib/protocol.h"
 
 #include <string>
+#include <utility>
 #include <vector>
 
 // an item as it names its server
@@ -73,6 +74,14 @@ struct remote_request {
     double      timeout = 0;
 };
 
+// between a server and what an item names there, a model of an endpoint or a
+// tool of an MCP server: hf/Qwen, exa/search; the name of a server holds none
+constexpr char REMOTE_SEPARATOR = '/';
+
+// the server an item names, before the first separator, and what it names
+// there, both empty for an item that holds none
+std::pair<std::string, std::string> remote_item(const std::string & item);
+
 // the seconds a server has to list what it serves, whatever a reply or a call
 // of it may take, so one that never answers holds nobody
 constexpr double LISTING_TIMEOUT = 10;
@@ -95,6 +104,11 @@ remote remote_of(const engine_reader & config,
 std::string remote_rules(const engine_reader &                                   config,
                          const std::string &                                     module,
                          const std::function<std::string(const std::string &)> & fallback);
+
+// why the url of an item of a module is no base a path follows, an endpoint
+// or a route, empty when each is: it holds a ? or a #, which the path would
+// come after
+std::string remote_based(const engine_reader & config, const std::string & module);
 
 // https://host:port/path as httplib takes it: the part it connects to, then
 // the path of every request

@@ -37,8 +37,8 @@ static command make_show_conversations() {
     };
     c.help = "list the conversations";
     c.more =
-        "Each line gives the id, the date and the title, then the model if the conversation has its own, and the next "
-        "scheduled message if there is one. * marks the current conversation.";
+        "Each line gives the id, the date and the title, then the model if the conversation has its own, and the "
+        "moment of the next scheduled message, in UTC, if there is one. * marks the current conversation.";
     return c;
 }
 

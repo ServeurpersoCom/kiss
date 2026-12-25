@@ -1,3 +1,4 @@
+import type { Role } from '../engine/engine.js';
 import type { Outcome } from './types.js';
 import wasm from '../../shared/shared.wasm?inline';
 
@@ -321,7 +322,7 @@ export const engine = {
 	},
 	attempt(
 		lines: string,
-		role: 'admin' | 'mcp',
+		role: Role,
 		given: Given,
 		typed: Record<string, string> = {},
 		answers: { id: number; groups: Group[] }[] = [],

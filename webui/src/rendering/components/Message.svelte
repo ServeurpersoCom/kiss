@@ -215,7 +215,7 @@
 			{:else if message.role === 'user'}
 				{@render sender()}
 				{#if message.scheduled}
-					<span class="time" title={message.scheduled}>Scheduled</span>
+					<span class="time" title={new Date(message.scheduled).toLocaleString()}>Scheduled</span>
 				{/if}
 				{#if message.automation}
 					<span class="time" title="automation {message.automation}">Automation</span>

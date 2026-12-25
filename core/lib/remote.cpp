@@ -52,9 +52,22 @@ static std::string header_problem(const std::string & headers,
     return "";
 }
 
+std::pair<std::string, std::string> remote_item(const std::string & item) {
+    const size_t cut = item.find(REMOTE_SEPARATOR);
+    if (cut == std::string::npos) {
+        return {};
+    }
+    return { item.substr(0, cut), item.substr(cut + 1) };
+}
+
 std::string remote_rules(const engine_reader &                                   config,
                          const std::string &                                     module,
                          const std::function<std::string(const std::string &)> & fallback) {
+    for (const std::string & name : config.names(module)) {
+        if (name.find(REMOTE_SEPARATOR) != std::string::npos) {
+            return module + " " + name + ": a name cannot contain " + REMOTE_SEPARATOR;
+        }
+    }
     // a host whose items may go through a KiSS server gives them a proxy key:
     // an item then has a url or a proxy, and its proxy names such a server,
     // another item of the MCP servers that has a url and no proxy itself
@@ -153,6 +166,15 @@ remote remote_of(const engine_reader & config,
     r.url     = route_url(r.url, name);
     r.timeout = own.timeout;
     return r;
+}
+
+std::string remote_based(const engine_reader & config, const std::string & module) {
+    for (const std::string & name : config.names(module)) {
+        if (config.get(module + " url", name).value_or("").find_first_of("?#") != std::string::npos) {
+            return module + " url " + name + ": a base URL cannot contain ? or #";
+        }
+    }
+    return "";
 }
 
 void remote_split(const std::string & url, std::string & host, std::string & path) {

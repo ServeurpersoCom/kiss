@@ -142,7 +142,7 @@ int main() {
     // server
     const std::string refused = "% shells command bash is the administrator's -> the startup-config or the console";
     const auto        mcp     = [](const std::string & lines, const engine_typed & typed = {}) {
-        return engine_run(lines, ENGINE_MCP, typed).text;
+        return engine_run(lines, ENGINE_LLM, typed).text;
     };
     const auto bash = [] {
         return engine_get("shells command", "bash").value_or("");

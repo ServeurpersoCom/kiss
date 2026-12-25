@@ -162,8 +162,9 @@ std::pair<std::string, std::optional<std::string>> split_filter(const std::strin
 }
 
 // a value that reads back as one token without quotes, a pipe opening a filter
+// and a ? alone asking for help
 static bool bare(const std::string & v) {
-    if (v.empty() || v[0] == '"' || v[0] == '\'') {
+    if (v.empty() || v == "?" || v[0] == '"' || v[0] == '\'') {
         return false;
     }
     for (char c : v) {

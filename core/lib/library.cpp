@@ -12,6 +12,16 @@
 #include <mutex>
 #include <set>
 
+// what a file holds of a conversation, as every writer of it knows: its
+// entries, by id, and what the conversation keeps of its own
+struct filed_t {
+    words_t                            entries;
+    std::string                        title;
+    std::string                        model;
+    bool                               pinned = false;
+    std::map<std::string, std::string> scheduled;
+};
+
 // a conversation, the versions of the library it last changed and grew at,
 // the entry a turn grows, its pulse, what it asks, the messages that wait
 // for it, why its file is not written, and whether its file is owed
@@ -37,22 +47,21 @@ struct held {
     // entry a turn grows that its file may not hold as it ended
     bool                      whole = true;
     size_t                    filed = 0;
-    // the entries of the file every writer of it knows: those it held when
-    // it was last read, stored or taken, and those of the file being stored
-    words_t                   known;
-    words_t                   storing;
+    // the file every writer of it knows: what it held when it was last read,
+    // stored or taken, and what the file being stored holds
+    filed_t                   known;
+    filed_t                   storing;
     // the replies a turn grew here, which no other writer holds further
     // than this one
     words_t                   grown;
 };
 
-// the ids of the entries of a conversation
-static words_t entries_of(const conversation & c) {
-    words_t ids;
+static filed_t filed_of(const conversation & c) {
+    filed_t f{ {}, c.title, c.model, c.pinned, c.scheduled };
     for (const conversation_entry & e : c.entries) {
-        ids.push_back(e.id);
+        f.entries.push_back(e.id);
     }
-    return ids;
+    return f;
 }
 
 static std::mutex        g_mutex;
@@ -83,7 +92,7 @@ void library_load(std::vector<conversation> found) {
         held h;
         h.structure = g_version + 1;
         h.c         = std::move(c);
-        h.known     = entries_of(h.c);
+        h.known     = filed_of(h.c);
         g_held.push_back(std::move(h));
     }
     sort_held();
@@ -358,7 +367,7 @@ library_took library_taken(std::vector<conversation>                  found,
         // a follower that holds the one it replaces gets this one whole
         h.structure = g_version + 1;
         h.c         = std::move(c);
-        h.known     = entries_of(h.c);
+        h.known     = filed_of(h.c);
         const log_scope scope({ log_current().origin, h.c.id });
         log_info("Library", "Stored elsewhere");
         if (it == g_held.end()) {
@@ -369,7 +378,7 @@ library_took library_taken(std::vector<conversation>                  found,
             return conversation_file({ &h.c });
         };
         const std::string             stored = filed();
-        const std::set<std::string>   known(it->known.begin(), it->known.end());
+        const std::set<std::string>   known(it->known.entries.begin(), it->known.entries.end());
         std::map<std::string, size_t> theirs;
         for (size_t i = 0; i < h.c.entries.size(); i++) {
             theirs[h.c.entries[i].id] = i;
@@ -397,11 +406,23 @@ library_took library_taken(std::vector<conversation>                  found,
                 added = true;
             }
         }
-        if (added) {
-            // the thread ends where it ended here, on what entered here
-            if (it->c.leaf && theirs.count(*it->c.leaf)) {
-                h.c.leaf = it->c.leaf;
+        // the thread ends where it ended here, on what entered here
+        if (added && it->c.leaf && theirs.count(*it->c.leaf)) {
+            h.c.leaf = it->c.leaf;
+        }
+        // what this writer set of the conversation itself since the file both
+        // knew stays too, unless the other writer set it since as well
+        const auto set = [&](auto & there, const auto & here, const auto & was) {
+            if (here != was && there == was) {
+                there = here;
+                added = true;
             }
+        };
+        set(h.c.title, it->c.title, it->known.title);
+        set(h.c.model, it->c.model, it->known.model);
+        set(h.c.pinned, it->c.pinned, it->known.pinned);
+        set(h.c.scheduled, it->c.scheduled, it->known.scheduled);
+        if (added) {
             h.c.updated = std::max(h.c.updated, it->c.updated);
         }
         h.live  = it->live;
@@ -456,7 +477,7 @@ std::vector<library_file> library_owed(bool gains) {
             h.filed   = live == h.c.entries.end() || live->rounds.empty() ? 0 : live->rounds.size() - 1;
             h.whole   = false;
             h.owed    = false;
-            h.storing = entries_of(h.c);
+            h.storing = filed_of(h.c);
         }
     }
     return out;

@@ -21,7 +21,9 @@ static std::string validate(const engine_reader & config) {
             return "proxies " + route + ": a route name takes a-z, 0-9, _ and - only, as a path does";
         }
     }
-    return remote_rules(config, "proxies", [](const std::string &) { return std::string(BEARER); });
+    const std::string why = remote_based(config, "proxies");
+    return !why.empty() ? why :
+                          remote_rules(config, "proxies", [](const std::string &) { return std::string(BEARER); });
 }
 
 static void apply(const engine_reader & config) {
@@ -53,6 +55,7 @@ static engine_module make_proxies() {
     engine_key timeout("timeout", ENGINE_NUMBER);
     timeout.named   = true;
     timeout.min     = 1;
+    timeout.max     = ENGINE_SECONDS_MAX;
     timeout.integer = true;
     timeout.reset   = PROXY_TIMEOUT;
 

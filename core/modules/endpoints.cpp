@@ -12,7 +12,10 @@ static std::string fallback(const engine_reader & config, const std::string & na
 }
 
 static std::string validate(const engine_reader & config) {
-    return remote_rules(config, "endpoints", [&](const std::string & name) { return fallback(config, name); });
+    const std::string why = remote_based(config, "endpoints");
+    return !why.empty() ?
+               why :
+               remote_rules(config, "endpoints", [&](const std::string & name) { return fallback(config, name); });
 }
 
 static engine_module make_endpoints() {
@@ -43,6 +46,7 @@ static engine_module make_endpoints() {
     engine_key timeout("timeout", ENGINE_NUMBER);
     timeout.named = true;
     timeout.min   = 0.1;
+    timeout.max   = ENGINE_SECONDS_MAX;
     timeout.reset = "120";
 
     // the times a reply is asked again while the endpoint answers a status
@@ -56,6 +60,7 @@ static engine_module make_endpoints() {
     engine_key pause("retry-pause", ENGINE_NUMBER);
     pause.named = true;
     pause.min   = 0;
+    pause.max   = ENGINE_SECONDS_MAX;
     pause.reset = "2";
 
     url.help = "its address, usually ending in /v1";

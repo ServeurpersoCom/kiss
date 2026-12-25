@@ -52,6 +52,7 @@ static engine_module make_shells() {
     engine_key timeout("timeout", ENGINE_NUMBER);
     timeout.named   = true;
     timeout.min     = 1;
+    timeout.max     = ENGINE_SECONDS_MAX;
     timeout.integer = true;
     timeout.reset   = "290";
 

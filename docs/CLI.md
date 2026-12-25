@@ -133,10 +133,10 @@ show tools
 
 ```
 send new: open a new conversation, with the same model, or with the one named after on
-send copy: open a copy of this conversation, with all its messages
+send copy: open a copy of this conversation, with the messages of its current branch
 send <id>: write to an existing conversation, even while its model is answering
 
-When a model sends a message, the other model is told how to reply. The reply arrives here as a new message and wakes this model up. So after sending, end the answer: do not wait, do not check in a loop.
+A message sent from a conversation tells the model that receives it how to reply: with send, to this conversation. The reply arrives here as a new message and wakes this model up. So after sending, end the answer: do not wait, do not check in a loop.
 
 To read the other conversation at any time: show messages <id> last
 For a message of several lines, write \n inside quotes.
@@ -177,7 +177,7 @@ show models | include hugging-face/
 ### show conversations
 
 ```
-Each line gives the id, the date and the title, then the model if the conversation has its own, and the next scheduled message if there is one. * marks the current conversation.
+Each line gives the id, the date and the title, then the model if the conversation has its own, and the moment of the next scheduled message, in UTC, if there is one. * marks the current conversation.
 ```
 
 ### show diff
@@ -206,7 +206,7 @@ show logging | include error
 ### show messages
 
 ```
-Without a number, each message is listed with its number and its first words. With a number, or last, the full text of that message is shown.
+Without a number, each message is listed with its number and its first words. With a number, or last, the full text of that message is shown. A finished reply with no text is not listed, one being written is: last is the last message listed.
 
 Example:
 ! find the id, list the messages, then read the last one
@@ -299,9 +299,9 @@ set automation 10 "Note what we decided in your memory"
 ### conversation: the settings of this conversation only
 
 ```
-model <endpoint/model>: the model of this conversation, instead of the one set with set model
+model <endpoint[/model]>: the model of this conversation, instead of the one set with set model
 title <text>: its title, up to 60 characters
-at <moment> <message>: send a message later, once. The moment is a time (09:00), a date and time (2026-12-31T09:00) or a delay (+30m, +2h, +1d)
+at <delay> <message>: send a message later, once, after a delay: +30m, +2h, +1d, +1h30m. To cancel it, name its moment as show conversation gives it, in UTC
 
 They are saved with the conversation: write is not needed.
 
@@ -311,10 +311,10 @@ Scheduling needs a KiSS server: a page alone cannot do it.
 Example:
 set conversation title "PR 391: 502 on login"
 set conversation at +30m "Check whether the build is done"
-set conversation at 09:00 "Tell me what is new"
-! see them, then cancel one
+set conversation at +1d "Tell me what is new"
+! see them, then cancel one by its moment
 show conversation
-no conversation at 09:00
+no conversation at 2026-12-26T09:30Z
 ```
 
 ### endpoints: the servers that run the models
@@ -355,17 +355,6 @@ set files max-dimension 1280
 set files jpeg-quality 70
 ```
 
-### max-hops
-
-```
-max-hops <number>: how many messages models can send each other in a row, with no message from the user. A model needs the approval of the user to set it [100]
-
-A message from the user resets the count. With 0, models cannot send messages.
-
-Example:
-set max-hops 200
-```
-
 ### mcp: the MCP servers, which give tools to the model
 
 ```
@@ -387,11 +376,15 @@ set tools use exa/web_search_exa always
 ### model
 
 ```
-model <endpoint/model>: the model that answers, except in conversations that have their own
+model <endpoint[/model]>: the model that answers, except in conversations that have their own
+
+An endpoint alone, without a model, answers with the only model it has.
 
 Example:
 show models
 set model hugging-face/Qwen/Qwen4-35B-A3B
+! a server that runs one model, whatever its name
+set model llama-server
 ```
 
 ### models: the parameters of each model
