@@ -41,7 +41,7 @@ static const char * const DEMO = R"({
         "id": "c", "title": "Demo", "updated": 1760000000000, "pinned": true, "leaf": "e3",
         "model": "e/m", "scheduled": [{ "at": "2026-12-24T09:00Z", "text": "look" }],
         "entries": [
-            { "role": "user", "text": "translate hi", "scheduled": "2025-10-09T08:53Z", "automation": 2, "from": "d",
+            { "role": "user", "text": "translate hi", "scheduled": "2025-10-09T08:53Z", "automation": 2,
               "id": "e1", "parent": null, "time": 1760000000000 },
             { "role": "assistant", "rounds": [
                 { "reasoning": "think", "text": "first", "calls": [

@@ -368,24 +368,22 @@ int main() {
         };
         const std::string there = opened_by(model("send new \"look\\nhere\"", here));
         const auto        first = held(there);
-        law(first && first->model == "e/m" && first->entries.size() == 2 && first->entries[0].text == "look\nhere" &&
-                first->entries[0].from == here,
-            "a model opens a conversation on the model of its own, its message naming where it comes from");
+        law(first && first->model.empty() && first->entries.size() == 2 && first->entries[0].text == "look\nhere",
+            "a model opens a conversation that keeps no model of its own, its message entering as one of the user");
         model("send " + conversation_shown(there) + " more", here);
         over(there);
         const std::string back = model("send " + here + " found it", there);
         over(here);
         const auto answered = held(here);
         law(back.find("! message sent to conversation " + conversation_shown(here)) == 0 &&
-                answered->entries[2].text == "found it" && answered->entries[2].from == there,
-            "an answer goes back the same way: " + back);
+                answered->entries[2].text == "found it",
+            "any conversation writes to any other the same way: " + back);
         engine_run("send " + there + " mine", ENGINE_ADMIN, {}, here);
         over(there);
         engine_run("send " + there + " plain", ENGINE_ADMIN);
         over(there);
-        law(held(there)->entries[4].from == here && held(there)->entries[6].text == "plain" &&
-                held(there)->entries[6].from.empty(),
-            "a message says the conversation it was sent from whoever sends it, one sent out of any saying none");
+        law(held(there)->entries[4].text == "mine" && held(there)->entries[6].text == "plain",
+            "the user sends as a model does, from a conversation or out of any");
         law(model("send new x", "") == "% no conversation here" &&
                 model("send " + here + " x", here) == "% a conversation sends nothing to itself" &&
                 model("send new on none/m x", here).find("names no endpoint") != std::string::npos &&
@@ -419,18 +417,19 @@ int main() {
         const auto        c      = held(copy);
         const auto        path   = conversation_path(*c, *c->leaf);
         const auto &      calls  = path[thread - 1]->rounds.at(0).calls;
-        law(path.size() == thread + 2 && c->title == "go left" && path[thread]->text == "go left" &&
-                path[0]->id != held(here)->entries[0].id && calls.size() == 2 && calls[0].result == "ran" &&
-                calls[1].ok == true && calls[1].result == prompts_copy(),
-            "a copy holds the thread up to the call that made it, which answers so, then the message");
+        law(path.size() == thread + 2 && c->title == "go left" && c->model == "e/m" &&
+                path[thread]->text == "go left" && path[0]->id != held(here)->entries[0].id && calls.size() == 2 &&
+                calls[0].result == "ran" && calls[1].ok == true && calls[1].result == prompts_copy(),
+            "a copy holds the thread up to the call that made it, which answers so, then the message, on the model "
+            "of the conversation it copies");
 
         library_follower page;
         library_follow(page, NOW);
         run("command", "{\"id\":" + quoted(there) + ",\"input\":\"show version\"}");
         model("send " + there + " wait", here);
         const std::string events = library_follow(page, NOW);
-        law(events.find("\"text\":\"wait\",\"from\":" + quoted(here)) != std::string::npos,
-            "a message for a conversation whose turn goes waits for it, told with where it comes from");
+        law(events.find("\"text\":\"wait\"}") != std::string::npos,
+            "a message for a conversation whose turn goes waits for it, as one of its user does");
         for (const std::string & gone : { here, there, copy }) {
             over(gone);
         }
@@ -467,7 +466,7 @@ int main() {
     }
 
     // the model of a conversation: model until one of its own stands over
-    // it, and a new conversation starts as the one the user last wrote in
+    // it, a new conversation keeping none
     {
         engine_run("set endpoints url f http://f/v1", ENGINE_ADMIN);
         double     at  = NOW;
@@ -489,17 +488,14 @@ int main() {
         const std::string took  = line(b, "set conversation model f/big");
         const std::string moved = events();
         const std::string c     = say("");
-        const bool        alone = held(a)->model.empty() && held(b)->model == "f/big" && held(c)->model == "f/big";
+        const bool        alone = held(a)->model.empty() && held(b)->model == "f/big" && held(c)->model.empty();
+        line(c, "set conversation model f/big");
         events();
         const std::string gave = line(c, "no conversation model");
         const std::string back = events();
-        const std::string d    = say("");
-        say(b);
-        const std::string e = say("");
         law(took == "+ set conversation model f/big" && gave == "- set conversation model f/big" && alone &&
-                held(c)->model.empty() && held(d)->model.empty() && held(b)->model == "f/big" &&
-                held(e)->model == "f/big",
-            "a conversation keeps its model, a new one starting as the one the user last wrote in: " + took);
+                held(c)->model.empty() && held(b)->model == "f/big",
+            "a conversation keeps the model set in it until no takes it back, one that opens keeping none: " + took);
         law(moved.find("{\"set\":[" + quoted(b) + ",\"model\"],\"value\":\"f/big\"}\n") != std::string::npos &&
                 back.find("{\"set\":[" + quoted(c) + ",\"model\"],\"value\":null}\n") != std::string::npos,
             "a page following is told the model alone, then that none stands");
@@ -654,7 +650,6 @@ int main() {
                 missed->entries.back().input.find("set conversation at ") == 0 &&
                 missed->entries.back().output == "% missed, KiSS was not running",
             "a message whose moment went by while no host ran enters nowhere and leaves its line");
-        law(held(open())->model.empty(), "neither a message that came due nor one missed is the user writing");
         engine_answers      answers;
         engine_wants        wants;
         const engine_result page = engine_attempt("set conversation at +5m x", ENGINE_ADMIN, {}, c, {}, answers, wants);

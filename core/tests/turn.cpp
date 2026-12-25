@@ -672,10 +672,9 @@ int main() {
             });
             return turn_waits(t, one, "left");
         };
-        law(queue() && turn_waits(t, two, "wrong", { 0, "elsewhere" }) && t.state == TURN_STREAMING &&
-                t.entry == first && held().entries.size() == 2 &&
-                waiting("[{\"id\":\"" + one + "\",\"text\":\"left\"},{\"id\":\"" + two +
-                        "\",\"text\":\"wrong\",\"from\":\"elsewhere\"}]"),
+        law(queue() && turn_waits(t, two, "wrong") && t.state == TURN_STREAMING && t.entry == first &&
+                held().entries.size() == 2 &&
+                waiting("[{\"id\":\"" + one + "\",\"text\":\"left\"},{\"id\":\"" + two + "\",\"text\":\"wrong\"}]"),
             "a message sent while a turn goes waits for it, the turn going as it went, every page told what waits");
         const std::string none = random_uuid();
         const std::string still =
@@ -684,7 +683,7 @@ int main() {
                            waiting(still + ",{\"id\":\"" + none + "\",\"text\":\"never\"}]");
         law(other && turn_unwaits(t, none) && waiting(still + "]") && !turn_unwaits(t, none) &&
                 !turn_rewords(t, none, "late"),
-            "a message that waits says something else, the user's own from then on, or leaves, by its id, every "
+            "a message that waits says something else, or leaves, by its id, every "
             "page told; one that waits no more is reached by neither");
 
         stream(t, START + TICK, CALL + DONE);

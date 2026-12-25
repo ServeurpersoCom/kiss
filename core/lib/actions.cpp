@@ -131,28 +131,6 @@ static bool a_response(yyjson_val * response) {
 // what a line that scheduled a message says once its moment went by
 static const char * const MISSED = "% missed, KiSS was not running";
 
-// whether the user wrote an entry: a message, but one that came due, of an
-// automation or of another conversation, or a line, but the trace of one missed
-static bool written(const conversation_entry & e) {
-    return e.role == ROLE_USER ? e.scheduled.empty() && !e.automation && e.from.empty() :
-                                 e.role == ROLE_CLI && e.output != MISSED;
-}
-
-// the model of the conversation the user last wrote in, a message or a line,
-// empty when it has none of its own
-static std::string last_model() {
-    std::string model;
-    double      last = -1;
-    library_each([&](const conversation & c) {
-        const auto wrote = std::find_if(c.entries.rbegin(), c.entries.rend(), written);
-        if (wrote != c.entries.rend() && wrote->time > last) {
-            last  = wrote->time;
-            model = c.model;
-        }
-    });
-    return model;
-}
-
 // a line entering a conversation, opened by it when the page named none: a
 // message of the user, which waits for the turn of its conversation while
 // one goes, or a line the host runs as its config tool does
@@ -165,12 +143,11 @@ static refusal enter(acting & a, const char * field, const char * missing, bool 
         return message ? taken(turns_wait(a.id, conversation_next(a.seed), line)) : refusal{ CONFLICT, AGENT_BUSY };
     }
     if (!a.named) {
-        // a conversation the line opens, on the model of the one the user last
-        // wrote in, without a title until a message names it
+        // a conversation the line opens, without a title until a message
+        // names it
         conversation c;
         c.id      = conversation_next(a.seed);
         c.updated = std::floor(a.now);
-        c.model   = last_model();
         library_create(c);
         a.id = c.id;
         const log_scope scope({ log_current().origin, a.id });
@@ -284,17 +261,17 @@ static void copied(conversation & c, const conversation & of, const std::string 
 engine_told actions_sent(const engine_message & m, double now, uint64_t seed) {
     std::string id = m.to;
     if (id.empty()) {
-        const std::string live = library_live(m.source);
-        conversation      c;
+        conversation c;
         c.id      = conversation_next(seed);
         c.updated = std::floor(now);
-        if (!library_read(m.source, [&](const conversation & of) {
+        // a copy keeps the model of the conversation it copies, a new one
+        // has none of its own; on names another for either
+        if (m.copy) {
+            const std::string live = library_live(m.source);
+            library_read(m.source, [&](const conversation & of) {
                 c.model = of.model;
-                if (m.copy) {
-                    copied(c, of, live, seed);
-                }
-            })) {
-            c.model = last_model();
+                copied(c, of, live, seed);
+            });
         }
         c.model = m.model.empty() ? c.model : m.model;
         library_create(c);
@@ -305,14 +282,12 @@ engine_told actions_sent(const engine_message & m, double now, uint64_t seed) {
     const log_scope scope({ log_current().origin, id });
     log_info("Library", "%s from=%s", m.to.empty() ? "Created conversation" : "Message sent",
              m.source.empty() ? "-" : conversation_shown(m.source).c_str());
-    const std::string         entry = conversation_next(seed);
-    const conversation_writer by    = { 0, m.source };
-    const std::string         why =
+    const std::string entry = conversation_next(seed);
+    const std::string why =
         turns_busy(id) ?
-                    turns_wait(id, entry, m.text, by) :
-                    turns_answer(
-                id,
-                [&](conversation & c) { return c.entries[conversation_say(c, c.leaf, m.text, entry, now, {}, by)].id; },
+            turns_wait(id, entry, m.text) :
+            turns_answer(
+                id, [&](conversation & c) { return c.entries[conversation_say(c, c.leaf, m.text, entry, now)].id; },
                 false, now, seed);
     if (!why.empty()) {
         return { false, ERROR_PREFIX + why };

@@ -87,8 +87,6 @@ struct conversation_entry {
     std::string                       scheduled;
     // user, the number of the automation that wrote it, 0 for the user
     size_t                            automation = 0;
-    // user, the conversation it was sent from, empty when typed in this one
-    std::string                       from;
     // assistant, compaction when it writes the summary of the history alone
     std::vector<conversation_round>   rounds;
     std::optional<std::string>        error;
@@ -174,11 +172,10 @@ size_t conversation_append(conversation &                     c,
                            const std::string &                id,
                            double                             now);
 
-// where a message comes from when it was not typed here: the automation of a
-// number, or the conversation it was sent from
+// where a message comes from when the user did not write it: the automation
+// of a number
 struct conversation_writer {
-    size_t      automation = 0;
-    std::string from       = {};
+    size_t automation = 0;
 };
 
 // a message of the user entering the conversation the same way, scheduled the

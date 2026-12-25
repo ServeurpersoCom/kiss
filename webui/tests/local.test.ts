@@ -268,12 +268,10 @@ describe('a detached page', () => {
 		expect(JSON.stringify(c().entries)).not.toContain('too late');
 	});
 
-	it('has a model write to a conversation it opens, whose answer comes back to it', async () => {
+	it('has a model write to a conversation it opens, whose model answers it there', async () => {
 		const k = await page();
 		const lines = (l: string) => calling('config', { description: 'v', lines: l });
-		const sent = network(
-			endpoint([lines('send new look')], [{ content: 'asked' }], [{ content: 'seen' }])
-		);
+		network(endpoint([lines('send new look')], [{ content: 'asked' }], [{ content: 'seen' }]));
 		await k.run(`${WITH_E}\nset tools use config always\nno automation 2`, 'user');
 		const id = await k.say('go');
 		await k.over(id);
@@ -282,11 +280,8 @@ describe('a detached page', () => {
 		expect(k.last(id).rounds[0].calls[0].result).toBe(
 			`! message sent to the new conversation ${there.id.slice(0, 8)}, titled look`
 		);
-		expect(there.entries[0]).toMatchObject({ role: 'user', text: 'look', from: id });
-		const asked = sent
-			.filter((r) => r.url === `${E}/chat/completions`)
-			.map((r) => String(r.init.body));
-		expect(asked.some((body) => body.includes(`run send ${id.slice(0, 8)} <message>`))).toBe(true);
+		expect(there.entries[0]).toMatchObject({ role: 'user', text: 'look' });
+		expect(k.last(there.id).rounds).toHaveLength(1);
 		expect((await k.run('send new hi', 'llm')).text).toBe('% no conversation here');
 	});
 

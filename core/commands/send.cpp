@@ -1,6 +1,6 @@
 // send.cpp: send new, send copy, send <id>, a message to another conversation,
 // a new one, a copy of this thread or one that stands, whose model answers it
-// there; sent from a conversation, it names the one it comes from
+// there as it answers its user; nothing comes back, the sender reads it
 
 #include "engine/near.h"
 #include "engine/registry.h"
@@ -69,19 +69,20 @@ static command make_send() {
     command c = { { "send" }, false, compile_send, next_send };
     c.usage   = "new [on <model>] <message> | copy [on <model>] <message> | <id> <message>";
     c.help    = "send a message to another conversation, where a model answers it";
-    c.more    = R"(send new: open a new conversation, with the same model, or with the one named after on
-send copy: open a copy of this conversation, with the messages of its current branch
+    c.more    = R"(send new: open a new conversation, with the default model, or with the one named after on
+send copy: open a copy of this conversation, with the messages of its current branch and its model, or the one named after on
 send <id>: write to an existing conversation, even while its model is answering
 
-A message sent from a conversation tells the model that receives it how to reply: with send, to this conversation. The reply arrives here as a new message and wakes this model up. So after sending, end the answer: do not wait, do not check in a loop.
+The other conversation receives the message as one from its user, and its model answers there. Nothing comes back by itself: read the answer with show messages <id> last, which says still writing until it is over.
 
-To read the other conversation at any time: show messages <id> last
+Worth it for independent tasks that are long to do and short to report. Say what to reach and how to measure it, not how to do it: each model finds its own way.
 For a message of several lines, write \n inside quotes.)";
-    c.example = R"(! ask another model to do something and to reply here
-send new on hugging-face/Qwen/Qwen4-35B-A3B "Read /srv/app/main.c and send me the bugs you find"
-! find the id of a conversation, then write to it
-show conversations
-send 4f2a "Look at the tests too")";
+    c.example = R"(! give the same open task to three models, each in its own conversation, then keep the best
+send new on local/qwen "Copy /srv/app to /tmp/try-1, make its JSON parser as fast as you can. Log each timing in /tmp/bench-1.log"
+send new on local/gemma "Copy /srv/app to /tmp/try-2, make its JSON parser as fast as you can. Log each timing in /tmp/bench-2.log"
+send new on local/phi "Copy /srv/app to /tmp/try-3, make its JSON parser as fast as you can. Log each timing in /tmp/bench-3.log"
+! later, in another call, read each answer: still writing means wait and read again
+show messages 4f2a last)";
     return c;
 }
 

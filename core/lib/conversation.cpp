@@ -191,7 +191,7 @@ static const check_t & file() {
         };
         const fields_t messages = {
             { USER, object(with({ { "role", constant(USER) }, { "text", string } }),
-             { { "scheduled", string }, { "automation", number }, { "from", string } }) },
+             { { "scheduled", string }, { "automation", number } }) },
             { ASSISTANT, object(with({ { "role", constant(ASSISTANT) }, { "rounds", array(round) } }),
              { { "error", string }, { "stats", stats }, { "compaction", yes } }) },
             { CLI, object(with(
@@ -311,7 +311,6 @@ static conversation_entry entry_of(yyjson_val * v) {
             e.text       = field_text(v, "text");
             e.scheduled  = field_text(v, "scheduled");
             e.automation = (size_t) yyjson_get_num(yyjson_obj_get(v, "automation"));
-            e.from       = field_text(v, "from");
             break;
         case ROLE_ASSISTANT:
             yyjson_arr_foreach(yyjson_obj_get(v, "rounds"), i, n, x) {
@@ -517,9 +516,6 @@ static yyjson_mut_val * message_val(yyjson_mut_doc * d, const conversation_entry
             }
             if (e.automation) {
                 yyjson_mut_obj_add_uint(d, o, "automation", e.automation);
-            }
-            if (!e.from.empty()) {
-                json_put(d, o, "from", e.from);
             }
             break;
         case ROLE_ASSISTANT:
@@ -751,7 +747,6 @@ size_t conversation_say(conversation &                     c,
     e.text       = text;
     e.scheduled  = scheduled;
     e.automation = by.automation;
-    e.from       = by.from;
     return conversation_append(c, parent, std::move(e), id, now);
 }
 

@@ -1383,9 +1383,7 @@ bool turn_rewords(turn & t, const std::string & id, const std::string & text) {
     if (w == t.waiting.end()) {
         return false;
     }
-    // what the user rewrites is theirs, as an edit of one that entered is
     w->text = text;
-    w->by.from.clear();
     library_waiting(t.id, t.waiting);
     return true;
 }

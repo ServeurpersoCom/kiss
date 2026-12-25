@@ -370,8 +370,8 @@ told as the keys of any module, with the batch. It is no configuration: no save 
 moves it, `show running-config` leaves it out, and a line typed out of any conversation finds none.
 
 `model` is the default, `conversation model` stands over it in one conversation until `no
-conversation model`. A conversation that opens starts on the model of the one the user last wrote
-in, a message or a line, on the default when that one keeps none. A default that moves under a model
+conversation model`. A conversation that opens keeps none, whoever opens it, so the default answers
+it; only a copy keeps the model of the conversation it copies. A default that moves under a model
 the conversation keeps says so. An endpoint gone leaves the conversation on an error that names it,
 never on another model.
 
@@ -406,18 +406,17 @@ A message enters the conversation at that moment, once, the model answering it a
 user, no page open. A moment is set by a delay from now, `+30m`, `+2h`, `+1d`, `+1h30m`, to the
 nearest minute, a year at most. It is held, shown and named in UTC, `2026-12-23T22:47Z`, the output
 naming it whole, `+ set conversation at 2026-12-23T22:47Z "..."`: setting one types no time and no
-date and nothing is read in the time of the machine, so a moment comes due when it was meant to whatever the
-time zone of the machine does, and `no` takes it back by that name, whole or by a prefix that names
-it alone. There is one message a moment, as many moments as wanted, and nothing repeats: the model
-schedules the next one from the turn of this one, until the work is done. Erasing the conversation
-takes them all.
+date and nothing is read in the time of the machine, so a moment comes due when it was meant to
+whatever the time zone of the machine does, and `no` takes it back by that name, whole or by a
+prefix that names it alone. There is one message a moment, as many moments as wanted, and nothing
+repeats: the model schedules the next one from the turn of this one, until the work is done. Erasing
+the conversation takes them all.
 
 The entry holds the message as it was written and its moment, `scheduled`. The model reads it behind
 the `scheduled` text of `prompts.json`, `Scheduled message of 2026-12-23T22:47Z, the user is away:`,
 the same at every request, so the endpoint keeps its cache. It leaves the schedule in the very
 change that enters it, so it enters once. It waits for a turn of its conversation to end, and never
-joins the messages that a failed turn drops. Several due at once enter a second apart. A new
-conversation does not start on the model of the one it entered.
+joins the messages that a failed turn drops. Several due at once enter a second apart.
 
 Nobody is there: what needs the user is refused at once in that reply, `Nobody is here to agree,
 this message was scheduled`. A message the user writes meanwhile brings the questions back.
@@ -435,18 +434,18 @@ send 4f2a "Look at the tests too"
 
 `send` writes to another conversation, whose model answers there: one that opens for the message,
 one that opens on a copy of this thread, or one that stands. There is no other notion: what opens is
-a conversation as any, which the user reads, writes in and erases. It opens on the model of the one
-that sends, unless `on` names another.
+a conversation as any, which the user reads, writes in and erases. A new one keeps no model of its
+own and the default answers it, a copy keeps the model of the conversation it copies, and `on` names
+another for either.
 
-A message sent from a conversation holds `from`, that conversation, whoever sends it, the user or
-its model; one sent out of any, at a console, holds none. Its reader sees it behind a line that says
-where it comes from and how to answer, the text of `sent` in the `prompts.json` of the page, so no
-model is to tell it. Nothing comes back by itself: the other one answers with a `send` of its own,
-or is read with `show messages <id> last`. A message for a conversation that answers waits as one of
-the user does, and enters between two rounds.
+The message enters the other conversation as one of its user: its model answers it there and knows
+of no sender. Nothing comes back by itself and KiSS wakes nobody up: whoever sent reads the answer
+with `show messages <id> last`, which says `still writing` until it is over, and writes again with
+`send <id>`. So the one that sends drives the others, and no two models answer each other unless one
+is told to. A message for a conversation that answers waits as one of the user does, and enters
+between two rounds.
 
-Nothing counts how many messages models send each other: the user who started them watches, and Stop
-ends the turn that runs. A model out of a conversation, an MCP client, sends nothing.
+A model out of a conversation, an MCP client, sends nothing.
 
 A copy holds the thread up to the call that made it, which answers there that this is the copy; the
 calls after it in the same round stay out.
