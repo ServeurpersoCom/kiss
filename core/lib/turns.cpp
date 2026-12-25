@@ -39,7 +39,11 @@ std::string turns_wait(const std::string &         id,
                        const std::string &         text,
                        const conversation_writer & by) {
     const auto it = g_turns.find(id);
-    return it != g_turns.end() && turn_waits(*it->second, entry, text, by) ? "" : AGENT_BUSY;
+    if (it != g_turns.end() && turn_waits(*it->second, entry, text, by)) {
+        return "";
+    }
+    // a turn that ended, stopped or not, is let go by its host in a moment
+    return it != g_turns.end() && it->second->state == TURN_DONE ? AGENT_ENDING : AGENT_BUSY;
 }
 
 bool turns_reword(const std::string & id, const std::string & entry, const std::string & text) {
@@ -77,11 +81,13 @@ void turns_left(double now) {
     }
 }
 
-void turns_stop(const std::string & id, double now) {
+bool turns_stop(const std::string & id, double now) {
     const auto it = g_turns.find(id);
-    if (it != g_turns.end()) {
-        turn_stopped(*it->second, now);
+    if (it == g_turns.end() || it->second->state == TURN_DONE) {
+        return false;
     }
+    turn_stopped(*it->second, now);
+    return true;
 }
 
 bool turns_matches(const std::string & id, const std::string & first) {

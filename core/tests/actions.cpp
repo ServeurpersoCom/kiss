@@ -384,6 +384,21 @@ int main() {
         over(there);
         law(held(there)->entries[4].text == "mine" && held(there)->entries[6].text == "plain",
             "the user sends as a model does, from a conversation or out of any");
+        model("send " + there + " long", here);
+        const std::string stopped = model("stop " + conversation_shown(there), here);
+        const std::string idle    = model("stop " + there, here);
+        const std::string early   = model("send " + there + " next", here);
+        const action_done typed   = run("send", "{\"id\":" + quoted(there) + ",\"text\":\"mine\"}");
+        over(there);
+        law(stopped.find("! stopped conversation " + conversation_shown(there)) == 0 &&
+                idle.find("! nothing runs in conversation " + conversation_shown(there)) == 0 &&
+                held(there)->entries.back().role == ROLE_ASSISTANT &&
+                early == "% this conversation is still ending its turn -> send again" &&
+                typed.status == ACTION_CONFLICT && typed.why == AGENT_ENDING &&
+                model("stop " + here, here) == "% a conversation does not stop itself" &&
+                model("stop none", here).find("% unknown conversation") == 0 &&
+                model("stop " + there, "") == "% no conversation here",
+            "a conversation stops the turn of another, which keeps what it wrote: " + stopped + " " + idle);
         law(model("send new x", "") == "% no conversation here" &&
                 model("send " + here + " x", here) == "% a conversation sends nothing to itself" &&
                 model("send new on none/m x", here).find("names no endpoint") != std::string::npos &&

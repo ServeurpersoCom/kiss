@@ -16,6 +16,9 @@
 // what keeps a turn from starting in a conversation where one runs
 constexpr const char * AGENT_BUSY = "a turn runs in this conversation";
 
+// a message for a conversation whose turn ended and is not let go yet
+constexpr const char * AGENT_ENDING = "this conversation is still ending its turn -> send again";
+
 // the model answers a message of the user in a conversation, from the path up
 // to it, the answer entering as a new entry beside those it had, or when it
 // compacts writes the summary of the history after any entry; user names that
@@ -36,8 +39,8 @@ std::string turns_answer(const std::string &                                id,
 std::string turns_command(const std::string & id, const std::string & input, double now, uint64_t seed);
 
 // a message sent in a conversation while its turn goes waits for that turn, to
-// enter under the id entry names, by who wrote it when the user did not; AGENT_BUSY when the turn is
-// done and not let go yet, empty once it waits
+// enter under the id entry names, by who wrote it when the user did not;
+// AGENT_ENDING when the turn is done and not let go yet, empty once it waits
 std::string turns_wait(const std::string &         id,
                        const std::string &         entry,
                        const std::string &         text,
@@ -68,8 +71,8 @@ std::string turns_ran(const std::string & id, uint64_t question, const std::stri
 void turns_left(double now);
 
 // the turn of a conversation stops: no call runs after it, and the answer
-// keeps what settled before
-void turns_stop(const std::string & id, double now);
+// keeps what settled before; whether one ran there
+bool turns_stop(const std::string & id, double now);
 
 // whether the turn a page saw still runs in this conversation
 bool turns_matches(const std::string & id, const std::string & first);

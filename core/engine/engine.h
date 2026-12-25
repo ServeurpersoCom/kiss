@@ -211,13 +211,15 @@ inline bool engine_asks_draft(engine_role role) {
 // a message a batch sends: the conversation it goes to, none for one that opens
 // for it, the one the batch runs in, which the message says it comes from, none
 // for a batch out of any, whether the one that opens holds a copy of its
-// thread, and on which model, none for that of the source, and what it says
+// thread, and on which model, none for that of the source, and what it says;
+// or, with stop, the conversation whose turn stops, nothing sent to it
 struct engine_message {
     std::string to;
     std::string source;
     bool        copy = false;
     std::string model;
     std::string text;
+    bool        stop = false;
 };
 
 // what a batch answers: whether it holds and what it printed; a batch an MCP

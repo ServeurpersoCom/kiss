@@ -375,6 +375,7 @@ __attribute__((export_name("engine_attempt"))) int engine_attempt_call(const cha
             yyjson_mut_obj_add_bool(d, one, "copy", m.copy);
             json_put(d, one, "model", m.model);
             json_put(d, one, "text", m.text);
+            yyjson_mut_obj_add_bool(d, one, "stop", m.stop);
         }
         yyjson_mut_val * wanted = yyjson_mut_obj_add_arr(d, o, "wants");
         for (const engine_asked & asked : wants.sources) {
@@ -853,6 +854,7 @@ __attribute__((export_name("sent"))) int sent(double now, uint64_t seed, const c
         m.copy                 = yyjson_is_true(yyjson_obj_get(v, "copy"));
         m.model                = json_text(yyjson_obj_get(v, "model"));
         m.text                 = json_text(yyjson_obj_get(v, "text"));
+        m.stop                 = yyjson_is_true(yyjson_obj_get(v, "stop"));
         const engine_told told = actions_sent(m, now, seed);
         const json_mut    out  = json_new();
         yyjson_mut_val *  o    = yyjson_mut_obj(out.get());

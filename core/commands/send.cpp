@@ -73,7 +73,7 @@ static command make_send() {
 send copy: open a copy of this conversation, with the messages of its current branch and its model, or the one named after on
 send <id>: write to an existing conversation, even while its model is answering
 
-The other conversation receives the message as one from its user, and its model answers there. Nothing comes back by itself: read the answer with show messages <id> last, which says still writing until it is over.
+The other conversation receives the message as one from its user, and its model answers there. Nothing comes back by itself: read the answer with show messages <id> last, which says still writing until it is over. To end an answer that goes on for too long: stop <id>
 
 Worth it for independent tasks that are long to do and short to report. Say what to reach and how to measure it, not how to do it: each model finds its own way.
 For a message of several lines, write \n inside quotes.)";

@@ -80,10 +80,10 @@ static refusal unless(const std::string & why, int status) {
     return why.empty() ? refusal{} : refusal{ status, why };
 }
 
-// what keeps a turn from being taken: one that runs, else that it does not
-// start
+// what keeps a turn from being taken: one that runs or still ends, else that
+// it does not start
 static refusal taken(const std::string & why) {
-    return unless(why, why == AGENT_BUSY ? CONFLICT : FAILED);
+    return unless(why, why == AGENT_BUSY || why == AGENT_ENDING ? CONFLICT : FAILED);
 }
 
 // an action as it runs: its body, the moment it runs at, the seed its ids
@@ -258,7 +258,21 @@ static void copied(conversation & c, const conversation & of, const std::string 
     }
 }
 
+// the conversation of an id as a line names it, its title with it
+static std::string told_of(const std::string & id) {
+    std::string title;
+    library_read(id, [&](const conversation & c) { title = conversation_titled(c.title); });
+    return conversation_shown(id) + (title.empty() ? "" : ", titled" + title);
+}
+
 engine_told actions_sent(const engine_message & m, double now, uint64_t seed) {
+    if (m.stop) {
+        if (!known(m.to)) {
+            return { false, ERROR_PREFIX + std::string("unknown conversation \"") + m.to + "\"" };
+        }
+        const bool running = turns_stop(m.to, now);
+        return { true, comment((running ? "stopped conversation " : "nothing runs in conversation ") + told_of(m.to)) };
+    }
     std::string id = m.to;
     if (id.empty()) {
         conversation c;
@@ -292,11 +306,8 @@ engine_told actions_sent(const engine_message & m, double now, uint64_t seed) {
     if (!why.empty()) {
         return { false, ERROR_PREFIX + why };
     }
-    std::string title;
-    library_read(id, [&](const conversation & c) { title = conversation_titled(c.title); });
-    const std::string shown = conversation_shown(id) + (title.empty() ? "" : ", titled" + title);
     return { true, comment((m.to.empty() ? "message sent to the new conversation " : "message sent to conversation ") +
-                           shown) };
+                           told_of(id)) };
 }
 
 library_took actions_taken(std::vector<conversation> found, const words_t & gone, double now) {

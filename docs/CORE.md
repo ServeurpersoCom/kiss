@@ -443,7 +443,9 @@ of no sender. Nothing comes back by itself and KiSS wakes nobody up: whoever sen
 with `show messages <id> last`, which says `still writing` until it is over, and writes again with
 `send <id>`. So the one that sends drives the others, and no two models answer each other unless one
 is told to. A message for a conversation that answers waits as one of the user does, and enters
-between two rounds.
+between two rounds. `stop <id>` ends the turn that runs in another conversation as its user would:
+the conversation stays, with what its model wrote so far, and a line that stops a conversation where
+nothing runs says so.
 
 A model out of a conversation, an MCP client, sends nothing.
 
