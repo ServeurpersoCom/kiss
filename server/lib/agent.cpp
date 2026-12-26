@@ -121,7 +121,7 @@ static void running(running_t & r, uint64_t n) {
         return !r.stop.stopped;
     };
     const json_doc doc  = json_read(x.args);
-    yyjson_val *   args = x.args.empty() || !doc ? nullptr : yyjson_doc_get_root(doc.get());
+    yyjson_val *   args = doc ? yyjson_doc_get_root(doc.get()) : nullptr;
     try {
         // the config tool of this server runs its batch in the conversation
         const tool_outcome out = x.own->suffix == TOOL_CONFIG ?

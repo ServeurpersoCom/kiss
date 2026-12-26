@@ -127,6 +127,7 @@ int main() {
         put(box / "odd/ lead", "a");
         put(box / "odd/back\\slash", "abcd");
         put(box / "odd/KISS-END", "e");
+        put(box / "-dash/in.txt", "d");
         fs::create_symlink("x -> y", box / "odd/lnk -> z", ec);
         places.push_back(shell);
         places.push_back(noisy);
@@ -239,6 +240,8 @@ int main() {
     }
     if (places.size() > 1) {
         law(walked(shell, ".") == server, "a shell walks the entries the server walks, whatever their names");
+        law(walked(shell, "-dash") == std::vector<std::string>{ "in.txt 0 file 1" },
+            "a shell walks a directory whose name opens on a dash");
         law(walked(noisy, ".") == server && walked(blank, ".") == server, "a wrapped shell walks them the same");
         // a find that tells no size, as the one of macOS, first on the PATH
         const fs::path plain = root / "plain";

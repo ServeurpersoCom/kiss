@@ -115,6 +115,7 @@ static std::vector<engine_ask> unlet(const layer & before, const layer & draft, 
     const auto startup = urls(startup_layer());
     known.insert(startup.begin(), startup.end());
     std::vector<engine_ask> out;
+    const reader            config(draft);
     for (const auto & u : urls(draft)) {
         const auto let = typed.find(u.first);
         if (known.count(u) || (let != typed.end() && let->second == ENGINE_YES)) {
@@ -124,10 +125,9 @@ static std::vector<engine_ask> unlet(const layer & before, const layer & draft, 
         const std::string module = module_of(parts.first);
         engine_ask        ask{ u.first, u.second, ENGINE_ASK_CHANGE, {}, "" };
         for (const engine_key & k : find_module(module)->keys) {
-            const std::string s    = stored(module + " " + k.name, parts.second);
-            const auto        held = draft.find(s);
-            if (k.kind == ENGINE_SECRET && held != draft.end() && held->second) {
-                ask.along.push_back(s);
+            const std::string key = module + " " + k.name;
+            if (k.kind == ENGINE_SECRET && config.get(key, parts.second)) {
+                ask.along.push_back(stored(key, parts.second));
             }
         }
         out.push_back(ask);
@@ -149,16 +149,21 @@ static bool opens(const engine_key &                 def,
     return at(to) > at(from);
 }
 
-// the first key of the administrator a batch of an MCP client changes, read
-// through the layers before and after it, whatever line changed it, none when
-// it changes none
+// why a batch of an MCP client stays out, read through the layers before and
+// after it, whatever line changed them: the first key of the administrator it
+// changes, or the first key held it takes back; none when it does neither
 static std::optional<std::string> administered(const layer & before, const layer & draft) {
     const reader from(before), to(draft);
     for (const std::string & s : changed(before, draft)) {
         const auto [key, item] = unstore(s);
         const engine_key * def = find_key(key);
-        if (def && def->admin && from.reveal(key, item) != to.reveal(key, item)) {
-            return s;
+        const auto         was = from.reveal(key, item);
+        const auto         is  = to.reveal(key, item);
+        if (def && def->admin && was != is) {
+            return s + " is the administrator's -> the startup-config or the console";
+        }
+        if (def && def->held && was && !is) {
+            return s + " is removed by the administrator -> the startup-config or the console";
         }
     }
     return std::nullopt;
@@ -393,7 +398,7 @@ static engine_result batch(layer &                target,
             }
         }
         if (held) {
-            return failed(std::nullopt, alone, *held + " is the administrator's -> the startup-config or the console");
+            return failed(std::nullopt, alone, *held);
         }
     }
     std::vector<engine_ask> wanted;

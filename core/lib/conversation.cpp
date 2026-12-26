@@ -191,7 +191,7 @@ static const check_t & file() {
         };
         const fields_t messages = {
             { USER, object(with({ { "role", constant(USER) }, { "text", string } }),
-             { { "scheduled", string }, { "automation", number } }) },
+             { { "scheduled", string }, { "automation", count } }) },
             { ASSISTANT, object(with({ { "role", constant(ASSISTANT) }, { "rounds", array(round) } }),
              { { "error", string }, { "stats", stats }, { "compaction", yes } }) },
             { CLI, object(with(
@@ -292,7 +292,7 @@ static conversation_round round_of(yyjson_val * v) {
         r.opaque                = conversation_opaque{ field_text(o, "protocol"), items };
     }
     if (yyjson_val * kept = yyjson_obj_get(v, "kept")) {
-        r.kept = (int) yyjson_get_num(kept);
+        r.kept = (int) yyjson_get_uint(kept);
     }
     return r;
 }
@@ -310,7 +310,7 @@ static conversation_entry entry_of(yyjson_val * v) {
         case ROLE_USER:
             e.text       = field_text(v, "text");
             e.scheduled  = field_text(v, "scheduled");
-            e.automation = (size_t) yyjson_get_num(yyjson_obj_get(v, "automation"));
+            e.automation = (size_t) yyjson_get_uint(yyjson_obj_get(v, "automation"));
             break;
         case ROLE_ASSISTANT:
             yyjson_arr_foreach(yyjson_obj_get(v, "rounds"), i, n, x) {

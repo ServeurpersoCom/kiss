@@ -142,6 +142,11 @@ startup-config or the console`. The configuration the next start runs is held th
 there is refused. So neither a model nor anyone holding the key of the server brings a shell back to
 the host.
 
+The key of the server is held another way: a model has the user type it, `set server key`, and never
+takes it back, as whoever reaches the server holds it already. A batch of an MCP client that would
+leave the server without its key, now or at the next start, is refused: `server key is removed by the
+administrator -> the startup-config or the console`.
+
 A batch that changes the address or the port binds its socket before it applies, the last step that
 may refuse it: the new address binds beside the one served, or, when the two overlap, a wildcard on
 either side, once the one served let the port go. An address that does not bind refuses the batch
@@ -432,9 +437,9 @@ reading only.
   the image sent, `Image image/png 6000x4000, 47087504 bytes, sent as image/jpeg 1920x1280, 292632
   bytes`, so the model knows what it sees. A WebP goes as it is when it fits, and is refused when it
   does not.
-- Before anything decodes it, an image is refused past `files max-load` bytes, or when its header
-  declares more than `files max-megapixels` megapixels, so neither a huge file nor a small one that
-  inflates holds the memory of the machine. A photo of 50 MB reaches the model in a few hundred KB,
+- Before anything decodes it, an image is refused past `files max-load` bytes, or when its header,
+  read by the reader that decodes it, declares more than `files max-megapixels` megapixels, so
+  neither a huge file nor a small one that inflates holds the memory of the machine. A photo of 50 MB reaches the model in a few hundred KB,
   well within the 5 MiB a request may weigh on the Hugging Face router.
 - A text file comes back with numbered lines, `N<tab>line`, then `300 lines`, or `Lines 10-20 of
   300` for a range. Past `tools max-output`, the head and the tail stay, as for a shell. On the

@@ -104,7 +104,10 @@ static engine_module make_server() {
     cwd.reset = start_directory();
     cwd.admin = true;
 
+    // whoever reaches the server holds its key: a model has the user type
+    // it, the administrator alone takes it back
     engine_key key("key", ENGINE_SECRET);
+    key.held = true;
 
     engine_key level("log-level", ENGINE_ENUM);
     level.values = { std::begin(LOG_LEVELS), std::end(LOG_LEVELS) };

@@ -277,6 +277,8 @@ int main() {
        at + ".entries[1].rounds[0].kept: not a count");
     is(altered([](auto d) { set(d, "/conversations/0/entries/1/rounds/0/kept", yyjson_mut_sint(d, -1)); }),
        at + ".entries[1].rounds[0].kept: not a count");
+    is(altered([](auto d) { set(d, "/conversations/0/entries/0/automation", yyjson_mut_sint(d, -1)); }),
+       at + ".entries[0].automation: not a count");
     {
         const auto made = [](const std::string & text, std::optional<int> kept = std::nullopt) {
             conversation_round r;

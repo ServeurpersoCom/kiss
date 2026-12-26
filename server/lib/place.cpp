@@ -327,7 +327,7 @@ std::string place_walk(const place &                                    p,
         return "";
     }
     std::string       answer;
-    const std::string why = run(p, FAIL + ("cd " + quoted(given) + " || exit 1\n") + WALK, limit, answer, tick);
+    const std::string why = run(p, FAIL + ("cd -- " + quoted(given) + " || exit 1\n") + WALK, limit, answer, tick);
     if (!why.empty()) {
         return why == oversized(limit) ? "Directory too large to list: " + given : why;
     }

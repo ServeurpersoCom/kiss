@@ -971,10 +971,10 @@ static void called(turn & t, double now) {
     next_call(t, now);
 }
 
-// the arguments of the call as its tool reads them, none when it wrote none
-// or what does not read
-static yyjson_val * arguments(const turn & t, const json_doc & doc) {
-    return t.tool.args.empty() || !doc ? nullptr : yyjson_doc_get_root(doc.get());
+// the arguments of the call as its tool reads them, none when they do not
+// read
+static yyjson_val * arguments(const json_doc & doc) {
+    return doc ? yyjson_doc_get_root(doc.get()) : nullptr;
 }
 
 // the MCP server asked for the call, as it stands: an exchange with it is
@@ -1017,18 +1017,23 @@ static void exchanged(turn & t, double now, const std::string & unanswered) {
 }
 
 // the call goes to its tool: its arguments checked, then the call written as
-// sent, the file of the conversation awaited before it runs
+// sent, with the arguments the conversation keeps, the file of the
+// conversation awaited before it runs
 static void send(turn & t, double now) {
     turn_tool &       x       = t.tool;
     const json_doc    doc     = json_read(x.args);
-    yyjson_val *      args    = arguments(t, doc);
+    yyjson_val *      args    = arguments(doc);
     const std::string refused = x.own ? tools_check(*x.own, args) : x.paged ? tools_check(turn_page_tool(), args) : "";
     if (!refused.empty()) {
         settle(t, refused, false, {}, refused);
         called(t, now);
         return;
     }
-    grow(t, [&](conversation_entry & e) { e.rounds[t.at].calls[t.call].sent = true; });
+    grow(t, [&](conversation_entry & e) {
+        conversation_call & c = e.rounds[t.at].calls[t.call];
+        c.args                = x.kept;
+        c.sent                = true;
+    });
     library_keep(t.id);
     await(t, TURN_KEEPING);
 }
@@ -1039,7 +1044,7 @@ static void send(turn & t, double now) {
 static void sent(turn & t, double now) {
     turn_tool &    x    = t.tool;
     const json_doc doc  = json_read(x.args);
-    yyjson_val *   args = arguments(t, doc);
+    yyjson_val *   args = arguments(doc);
 
     const std::string unkept = library_unwritten(t.id);
     if (!unkept.empty()) {
@@ -1074,7 +1079,7 @@ static void sent(turn & t, double now) {
         engine_with(
             [&](const engine_reader & config) { shown = (size_t) std::stoull(*config.get("tools max-shown")); });
         t.live.emplace(shown);
-        t.mcp = mcp_ask(*x.server, x.bare, x.args.empty() ? JSON_OBJECT : x.args);
+        t.mcp = mcp_ask(*x.server, x.bare, x.args);
         calling(t, now);
         return;
     }
@@ -1099,15 +1104,16 @@ static std::string redacted(yyjson_val * args) {
 }
 
 // a call of the round: it reaches a tool not off as the configuration stands
-// when it goes, with arguments it reads as an object, kept as the
-// conversation keeps them; a tool set to ask asks the user first
+// when it goes, with arguments it reads as an object, an empty one when it
+// wrote none, kept as the conversation keeps them; a tool set to ask asks the
+// user first
 static void call(turn & t, double now) {
     const conversation_call made = call_of(t);
     turn_tool &             x    = t.tool;
     std::string             use;
     const bool              pages = turn_attached() > 0;
     x                             = {};
-    x.args                        = made.args;
+    x.args                        = made.args.empty() ? JSON_OBJECT : made.args;
     engine_with([&](const engine_reader & config) {
         for (tool & own : tools_list(config)) {
             const std::string u = config.get("tools use", own.suffix).value_or(USE_NEVER);
@@ -1123,10 +1129,11 @@ static void call(turn & t, double now) {
             x.item  = AGENT_CLIENT_TOOL;
             use     = paging;
         }
+        const words_t servers = config.names("mcp");
         for (const mcp_tool & served : t.set.served) {
             const std::string u = config.get("tools use", served.item).value_or(USE_NEVER);
             if (!x.own && !x.paged && !x.server && served.served == made.name && u != USE_NEVER &&
-                config.get("mcp url", served.server)) {
+                std::find(servers.begin(), servers.end(), served.server) != servers.end()) {
                 x.server = remote_of(config, "mcp", served.server, BEARER);
                 x.item   = served.item;
                 x.bare   = served.name;
@@ -1136,14 +1143,14 @@ static void call(turn & t, double now) {
     });
     const json_doc doc   = json_read(x.args);
     const bool     known = x.own || x.paged || x.server;
-    if (!known || (!x.args.empty() && !yyjson_is_obj(arguments(t, doc)))) {
+    if (!known || !yyjson_is_obj(arguments(doc))) {
         x.kept                = JSON_OBJECT;
         const std::string why = known ? "The arguments are not a JSON object" : "Unknown tool \"" + made.name + "\"";
         settle(t, why, false, {}, why);
         called(t, now);
         return;
     }
-    x.kept = (x.own && x.own->suffix == TOOL_CONFIG) || x.paged ? redacted(arguments(t, doc)) : x.args;
+    x.kept = (x.own && x.own->suffix == TOOL_CONFIG) || x.paged ? redacted(arguments(doc)) : x.args;
     // a page asks its user what the lines it runs need
     if (t.alone && (use != USE_ALWAYS || x.paged)) {
         settle(t, ALONE, false, {}, ALONE);

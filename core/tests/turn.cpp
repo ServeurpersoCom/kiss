@@ -1028,6 +1028,46 @@ int main() {
                 keyed.timeout == 7 && plain.url == "http://b:0/proxy/near" && !plain.keyed,
             "an item with a proxy names the route of its name beside the MCP of the KiSS server the proxy names, "
             "with the key of that server, in its own seconds");
+
+        // an MCP server that goes through a proxy and holds no url of its
+        // own, the only server that answers, and a call that wrote no argument
+        engine_module servers;
+        engine_key    through("proxy", ENGINE_STRING);
+        servers.name  = "mcp";
+        through.named = true;
+        servers.keys  = { through };
+        engine_declare(servers);
+        engine_run("set mcp proxy exa bare", ENGINE_ADMIN);
+        const api_headers json{
+            { TYPE_HEADER, JSON_TYPE }
+        };
+        const std::string route = "http://b:0/proxy/exa";
+        turn              t;
+        open(t, START);
+        while (t.state == TURN_LISTING) {
+            const remote_request asked = turn_sent(t, START);
+            if (asked.url != route) {
+                turn_ended(t, t.awaited, START, "Connection refused");
+            } else if (asked.body.find("\"method\":\"server/discover\"") != std::string::npos) {
+                handed(t, START, HTTP_OK, json, result("{\"supportedVersions\":[\"2026-07-28\"]}"));
+            } else {
+                handed(t, START, HTTP_OK, json, result("{\"tools\":[{\"name\":\"echo\",\"inputSchema\":{}}]}"));
+            }
+        }
+        engine_run("set tools use exa/echo always", ENGINE_ADMIN);
+        stream(t, START + TICK,
+               "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"function\":{\"name\":"
+               "\"echo\",\"arguments\":\"\"}}]}}]}\n\n" +
+                   DONE);
+        turn_kept(t, t.awaited, START + TICK);
+        law(t.state == TURN_CALLING && turn_sent(t, START).url == route,
+            "a call of a tool of a server that goes through a proxy is asked of its route");
+        const std::string sent_with = answer().rounds[0].calls[0].args;
+        answered(t, START + 2 * TICK, HTTP_OK, EVENTS_TYPE,
+                 "data: " + result("{\"content\":[{\"type\":\"text\",\"text\":\"pong\"}]}") + "\n\n");
+        law(sent_with == "{}" && t.reply.sent.body.find("\"arguments\":\"{}\"") != std::string::npos,
+            "a call that wrote no argument is kept as sent, and sent again, with an empty object");
+        turn_stopped(t, START + 3 * TICK);
         engine_undeclare();
     }
 

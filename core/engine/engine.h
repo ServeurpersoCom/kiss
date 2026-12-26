@@ -66,6 +66,9 @@ struct engine_key {
     // a key of the administrator alone, the startup-config or the console: no batch
     // of an MCP client changes its value, whatever line would
     bool                                            admin = false;
+    // a key an MCP client gives a value and never takes back, the
+    // administrator alone removing it
+    bool                                            held  = false;
     // the module whose items its value names, set model one of models
     std::string                                     of;
     // the key of the configuration its value stands over, conversation model

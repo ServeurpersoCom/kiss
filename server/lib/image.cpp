@@ -59,23 +59,16 @@ static bool webp_size(const std::string & s, int & w, int & h) {
     return w > 0 && h > 0;
 }
 
-// the size and the EXIF orientation of a JPEG, read from its segments up to
-// the first scan: the size from its frame header, the orientation, 1 to 8,
-// from the tag 0x0112 of the first directory of an APP1 that opens on Exif,
-// in the byte order its TIFF header names; 1 when it records none
-static bool jpeg_header(const std::string & s, int & w, int & h, int & orientation) {
-    orientation = 1;
-    w = h = 0;
+// the EXIF orientation of a JPEG, 1 to 8, read from its segments up to the
+// first scan: the tag 0x0112 of the first directory of an APP1 that opens on
+// Exif, in the byte order its TIFF header names; 1 when it records none
+static int jpeg_orientation(const std::string & s) {
+    int orientation = 1;
     for (size_t i = 2; at(s, i) == 0xff && i + 4 <= s.size();) {
         const unsigned marker = at(s, i + 1);
         const size_t   length = at(s, i + 2) << 8 | at(s, i + 3);
         if (marker == 0xda || marker == 0xd9 || length < 2) {
             break;
-        }
-        const bool frame = marker >= 0xc0 && marker <= 0xcf && marker != 0xc4 && marker != 0xc8 && marker != 0xcc;
-        if (frame) {
-            h = (int) (at(s, i + 5) << 8 | at(s, i + 6));
-            w = (int) (at(s, i + 7) << 8 | at(s, i + 8));
         }
         if (marker == 0xe1 && s.compare(i + 4, 6, std::string("Exif\0\0", 6)) == 0) {
             const size_t tiff   = i + 10;
@@ -98,27 +91,19 @@ static bool jpeg_header(const std::string & s, int & w, int & h, int & orientati
         }
         i += 2 + length;
     }
-    return w > 0 && h > 0;
+    return orientation;
 }
 
 // the size an image declares in its header, read before anything decodes it,
-// and its EXIF orientation, 1 but for a JPEG that records another
+// by the reader that decodes it, a WebP by its first chunk, and its EXIF
+// orientation, 1 but for a JPEG that records another
 static bool declared_size(const std::string & s, const std::string & mime, int & w, int & h, int & orientation) {
-    orientation = 1;
-    if (mime == PNG) {
-        w = (int) (at(s, 16) << 24 | at(s, 17) << 16 | at(s, 18) << 8 | at(s, 19));
-        h = (int) (at(s, 20) << 24 | at(s, 21) << 16 | at(s, 22) << 8 | at(s, 23));
-        return w > 0 && h > 0;
+    orientation = mime == JPEG ? jpeg_orientation(s) : 1;
+    if (mime == WEBP) {
+        return webp_size(s, w, h);
     }
-    if (mime == GIF) {
-        w = (int) (at(s, 6) | at(s, 7) << 8);
-        h = (int) (at(s, 8) | at(s, 9) << 8);
-        return w > 0 && h > 0;
-    }
-    if (mime == JPEG) {
-        return jpeg_header(s, w, h, orientation);
-    }
-    return mime == WEBP && webp_size(s, w, h);
+    int channels = 0;
+    return stbi_info_from_memory((const stbi_uc *) s.data(), (int) s.size(), &w, &h, &channels) && w > 0 && h > 0;
 }
 
 // the pixel of the source an upright pixel shows, as orientation turns or

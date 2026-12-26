@@ -185,6 +185,17 @@ int main() {
     law(read(conf).find("no shells command bash") != std::string::npos,
         "the startup-config keeps the administrator's keys");
 
+    // the key of the server: the user types it for an MCP client, the
+    // administrator alone takes it back
+    const engine_typed typed_key = {
+        { "server key", "typed" }
+    };
+    law(mcp("set server key", typed_key).find("+ ! server key is set") != std::string::npos &&
+            mcp("no server key") ==
+                "% server key is removed by the administrator -> the startup-config or the console" &&
+            engine_get("server key") && admin("no server key") == "- ! server key is set",
+        "an MCP client has the user type the key of the server and never takes it back");
+
     // completion asks the sources in the background
     const auto offers = [](const std::string & line, const std::string & word) {
         const words_t all = engine_suggest(line);

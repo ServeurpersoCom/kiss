@@ -6,11 +6,8 @@
 
 #include <algorithm>
 #include <chrono>
-#include <condition_variable>
 #include <mutex>
 #include <set>
-
-static std::condition_variable g_woken;
 
 // every stop alive, and whether the process stops them all
 static std::mutex           g_stops_mutex;
@@ -39,7 +36,7 @@ static void reached(api_stop & s, std::vector<std::shared_ptr<httplib::Client>> 
             out.push_back(client);
         }
     }
-    g_woken.notify_all();
+    s.woken.notify_all();
 }
 
 void api_quit() {
@@ -193,5 +190,5 @@ std::vector<mcp_tool> mcp_tools(const remote & r, api_stop & stop) {
 
 void api_pause(api_stop & stop, double seconds) {
     std::unique_lock<std::mutex> lock(stop.mutex);
-    g_woken.wait_for(lock, std::chrono::duration<double>(seconds), [&] { return stop.stopped.load(); });
+    stop.woken.wait_for(lock, std::chrono::duration<double>(seconds), [&] { return stop.stopped.load(); });
 }

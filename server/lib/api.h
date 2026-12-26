@@ -12,6 +12,7 @@
 #include "lib/remote.h"
 
 #include <atomic>
+#include <condition_variable>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -22,11 +23,13 @@
 // what stops a request: a flag, so no client is made once it is set and a
 // request whose socket is made after it stops there, and the clients
 // themselves, each stopped at once, which ends a request at whatever step it
-// stands; every stop alive is known, so api_quit stops them all, and one made
-// once it did is stopped from the start
+// stands; a pause that waits under its lock is woken; every stop alive is
+// known, so api_quit stops them all, and one made once it did is stopped from
+// the start
 struct api_stop {
     std::atomic<bool>                           stopped{ false };
     std::mutex                                  mutex;
+    std::condition_variable                     woken;
     std::vector<std::weak_ptr<httplib::Client>> clients;
 
     api_stop();

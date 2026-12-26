@@ -563,6 +563,10 @@ int main() {
 
     // a secret and the url it goes to
     {
+        fresh("set endpoints url s http://s/v1\nset endpoints key s sk-site");
+        reads(opened("set endpoints url s http://v/v1"),
+              "+ set endpoints url s http://v/v1\n! endpoints key s goes with it",
+              "the card of a url names the secret of the site that goes with it");
         fresh();
         user("set endpoints url u http://u/v1\nset endpoints key u sk-user");
         reads(opened("set endpoints url u http://v/v1"),
