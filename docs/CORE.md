@@ -603,8 +603,8 @@ turn. The time the user takes leaves every clock of the turn.
 An endpoint speaks the protocol `endpoints protocol` names: the protocol builds the request from the
 history, carries the key and reads the stream, and the rest of KiSS sees the same deltas whatever it
 is. A round keeps what its protocol needs back and nothing else rebuilds, a signed thinking block,
-an encrypted reasoning item, and sends it back to that protocol only. A line of the stream that does
-not read stops the turn, naming the endpoint and the line.
+an encrypted reasoning item, what a chat endpoint adds to a call, and sends it back to that protocol
+only. A line of the stream that does not read stops the turn, naming the endpoint and the line.
 
 - `chat`, by default: the chat completions of OpenAI, the open standard of llama.cpp, vLLM and
   Hugging Face, the key as a bearer token. A tool message holds text only, so the images of a round

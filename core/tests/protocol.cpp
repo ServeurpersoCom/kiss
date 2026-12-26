@@ -85,6 +85,31 @@ int main() {
     law(d && d->content == "a" && d->reasoning == "b" && d->calls.size() == 1 && d->calls[0].index == 1 &&
             d->calls[0].id == "x" && d->calls[0].name == "ba" && d->calls[0].args == "{",
         "a delta reads its text, its thinking and the pieces of its calls by their index");
+    {
+        const auto x = read(
+            "{\"choices\":[{\"delta\":{\"tool_calls\":[{\"id\":\"c1\",\"function\":{\"name\":\"view\"},"
+            "\"extra_content\":{\"google\":{\"thought_signature\":\"s\"}}}]}}]}");
+        conversation_entry kept = answer;
+        kept.rounds[0].opaque   = conversation_opaque{ "chat", "[" + (x ? x->opaque : "") + "]" };
+        api_request q           = r;
+        q.messages              = { sent(user), sent(kept) };
+        law(x && x->opaque == "{\"c1\":{\"google\":{\"thought_signature\":\"s\"}}}" &&
+                messages(json_write(chat.body(q)))
+                        .find("\"arguments\":\"{\\\"path\\\":\\\"a.png\\\"}\"},"
+                              "\"extra_content\":{\"google\":{\"thought_signature\":\"s\"}}}") != std::string::npos,
+            "what an endpoint adds to a call is kept under its id and goes back with that call");
+    }
+    {
+        const auto bare  = chat.reader();
+        const auto piece = [&](const std::string & call) {
+            const auto p = bare("{\"choices\":[{\"delta\":{\"tool_calls\":[" + call + "]}}]}");
+            return p && p->calls.size() == 1 ? p->calls[0].index : -2;
+        };
+        law(piece("{\"id\":\"a\",\"function\":{\"name\":\"view\"}}") == 0 &&
+                piece("{\"function\":{\"arguments\":\"{}\"}}") == 0 &&
+                piece("{\"id\":\"b\",\"function\":{\"name\":\"bash\"}}") == 1,
+            "a piece that names no index belongs to the call its id opened");
+    }
     const auto u = read("{\"choices\":[],\"usage\":{\"completion_tokens\":42}}");
     law(u && u->usage && *u->usage == 42, "the last chunk gives the count of the endpoint");
     law(!read("{\"choices\":[]}"), "an event that says nothing is skipped");

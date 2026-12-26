@@ -2,13 +2,17 @@
 // Hugging Face: one delta per event until [DONE], the endpoint counting the
 // tokens it generated and those of the prompt on a last chunk of its own; the
 // images of the calls go to a model whose list says it sees them, or says
-// nothing
+// nothing; what an endpoint adds to a call, as Gemini its thought signature,
+// goes back with that call, and a piece of a call that names no index, as
+// Gemini streams them, belongs to the call its id opens
 
 #include "engine/keychain.h"
 #include "lib/json.h"
 #include "lib/protocol.h"
 
-static const char * const DONE = "[DONE]";
+static const char * const NAME  = "chat";
+static const char * const DONE  = "[DONE]";
+static const char * const EXTRA = "extra_content";
 
 // whether the model takes images: its list names what it takes as input, as
 // llama-server and Hugging Face do, or says nothing
@@ -38,7 +42,9 @@ static yyjson_mut_val * message(yyjson_mut_doc * d, yyjson_mut_val * list, const
 
 // the history in OpenAI form: cli messages stay out, and every round of an
 // assistant turn becomes one assistant message followed by its results, then
-// one user message of the images they hold, a tool message holding text only
+// one user message of the images they hold, a tool message holding text only;
+// a call takes back what its endpoint added to it, which a round streamed in
+// this protocol keeps under the id of the call
 static void history(yyjson_mut_doc *                          d,
                     yyjson_mut_val *                          list,
                     const std::vector<conversation_message> & messages,
@@ -52,7 +58,8 @@ static void history(yyjson_mut_doc *                          d,
         }
         for (const conversation_round * each : e.rounds) {
             const conversation_round & r = *each;
-            yyjson_mut_val *           a = message(d, list, "assistant");
+            const json_doc   kept = r.opaque && r.opaque->protocol == NAME ? json_read(r.opaque->items) : nullptr;
+            yyjson_mut_val * a    = message(d, list, "assistant");
             json_ref(d, a, "content", r.text);
             if (!r.reasoning.empty()) {
                 json_ref(d, a, "reasoning_content", r.reasoning);
@@ -66,6 +73,13 @@ static void history(yyjson_mut_doc *                          d,
                     yyjson_mut_val * f = yyjson_mut_obj_add_obj(d, call, "function");
                     json_put(d, f, "name", c.name);
                     json_ref(d, f, "arguments", c.args);
+                    size_t       i, n;
+                    yyjson_val * item;
+                    yyjson_arr_foreach(kept ? yyjson_doc_get_root(kept.get()) : nullptr, i, n, item) {
+                        if (yyjson_val * extra = yyjson_obj_get(item, c.id.c_str())) {
+                            yyjson_mut_obj_add_val(d, call, EXTRA, yyjson_val_mut_copy(d, extra));
+                        }
+                    }
                 }
             }
             std::vector<const conversation_image *> seen;
@@ -119,7 +133,9 @@ static json_mut body(const api_request & r) {
     return doc;
 }
 
-static std::optional<api_delta> read_event(const std::string & data) {
+// last is the call the pieces without index belong to, the next id opening
+// the next one
+static std::optional<api_delta> read_event(const std::string & data, int & last) {
     api_delta d;
     if (data == DONE) {
         d.end = true;
@@ -159,25 +175,43 @@ static std::optional<api_delta> read_event(const std::string & data) {
     }
     d.content   = json_text(yyjson_obj_get(delta, "content"));
     d.reasoning = json_text(yyjson_obj_get(delta, "reasoning_content"));
+    // what the endpoint adds to the calls of this event, under their ids
+    json_mut     kept;
     size_t       i, n;
     yyjson_val * c;
     yyjson_arr_foreach(yyjson_obj_get(delta, "tool_calls"), i, n, c) {
-        yyjson_val * f = yyjson_obj_get(c, "function");
-        d.calls.push_back({ (int) yyjson_get_int(yyjson_obj_get(c, "index")), json_text(yyjson_obj_get(c, "id")),
-                            json_text(yyjson_obj_get(f, "name")), json_text(yyjson_obj_get(f, "arguments")) });
+        yyjson_val *      f     = yyjson_obj_get(c, "function");
+        yyjson_val *      index = yyjson_obj_get(c, "index");
+        const std::string id    = json_text(yyjson_obj_get(c, "id"));
+        if (!index && !id.empty()) {
+            last++;
+        }
+        d.calls.push_back({ index ? (int) yyjson_get_int(index) : last, id, json_text(yyjson_obj_get(f, "name")),
+                            json_text(yyjson_obj_get(f, "arguments")) });
+        if (yyjson_val * extra = yyjson_obj_get(c, EXTRA)) {
+            if (!kept) {
+                kept = json_new();
+                yyjson_mut_doc_set_root(kept.get(), yyjson_mut_obj(kept.get()));
+            }
+            yyjson_mut_obj_add(yyjson_mut_doc_get_root(kept.get()), yyjson_mut_strcpy(kept.get(), id.c_str()),
+                               yyjson_val_mut_copy(kept.get(), extra));
+        }
+    }
+    if (kept) {
+        d.opaque = json_write(kept);
     }
     return d;
 }
 
 static std::function<std::optional<api_delta>(const std::string &)> reader() {
-    return read_event;
+    return [last = -1](const std::string & data) mutable {
+        return read_event(data, last);
+    };
 }
 
 static void headers(api_headers &) {}
 
 const protocol & protocol_chat() {
-    static const protocol p{
-        "chat", "/chat/completions", "/models", true, BEARER, headers, {}, {}, body, reader, DONE
-    };
+    static const protocol p{ NAME, "/chat/completions", "/models", true, BEARER, headers, {}, {}, body, reader, DONE };
     return p;
 }
