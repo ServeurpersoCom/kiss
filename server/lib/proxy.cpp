@@ -37,15 +37,16 @@
 #include <optional>
 
 // a request out, which its thread fills and the answer of this server takes:
-// the head of its answer once it came, whether it is a stream of events, the
-// body that came and is not taken yet, whether it ended, why, and whether it
-// was larger than a body this server holds
+// the status and the headers of its answer once they came, whether it is a
+// stream of events, the body that came and is not taken yet, whether it ended,
+// why, and whether it was larger than a body this server holds
 struct relay_t {
     api_stop                stop;
     std::mutex              mutex;
     std::condition_variable moved;
     bool                    headed = false;
-    httplib::Response       head;
+    int                     status = 0;
+    httplib::Headers        headers;
     bool                    streamed = false;
     std::string             body;
     bool                    ended  = false;
@@ -135,7 +136,8 @@ static void relayed(const std::shared_ptr<relay_t> &         relay,
     quit_thread([relay, client, out]() mutable {
         out.response_handler = [&relay](const httplib::Response & head) {
             std::lock_guard<std::mutex> lock(relay->mutex);
-            relay->head     = head;
+            relay->status   = head.status;
+            relay->headers  = head.headers;
             relay->headed   = true;
             relay->streamed = starts_with(lower(head.get_header_value("Content-Type")), EVENTS_TYPE);
             relay->moved.notify_all();
@@ -240,8 +242,12 @@ void proxy(const httplib::Request & req, httplib::Response & res, const std::str
         return;
     }
     // an answer this server does not pass on lets the request out go
-    const httplib::Response answer = relay->head;
-    const int               status = answer.status;
+    const httplib::Headers answer = relay->headers;
+    const int              status = relay->status;
+    const auto             header = [&answer](const char * name) {
+        const auto found = answer.find(name);
+        return found == answer.end() ? std::string() : found->second;
+    };
     if (status == httplib::StatusCode::Unauthorized_401 || status == httplib::StatusCode::Forbidden_403) {
         relay->stop.stop();
         refuse(res, route, httplib::StatusCode::FailedDependency_424,
@@ -251,13 +257,13 @@ void proxy(const httplib::Request & req, httplib::Response & res, const std::str
     if (status >= httplib::StatusCode::MultipleChoices_300 && status < httplib::StatusCode::BadRequest_400) {
         relay->stop.stop();
         refuse(res, route, httplib::StatusCode::FailedDependency_424,
-               r->url + " answers " + std::to_string(status) + " to " + answer.get_header_value("Location") +
-                   " -> set proxies url " + route);
+               r->url + " answers " + std::to_string(status) + " to " + header("Location") + " -> set proxies url " +
+                   route);
         return;
     }
     // a body is held whole before the answer goes, so one too large, or one
     // the server cut short, is refused as a server that cannot be reached
-    const std::string type     = answer.get_header_value("Content-Type");
+    const std::string type     = header("Content-Type");
     const bool        streamed = relay->streamed;
     if (!type.empty() && !streamed) {
         if (!waited([&] { return relay->ended; })) {
@@ -280,7 +286,7 @@ void proxy(const httplib::Request & req, httplib::Response & res, const std::str
     }
     log_debug("Proxy", "Route proxy/%s %s status=%d", route.c_str(), req.method.c_str(), status);
     res.status = status;
-    for (const auto & h : answer.headers) {
+    for (const auto & h : answer) {
         if (!stays(h.first)) {
             res.set_header(h.first, h.second);
         }
